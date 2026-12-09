@@ -4,16 +4,16 @@
 
 ```text
 D:\...\TurboGet> turboget.exe http://127.0.0.1:18080/demo.bin -o demo.bin -t 8 -c 512
-[TurboGet] 0.1 - segmented downloader
+[TurboGet] 0.1-demo - segmented downloader
 [TurboGet] URL: http://127.0.0.1:18080/demo.bin
 [TurboGet] Server: HTTP 206, ranges supported, size 64.00 MB
 [TurboGet] Plan: 128 chunks x 512.00 KB, 8 connections
-[########>---------------]  40.6%  26.00 MB/64.00 MB  4.97 MB/s  ETA 00:07
+[########>---------------]  40.6%  26.00 MB/64.00 MB  5.00 MB/s  ETA 00:07
 ...
-[########################] 100.0%  64.00 MB/64.00 MB  8.28 MB/s  ETA 00:00
+[########################] 100.0%  64.00 MB/64.00 MB  7.87 MB/s  ETA 00:00
 [TurboGet] Saved: tests\_real\demo_out.bin
 [TurboGet] Size: 67108864 bytes (64.00 MB)
-[TurboGet] Time: 15.29 s, average 4.19 MB/s
+[TurboGet] Time: 15.41 s, average 4.15 MB/s
 SHA-256: 8cd76ae82d3b08de5725fa16e69db374fbf985bfacf7b3dfa25e1f5735e200ca
 ```
 

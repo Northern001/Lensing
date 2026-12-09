@@ -1,0 +1,30 @@
+# Changelog
+
+本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
+
+## [0.1-demo] - 2026-12-09
+
+首个**演示版（demo）**，用于 CS101 课程大作业提交。核心链路完整可用，接口与行为仍可能调整。
+
+### Added
+
+- 多连接分段下载：默认 8 连接（1–32 可调），共享任务队列动态领片
+- 可配置分片大小（默认 1 MiB，16 KiB–64 MiB）
+- 断点续传：append-only 状态日志，行带终结符，强杀留下的半行会被忽略
+- 分片级失败重试与指数退避（0.3 s 起，上限 4.8 s）
+- SHA-256 完整性校验（自实现，FIPS 180-4），支持 `--expect-sha256` 强制比对
+- 无 Range / chunked（未知长度）服务器自动回退单连接；0 字节文件直接创建
+- HTTPS（WinHTTP + SChannel）与重定向；中文/空格 URL 文件名解码
+- 实时进度条、瞬时/平滑速率与 ETA；重定向输出时改为周期行
+- 版本号单一来源（`VERSION` 文件），程序横幅与 User-Agent 自动一致
+- 测试：本地 Range/限速/故障注入/无 Range/chunked 服务器 + 12 个端到端用例
+- 文档：README、架构与复杂度说明、基准数据、终端输出样例、三张真实截图
+
+### Known limitations
+
+- 仅 Windows（网络后端绑定 WinHTTP，调度核心与网络层已分离）
+- 无 GUI、无浏览器接管、无代理规则读取（走 WinHTTP 系统代理）
+- 分片大小固定；超大文件全量 SHA-256 耗时明显
+- 少数站点对 Range/HTTP2 处理异常（如 Hetzner 测速站 12152），会给出明确错误
+
+[0.1-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.1-demo

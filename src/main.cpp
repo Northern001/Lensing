@@ -10,14 +10,13 @@
 #include "downloader.h"
 #include "http_client.h"
 #include "util.h"
+#include "version.h"
 
 namespace {
 
-constexpr const wchar_t* kVersion = L"0.1";
-
 void PrintUsage() {
     std::string u =
-        "TurboGet " + std::string("0.1") +
+        "TurboGet " + std::string(tg::kVersion) +
         " - multi-connection segmented downloader (IDM-style)\n"
         "\n"
         "Usage:\n"
@@ -170,7 +169,7 @@ int RunMain(int argc, wchar_t** argv) {
         }
     }
 
-    tg::PrintLine("[TurboGet] " + std::string("0.1") + " - segmented downloader");
+    tg::PrintLine("[TurboGet] " + std::string(tg::kVersion) + " - segmented downloader");
     tg::PrintLine("[TurboGet] URL: " + util::W2U8(url));
 
     tg::HttpClient http;

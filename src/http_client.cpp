@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "util.h"
+#include "version.h"
 
 #ifndef WINHTTP_OPTION_REDIRECT_POLICY
 #define WINHTTP_OPTION_REDIRECT_POLICY 88
@@ -173,7 +174,8 @@ HttpClient::~HttpClient() {
 }
 
 bool HttpClient::Init(std::string& err) {
-    impl_->session = WinHttpOpen(L"TurboGet/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    const std::wstring userAgent = L"TurboGet/" + util::U82W(tg::kVersion);
+    impl_->session = WinHttpOpen(userAgent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!impl_->session) {
         err = WinErr("WinHttpOpen failed");
