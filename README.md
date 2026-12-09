@@ -1,6 +1,6 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.5.2-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.5.3-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）。
 
@@ -80,6 +80,7 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 - **任务详情**（0.5.0）：右键或任务菜单查看 URL/输出/大小/进度/速度/剩余/连接数/分片/耗时/SHA-256/错误，可继续重试、打开文件、复制地址；0.5.1 起每 500 ms 自动刷新
 - **统一并发队列**（0.5.1）：GUI 与扩展任务受同一「同时任务数」限制，多出的任务显示「排队」，结束自动补位；主窗口位置/大小也会记忆
 - **重试分类与失败提示**（0.5.2）：4xx 不盲目重试、429 尊重 Retry-After、5xx/超时指数退避；详情里给出中文处理建议，失败也会弹轻提示
+- **丝滑进度**（0.5.3）：下载中约 30 fps 刷新，进度条缓动插值，速度与剩余时间同步平滑更新
 - **多选与队列操作**（0.5.0）：Ctrl/Shift 多选批量删除/暂停/继续；任务菜单有「全部开始 / 全部暂停 / 清除已完成」
 - **批量链接**（0.5.0）：快速地址栏或新建下载一次粘贴多个 URL（空格/换行分隔）
 - **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分；扩展/API 任务也可暂停与继续（0.5.0）
@@ -96,9 +97,9 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.5.2-demo-win64.zip
+Unblock-File .\TurboGet-0.5.3-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.5.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.5.3-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -275,6 +276,7 @@ py tests/run_tests.py
 | 0.5.0（已完成） | 任务持久化、详情对话框、多选/队列操作、剩余时间列、批量链接、扩展任务暂停/继续 |
 | 0.5.1（已完成） | GUI/API 统一并发队列、窗口位置大小记忆、详情实时刷新 |
 | 0.5.2（已完成） | 重试分类（4xx 不重试、429 尊重 Retry-After）、失败建议与失败轻提示 |
+| 0.5.3（已完成） | 进度条丝滑化：下载中约 30 fps、缓动插值与亚像素宽度 |
 | 0.5 | 可靠性：ETag/If-Range、代理/Cookie、API token；动态细分、限速、bench_report |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -313,7 +315,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.5.2-demo）
+├── VERSION               # 版本号单一来源（0.5.3-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

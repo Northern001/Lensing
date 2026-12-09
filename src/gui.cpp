@@ -89,6 +89,7 @@ struct GuiTask {
     double speed = 0.0;
     uint64_t lastDone = 0;
     std::chrono::steady_clock::time_point lastTime;
+    double displayDone = -1;  // eased progress for a smooth bar
 };
 
 // Task created through the built-in API (extension downloads), mirrored into
@@ -98,6 +99,7 @@ struct ApiView {
     double speed = 0.0;
     uint64_t lastDone = 0;
     std::chrono::steady_clock::time_point lastTime{};
+    double displayDone = -1;
 };
 
 // One row in the list, built from either a GuiTask or an ApiView.
@@ -112,6 +114,7 @@ struct RowData {
     uint64_t done = 0;
     uint64_t total = 0;
     double speed = 0.0;
+    double displayDone = -1;
     std::wstring sha;
     double seconds = 0.0;
     int threads = 0;
@@ -594,6 +597,7 @@ private:
     std::vector<ApiView> apiViews_;
     std::shared_ptr<tg::ApiServerHandle> apiHandle_;
     int nextId_ = 1;
+    int uiPeriod_ = 250;
     tg::HttpClient http_;
     tg::HttpClient apiHttp_;
     NOTIFYICONDATAW nid_{};
@@ -1240,6 +1244,7 @@ bool App::GetRow(int key, RowData& r) {
         r.done = t->done.load();
         r.total = t->total.load();
         r.speed = t->speed;
+        r.displayDone = t->displayDone;
         std::lock_guard<std::mutex> lk(t->mtx);
         r.output = t->output;
         r.message = t->message;
@@ -1259,6 +1264,7 @@ bool App::GetRow(int key, RowData& r) {
         r.done = v->snap.done;
         r.total = v->snap.total;
         r.speed = v->speed;
+        r.displayDone = v->displayDone;
         r.output = util::U82W(v->snap.output);
         r.message = util::U82W(v->snap.message);
         r.sha = util::U82W(v->snap.sha256);
@@ -1293,6 +1299,7 @@ void App::PollApiTasks() {
             v.speed = it->speed;
             v.lastDone = it->lastDone;
             v.lastTime = it->lastTime;
+            v.displayDone = it->displayDone;
             if (it->snap.state != s.state || it->snap.output != s.output) changed = true;
             if (s.state == "done" && it->snap.state != "done") {
                 std::wstring name =
@@ -1324,6 +1331,14 @@ void App::PollApiTasks() {
             }
         } else {
             v.speed = 0;
+        }
+        double target = (double)s.done;
+        if (v.displayDone < 0 || s.state != "running") {
+            v.displayDone = target;
+        } else {
+            double k = 1.0 - std::exp(-(uiPeriod_ / 1000.0) / 0.10);
+            v.displayDone += (target - v.displayDone) * k;
+            if (std::fabs(target - v.displayDone) < s.total * 0.0004) v.displayDone = target;
         }
         next.push_back(std::move(v));
     }
@@ -1851,11 +1866,14 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
         RECT bar{x + S(8), rc.top + S(14), x + w - S(8), rc.bottom - S(14)};
         int rad = S(7);
         FillRounded(hdc, bar, rad, RGB(236, 236, 236), RGB(236, 236, 236), 0);
-        int pct = total ? (int)(100.0 * (double)done / (double)total) : 0;
-        if (pct > 100) pct = 100;
-        if (pct > 0) {
+        double shown = row.displayDone >= 0 ? row.displayDone : (double)done;
+        double ratio = total ? shown / (double)total : 0;
+        if (ratio < 0) ratio = 0;
+        if (ratio > 1) ratio = 1;
+        int pct = total ? (int)(100.0 * ratio) : 0;
+        if (ratio > 0) {
             RECT fill = bar;
-            fill.right = bar.left + (bar.right - bar.left) * pct / 100;
+            fill.right = bar.left + (int)((bar.right - bar.left) * ratio);
             if (fill.right - fill.left < rad * 2)
                 fill.right = std::min(bar.right, fill.left + rad * 2);
             COLORREF col = st == TS_DONE ? RGB(15, 123, 15)
@@ -2279,6 +2297,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_TIMER: {
             if (wp == TIMER_UI) {
                 auto now = std::chrono::steady_clock::now();
+                const double frameDt = uiPeriod_ / 1000.0;
                 for (auto& t : tasks_) {
                     if (t->state.load() == TS_RUNNING) {
                         uint64_t d = t->done.load();
@@ -2296,6 +2315,17 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     } else {
                         t->speed = 0;
                     }
+                    // Ease the displayed progress toward the real value so the
+                    // bar moves continuously instead of jumping per timer tick.
+                    double target = (double)t->done.load();
+                    if (t->displayDone < 0 || t->state.load() != TS_RUNNING) {
+                        t->displayDone = target;
+                    } else {
+                        double k = 1.0 - std::exp(-frameDt / 0.10);
+                        t->displayDone += (target - t->displayDone) * k;
+                        if (std::fabs(target - t->displayDone) < t->total.load() * 0.0004)
+                            t->displayDone = target;
+                    }
                 }
                 PollApiTasks();
                 bool anyRunning = false;
@@ -2306,6 +2336,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                         if (v.snap.state == "running") { anyRunning = true; break; }
                 }
                 if (anyRunning) InvalidateRect(list_, nullptr, FALSE);
+                int want = anyRunning ? 33 : 250;
+                if (want != uiPeriod_) {
+                    uiPeriod_ = want;
+                    SetTimer(hwnd_, TIMER_UI, uiPeriod_, nullptr);
+                }
                 UpdateStatus();
             } else if (wp == TIMER_CLIP) {
                 CheckClipboard();
