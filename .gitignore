@@ -9,3 +9,4 @@ turboget-gui.exe
 src/turboget.res
 TurboGet.ini
 gui.log
+*.d
