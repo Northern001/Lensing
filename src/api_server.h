@@ -1,6 +1,8 @@
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "http_client.h"
 
@@ -13,6 +15,34 @@ struct ServeOptions {
     uint64_t chunkSize = 0;  // 0 = auto per task
     int retries = 5;
 };
+
+// Read-only snapshot of a task created through the local API. Used by the GUI
+// to show extension downloads in the same list as its own tasks.
+struct ApiTaskSnapshot {
+    int id = 0;
+    std::string url;
+    std::string state;  // queued | running | done | error | cancelled
+    uint64_t done = 0;
+    uint64_t total = 0;
+    double seconds = 0.0;
+    std::string message;
+    std::string output;  // resolved path (UTF-8), empty while running
+    std::string sha256;
+};
+
+// Handle to a running API server; safe to call from the UI thread.
+class ApiServerHandle {
+public:
+    virtual ~ApiServerHandle() = default;
+    virtual std::vector<ApiTaskSnapshot> Snapshot() = 0;
+    virtual bool Cancel(int id) = 0;
+    // Cancels (if needed) and removes the task from the API table.
+    virtual bool Remove(int id) = 0;
+};
+
+// Starts the server on a background thread and returns a handle immediately.
+// The handle may outlive the server (e.g. when the port is already taken).
+std::shared_ptr<ApiServerHandle> StartApiServer(HttpClient& http, const ServeOptions& opt);
 
 // Runs the local control API until Ctrl+C. Loopback only.
 // Endpoints:

@@ -159,11 +159,14 @@ std::string TaskJson(const std::shared_ptr<Task>& t) {
     return buf;
 }
 
-class ApiServerImpl {
+class ApiServerImpl : public ApiServerHandle {
 public:
     ApiServerImpl(HttpClient& http, ServeOptions opt) : http_(http), opt_(std::move(opt)) {}
 
     int Run();
+    std::vector<ApiTaskSnapshot> Snapshot() override;
+    bool Cancel(int id) override;
+    bool Remove(int id) override;
 
 private:
     void HandleClient(SOCKET client);
@@ -317,6 +320,62 @@ std::shared_ptr<Task> ApiServerImpl::FindTask(int id) {
     return nullptr;
 }
 
+std::vector<ApiTaskSnapshot> ApiServerImpl::Snapshot() {
+    std::vector<std::shared_ptr<Task>> copy;
+    {
+        std::lock_guard<std::mutex> lk(tasksMutex_);
+        copy = tasks_;
+    }
+    std::vector<ApiTaskSnapshot> out;
+    out.reserve(copy.size());
+    for (auto& t : copy) {
+        ApiTaskSnapshot s;
+        s.id = t->id;
+        s.url = t->url;
+        s.state = StateName(t->state.load());
+        s.done = t->done.load();
+        s.total = t->total.load();
+        {
+            std::lock_guard<std::mutex> lk(t->mtx);
+            s.seconds = t->seconds;
+            s.message = t->message;
+            s.output = t->output;
+            s.sha256 = t->sha256;
+        }
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+bool ApiServerImpl::Cancel(int id) { return CancelTask(id); }
+
+bool ApiServerImpl::Remove(int id) {
+    std::shared_ptr<Task> task;
+    {
+        std::lock_guard<std::mutex> lk(tasksMutex_);
+        for (auto& t : tasks_)
+            if (t->id == id) {
+                task = t;
+                break;
+            }
+    }
+    if (!task) return false;
+
+    task->cancelRequested.store(true);
+    std::shared_ptr<Downloader> dl;
+    {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        dl = task->dl;
+    }
+    if (dl) dl->Cancel();
+
+    std::lock_guard<std::mutex> lk(tasksMutex_);
+    tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
+                                [id](const std::shared_ptr<Task>& p) { return p->id == id; }),
+                 tasks_.end());
+    return true;
+}
+
 int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     int threads = opt_.threads;
     int chunkKiB = (int)(opt_.chunkSize / 1024);
@@ -421,7 +480,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
         }
         task->sha256 = r.sha256Hex;
         task->seconds = r.seconds;
-        if (r.size > 0) task->total.store(r.size);
+        if (r.size > 0 && !r.cancelled) task->total.store(r.size);
         if (!r.outputPath.empty()) task->output = util::W2U8(r.outputPath);
     }
 
@@ -525,6 +584,12 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
 }
 
 }  // namespace
+
+std::shared_ptr<ApiServerHandle> StartApiServer(HttpClient& http, const ServeOptions& opt) {
+    auto server = std::make_shared<ApiServerImpl>(http, opt);
+    std::thread([server]() { server->Run(); }).detach();
+    return server;
+}
 
 int RunApiServer(HttpClient& http, const ServeOptions& opt) {
     ApiServerImpl server(http, opt);

@@ -4,10 +4,10 @@
 
 ## 快照
 
-- 版本：**0.4.4-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.4.5-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`
-- 最新 Release：v0.4.4-demo（Pre-release），附带 `TurboGet-0.4.4-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`
+- 最新 Release：v0.4.5-demo（Pre-release），附带 `TurboGet-0.4.5-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 16 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **16/16**，基准 8 连接 **6.8x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.4**（Win11 弹窗 + 任务角标 + 同链接去重），ID `gjkcpjgebdbihimlaegegcbpekcihkic`
@@ -24,6 +24,7 @@
 - 0.4.2：GUI 按 Windows 11 重做（圆角卡片、Fluent 图标工具条、快速地址栏、圆角进度、自适应列宽）；闪烁/空闲重绘优化
 - 0.4.3：扩展弹窗同步 GUI 外观（Win11 浅色卡片、Fluent 开关、同款淡金图标）；功能与 API 不变
 - 0.4.4：接管可见性——工具栏角标显示活动任务数（运行/排队，30 秒刷新）；同一链接重复点击不重复建任务，浏览器下载取消并提示已有任务编号
+- 0.4.5：GUI 列表合并扩展/API 任务——同一进程共享任务句柄，进度/速度/状态实时刷新；可删除（取消）、打开文件/目录、复制地址；取消任务保留真实总大小
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -82,11 +83,10 @@ Python 转义成 `\t`；确认对话框时先读回文本再点 OK（消息投�
 
 0.5（可靠性 + GUI 收尾）：
 
-1. GUI 与本地 API 任务表合并：浏览器发起的下载在 GUI 可见、可控
-2. GUI 任务列表持久化、失败一键重试与详情
-3. 动态细分、连接数自适应、`--limit`、`tests/bench_report.py`（0.4 顺延）
-4. ETag/If-Range、429 退避、代理/Cookie、API token（ROADMAP 0.5）
-5. 回归 16+ 用例与基准不退化后，发 `v0.5-demo`
+1. GUI 任务列表持久化、失败一键重试与详情；扩展任务与 GUI 任务统一「同时任务数」队列
+2. 动态细分、连接数自适应、`--limit`、`tests/bench_report.py`（0.4 顺延）
+3. ETag/If-Range、429 退避、代理/Cookie、API token（ROADMAP 0.5）
+4. 回归 16+ 用例与基准不退化后，发 `v0.5-demo`
 
 ## 文件地图
 
@@ -99,7 +99,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.4.4-demo
+VERSION         0.4.5-demo
 CHANGELOG.md    版本记录
 ```
 
