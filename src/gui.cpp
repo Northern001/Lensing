@@ -2863,6 +2863,17 @@ void App::ApplySettings(const Config& c) {
 }  // namespace
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int show) {
+    HANDLE single = CreateMutexW(nullptr, FALSE, L"TurboGetGUI");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        HWND existing = FindWindowW(nullptr, L"TurboGet 下载管理器");
+        if (existing) {
+            ShowWindow(existing, SW_SHOW);
+            ShowWindow(existing, SW_RESTORE);
+            SetForegroundWindow(existing);
+        }
+        if (single) CloseHandle(single);
+        return 0;
+    }
     App app;
     return app.Run(hInst, show);
 }

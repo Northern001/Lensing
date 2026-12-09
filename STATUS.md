@@ -4,10 +4,10 @@
 
 ## 快照
 
-- 版本：**0.5.3-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.5.4-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`
-- 最新 Release：v0.5.3-demo（Pre-release），附带 `TurboGet-0.5.3-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`
+- 最新 Release：v0.5.4-demo（Pre-release），附带 `TurboGet-0.5.4-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 16 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **16/16**，基准 8 连接 **6.8x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.4**（Win11 弹窗 + 任务角标 + 同链接去重），ID `gjkcpjgebdbihimlaegegcbpekcihkic`
@@ -32,6 +32,7 @@
 - 0.5.1：GUI 与扩展/API 任务共享统一并发队列（受同时任务数限制，超出显示排队，结束自动补位）；窗口位置/大小记忆；任务详情每 500ms 自动刷新
 - 0.5.2：重试分类——4xx（除 408/429）不再盲目重试、429 按 Retry-After 等待、5xx/网络错误指数退避；详情新增中文失败建议；下载失败也有应用内轻提示（红色标题）
 - 0.5.3：进度条丝滑化——下载中 33ms（约 30fps）刷新、空闲 250ms；进度胶囊缓动插值与亚像素宽度，速度/剩余时间同步平滑
+- 0.5.4：新增 `TurboGetGUI` 互斥体实现单实例，重复启动只激活已有窗口，避免多实例叠出多个完成提示
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -106,7 +107,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.5.3-demo
+VERSION         0.5.4-demo
 CHANGELOG.md    版本记录
 ```
 
