@@ -21,7 +21,7 @@ turboget-gui.exe: src/gui.o $(COMMON_OBJS) $(RES)
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -mwindows -o $@ src/gui.o $(COMMON_OBJS) $(RES) \
 		$(LDLIBS) -lcomctl32 -lgdi32 -lole32 -luuid
 
-$(RES): src/turboget.rc src/app.ico
+$(RES): src/turboget.rc src/app.ico src/turboget.manifest
 	$(WINDRES) -I src -i src/turboget.rc -O coff -o $@
 
 %.o: %.cpp

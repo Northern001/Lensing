@@ -4,10 +4,10 @@
 
 ## 快照
 
-- 版本：**0.4.1-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.4.2-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`
-- 最新 Release：v0.4.1-demo（Pre-release），附带 `TurboGet-0.4.1-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`
+- 最新 Release：v0.4.2-demo（Pre-release），附带 `TurboGet-0.4.2-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 16 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **16/16**，基准 8 连接 **6.8x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.0**，ID `gjkcpjgebdbihimlaegegcbpekcihkic`
@@ -21,6 +21,7 @@
 - 0.3.1：接管前探活（serve 离线保留下载、交接失败恢复）、`start-server.bat`、免安装 zip + 校验和、CI、SignPath 申请指南
 - 0.4：探针测速 + 分片自适应（含续传沿用旧分片）、`-c 0` 自动；**原生 Win32 GUI**（列表/进度条/暂停续传/删除/打开/设置/托盘/剪贴板监视/内置 API）；16/16 通过
 - 0.4.1：程序图标改为透明底、淡金四束光汇聚成下载箭头（白热芯 + 光晕，无背景色块）
+- 0.4.2：GUI 按 Windows 11 重做（圆角卡片、Fluent 图标工具条、快速地址栏、圆角进度、自适应列宽）；闪烁/空闲重绘优化
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -96,7 +97,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.4.1-demo
+VERSION         0.4.2-demo
 CHANGELOG.md    版本记录
 ```
 

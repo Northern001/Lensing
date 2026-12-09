@@ -44,6 +44,8 @@ enum ControlId {
     IDC_SETTINGS,
     IDC_LIST = 1100,
     IDC_STATUS = 1101,
+    IDC_QUICKEDIT = 1102,
+    IDC_QUICKGO = 1103,
     IDM_ABOUT = 1200,
     IDM_EXIT,
     IDM_CTX_OPEN = 1300,
@@ -219,6 +221,216 @@ COLORREF StateColor(int s) {
     }
 }
 
+
+// ---------------------------------------------------------------------------
+// Windows 11 style palette + lightweight custom button
+// ---------------------------------------------------------------------------
+constexpr COLORREF kWinBg = RGB(243, 243, 243);
+constexpr COLORREF kWinCard = RGB(255, 255, 255);
+constexpr COLORREF kWinBorder = RGB(228, 228, 228);
+constexpr COLORREF kWinText = RGB(27, 27, 27);
+constexpr COLORREF kWinSub = RGB(97, 97, 97);
+constexpr COLORREF kWinAccent = RGB(0, 103, 192);
+constexpr COLORREF kWinAccentHover = RGB(0, 90, 170);
+constexpr COLORREF kWinAccentPress = RGB(0, 78, 140);
+constexpr COLORREF kWinHover = RGB(238, 238, 238);
+constexpr COLORREF kWinPress = RGB(224, 224, 224);
+constexpr COLORREF kWinSel = RGB(229, 241, 251);
+constexpr COLORREF kWinDisabled = RGB(158, 158, 158);
+
+void FillRounded(HDC hdc, RECT rc, int radius, COLORREF fill, COLORREF border, int borderW) {
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, borderW, borderW > 0 ? border : fill);
+    HGDIOBJ ob = SelectObject(hdc, br);
+    HGDIOBJ op = SelectObject(hdc, pen);
+    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
+    SelectObject(hdc, op);
+    SelectObject(hdc, ob);
+    DeleteObject(pen);
+    DeleteObject(br);
+}
+
+void StrokeRounded(HDC hdc, RECT rc, int radius, COLORREF color, int width) {
+    HPEN pen = CreatePen(PS_SOLID, width, color);
+    HGDIOBJ op = SelectObject(hdc, pen);
+    HGDIOBJ ob = SelectObject(hdc, GetStockObject(NULL_BRUSH));
+    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
+    SelectObject(hdc, ob);
+    SelectObject(hdc, op);
+    DeleteObject(pen);
+}
+
+struct TGButtonData {
+    int id = 0;
+    std::wstring label;
+    std::wstring glyph;
+    bool primary = false;
+    bool compact = false;
+    bool hover = false;
+    bool pressed = false;
+    bool tracking = false;
+    HFONT font = nullptr;
+    HFONT iconFont = nullptr;
+    COLORREF backdrop = kWinBg;
+};
+
+void TGButtonPaint(HWND h, TGButtonData* d, HDC hdc) {
+    RECT rc;
+    GetClientRect(h, &rc);
+    HBRUSH bg = CreateSolidBrush(d->backdrop);
+    FillRect(hdc, &rc, bg);
+    DeleteObject(bg);
+
+    bool disabled = !IsWindowEnabled(h);
+    int radius = S(d->compact ? 7 : 9);
+    COLORREF fill = 0;
+    bool needFill = false;
+    if (d->primary) {
+        fill = disabled ? RGB(205, 205, 205)
+               : d->pressed ? kWinAccentPress
+               : d->hover ? kWinAccentHover : kWinAccent;
+        needFill = true;
+    } else if (d->pressed) {
+        fill = kWinPress;
+        needFill = true;
+    } else if (d->hover && !disabled) {
+        fill = kWinHover;
+        needFill = true;
+    }
+    if (needFill) FillRounded(hdc, rc, radius, fill, fill, 0);
+
+    COLORREF fg = disabled ? kWinDisabled : (d->primary ? RGB(255, 255, 255) : kWinText);
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, fg);
+    SelectObject(hdc, d->iconFont ? d->iconFont : d->font);
+    if (d->compact) {
+        RECT ir{rc.left + S(12), rc.top, rc.left + S(34), rc.bottom};
+        DrawTextW(hdc, d->glyph.c_str(), -1, &ir,
+                  DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
+        RECT tr{rc.left + S(36), rc.top, rc.right - S(10), rc.bottom};
+        SelectObject(hdc, d->font);
+        DrawTextW(hdc, d->label.c_str(), -1, &tr,
+                  DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    } else {
+        RECT ir{rc.left, rc.top + S(6), rc.right, rc.top + S(30)};
+        DrawTextW(hdc, d->glyph.c_str(), -1, &ir,
+                  DT_SINGLELINE | DT_CENTER | DT_TOP | DT_NOPREFIX);
+        RECT tr{rc.left + S(2), rc.top + S(31), rc.right - S(2), rc.bottom - S(4)};
+        SelectObject(hdc, d->font);
+        DrawTextW(hdc, d->label.c_str(), -1, &tr,
+                  DT_SINGLELINE | DT_CENTER | DT_TOP | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+    if (GetFocus() == h) {
+        RECT fr = rc;
+        InflateRect(&fr, -S(3), -S(3));
+        StrokeRounded(hdc, fr, radius - 2, d->primary ? RGB(255, 255, 255) : kWinAccent, 1);
+    }
+}
+
+void TGButtonFire(HWND h, TGButtonData* d) {
+    if (d) SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(d->id, BN_CLICKED), (LPARAM)h);
+}
+
+LRESULT CALLBACK TGButtonProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* d = (TGButtonData*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = (CREATESTRUCTW*)lp;
+            SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+            return TRUE;
+        }
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC hdc = BeginPaint(h, &ps);
+            if (d) TGButtonPaint(h, d, hdc);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_MOUSEMOVE:
+            if (d) {
+                if (!d->tracking) {
+                    TRACKMOUSEEVENT t{sizeof(t), TME_LEAVE, h, 0};
+                    TrackMouseEvent(&t);
+                    d->tracking = true;
+                }
+                if (!d->hover) {
+                    d->hover = true;
+                    InvalidateRect(h, nullptr, FALSE);
+                }
+            }
+            return 0;
+        case WM_MOUSELEAVE:
+            if (d) {
+                d->hover = false;
+                d->pressed = false;
+                d->tracking = false;
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        case WM_LBUTTONDOWN:
+            if (d && IsWindowEnabled(h)) {
+                d->pressed = true;
+                SetCapture(h);
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        case WM_LBUTTONUP:
+            if (d) {
+                bool was = d->pressed;
+                d->pressed = false;
+                if (GetCapture() == h) ReleaseCapture();
+                InvalidateRect(h, nullptr, FALSE);
+                if (was && IsWindowEnabled(h)) {
+                    POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                    RECT rc;
+                    GetClientRect(h, &rc);
+                    if (PtInRect(&rc, pt)) TGButtonFire(h, d);
+                }
+            }
+            return 0;
+        case WM_CAPTURECHANGED:
+            if (d) {
+                d->pressed = false;
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            return 0;
+        case WM_KEYDOWN:
+            if (d && (wp == VK_SPACE || wp == VK_RETURN) && IsWindowEnabled(h)) {
+                TGButtonFire(h, d);
+                return 0;
+            }
+            break;
+        case WM_ENABLE:
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS:
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
+        case WM_SETCURSOR:
+            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+            return TRUE;
+        case WM_GETDLGCODE:
+            return DLGC_BUTTON;
+        case WM_NCDESTROY:
+            delete d;
+            SetWindowLongPtrW(h, GWLP_USERDATA, 0);
+            break;
+        default:
+            break;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+LRESULT CALLBACK QuickEditSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_KEYDOWN && wp == VK_RETURN) {
+        SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(IDC_QUICKGO, BN_CLICKED), 0);
+        return 0;
+    }
+    if (msg == WM_CHAR && (wp == L'\r' || wp == L'\n')) return 0;
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
 class App;
 bool ShowAddDialog(App&, const std::wstring&);
 bool ShowSettingsDialog(App&);
@@ -264,15 +476,18 @@ private:
     bool ConfirmExit();
     std::shared_ptr<GuiTask> FindTask(int id);
     void DrawTaskItem(const DRAWITEMSTRUCT* dis);
+    void OnPaint();
     void ShowContextMenu(int x, int y);
 
     HINSTANCE hInst_ = nullptr;
     HWND hwnd_ = nullptr;
     HWND list_ = nullptr;
-    HWND status_ = nullptr;
     HWND btnAdd_ = nullptr, btnResume_ = nullptr, btnPause_ = nullptr, btnRemove_ = nullptr;
     HWND btnOpenFile_ = nullptr, btnOpenDir_ = nullptr, btnSettings_ = nullptr;
-    HFONT font_ = nullptr;
+    HWND editQuick_ = nullptr, btnQuickGo_ = nullptr;
+    HFONT font_ = nullptr, smallFont_ = nullptr, listFont_ = nullptr, iconFont_ = nullptr;
+    std::wstring statusText_;
+    RECT quickRect_{}, listCard_{}, statusRect_{};
     HICON icon_ = nullptr;
     Config cfg_;
     std::vector<std::shared_ptr<GuiTask>> tasks_;
@@ -320,6 +535,24 @@ int App::Run(HINSTANCE hInst, int show) {
     font_ = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                         CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
                         L"Microsoft YaHei UI");
+    smallFont_ = CreateFontW(-S(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                             DEFAULT_PITCH, L"Microsoft YaHei UI");
+    listFont_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                            DEFAULT_PITCH, L"Microsoft YaHei UI");
+    iconFont_ = CreateFontW(-S(19), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                            DEFAULT_PITCH, L"Segoe Fluent Icons");
+
+    WNDCLASSEXW bc{};
+    bc.cbSize = sizeof(bc);
+    bc.style = CS_HREDRAW | CS_VREDRAW;
+    bc.lpfnWndProc = TGButtonProc;
+    bc.hInstance = hInst;
+    bc.hCursor = LoadCursorW(nullptr, IDC_HAND);
+    bc.lpszClassName = L"TGButton";
+    RegisterClassExW(&bc);
 
     WNDCLASSEXW wc{};
     wc.cbSize = sizeof(wc);
@@ -329,7 +562,7 @@ int App::Run(HINSTANCE hInst, int show) {
     wc.hIcon = icon_;
     wc.hIconSm = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, S(16), S(16), 0);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+    wc.hbrBackground = CreateSolidBrush(kWinBg);
     wc.lpszClassName = L"TurboGetMainWnd";
     if (!RegisterClassExW(&wc)) {
         wchar_t m[128];
@@ -341,10 +574,11 @@ int App::Run(HINSTANCE hInst, int show) {
 
     RECT wa;
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    int w = S(1000), h = S(640);
+    int w = S(1080), h = S(700);
     int x = wa.left + (wa.right - wa.left - w) / 2;
     int y = wa.top + (wa.bottom - wa.top - h) / 2;
-    hwnd_ = CreateWindowExW(0, L"TurboGetMainWnd", L"TurboGet 下载管理器", WS_OVERLAPPEDWINDOW, x,
+    hwnd_ = CreateWindowExW(0, L"TurboGetMainWnd", L"TurboGet 下载管理器",
+                            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
                             y, w, h, nullptr, nullptr, hInst, this);
     if (!hwnd_) {
         wchar_t m[128];
@@ -384,6 +618,15 @@ LRESULT CALLBACK App::WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 bool App::OnCreate() {
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (dwm) {
+        typedef HRESULT(WINAPI* SetCornerFn)(HWND, DWORD, LPCVOID, DWORD);
+        auto setCorner = (SetCornerFn)(void*)GetProcAddress(dwm, "DwmSetWindowAttribute");
+        if (setCorner) {
+            int pref = 2;  // DWMWCP_ROUND
+            setCorner(hwnd_, 33 /*DWMWA_WINDOW_CORNER_PREFERENCE*/, &pref, sizeof(pref));
+        }
+    }
     CreateControls();
     CreateMenuBar();
     DragAcceptFiles(hwnd_, TRUE);
@@ -397,27 +640,48 @@ bool App::OnCreate() {
 }
 
 void App::CreateControls() {
-    auto mkBtn = [&](const wchar_t* text, int id, int width) {
-        HWND b = CreateWindowExW(0, L"BUTTON", text,
-                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0,
-                                 S(width), S(30), hwnd_, (HMENU)(INT_PTR)id, hInst_, nullptr);
-        SendMessageW(b, WM_SETFONT, (WPARAM)font_, TRUE);
+    auto mkBtn = [&](int id, const wchar_t* label, const wchar_t* glyph, bool primary,
+                     bool compact = false) {
+        auto* data = new TGButtonData();
+        data->id = id;
+        data->label = label;
+        data->glyph = glyph;
+        data->primary = primary;
+        data->compact = compact;
+        data->font = smallFont_;
+        data->iconFont = iconFont_;
+        HWND b = CreateWindowExW(0, L"TGButton", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0,
+                                 S(72), S(54), hwnd_, (HMENU)(INT_PTR)id, hInst_, data);
         return b;
     };
-    btnAdd_ = mkBtn(L"新建下载", IDC_ADD, 100);
-    btnResume_ = mkBtn(L"继续", IDC_RESUME, 84);
-    btnPause_ = mkBtn(L"暂停", IDC_PAUSE, 84);
-    btnRemove_ = mkBtn(L"删除", IDC_REMOVE, 84);
-    btnOpenFile_ = mkBtn(L"打开文件", IDC_OPENFILE, 96);
-    btnOpenDir_ = mkBtn(L"打开目录", IDC_OPENDIR, 96);
-    btnSettings_ = mkBtn(L"设置", IDC_SETTINGS, 84);
+    btnAdd_ = mkBtn(IDC_ADD, L"新建下载", L"\xE710", true);
+    btnResume_ = mkBtn(IDC_RESUME, L"继续", L"\xE768", false);
+    btnPause_ = mkBtn(IDC_PAUSE, L"暂停", L"\xE769", false);
+    btnRemove_ = mkBtn(IDC_REMOVE, L"删除", L"\xE74D", false);
+    btnOpenFile_ = mkBtn(IDC_OPENFILE, L"打开文件", L"\xE8E5", false);
+    btnOpenDir_ = mkBtn(IDC_OPENDIR, L"打开目录", L"\xE8B7", false);
+    btnSettings_ = mkBtn(IDC_SETTINGS, L"设置", L"\xE713", false);
+
+    editQuick_ = CreateWindowExW(0, L"EDIT", L"",
+                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10,
+                                 S(30), hwnd_, (HMENU)(INT_PTR)IDC_QUICKEDIT, hInst_, nullptr);
+    SendMessageW(editQuick_, WM_SETFONT, (WPARAM)font_, TRUE);
+    SendMessageW(editQuick_, 0x1501 /*EM_SETCUEBANNER*/, TRUE,
+                 (LPARAM)L"粘贴下载链接，回车开始");
+    SetWindowSubclass(editQuick_, QuickEditSubclass, 1, 0);
+    btnQuickGo_ = mkBtn(IDC_QUICKGO, L"下载", L"\xE896", true, true);
+    if (auto* qd = (TGButtonData*)GetWindowLongPtrW(btnQuickGo_, GWLP_USERDATA))
+        qd->backdrop = kWinCard;
 
     list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
-                                LVS_SHOWSELALWAYS | LVS_OWNERDRAWFIXED | WS_BORDER,
+                                LVS_SHOWSELALWAYS | LVS_OWNERDRAWFIXED,
                             0, 0, 10, 10, hwnd_, (HMENU)(INT_PTR)IDC_LIST, hInst_, nullptr);
     ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    SendMessageW(list_, WM_SETFONT, (WPARAM)font_, TRUE);
+    SendMessageW(list_, WM_SETFONT, (WPARAM)listFont_, TRUE);
+    SendMessageW(ListView_GetHeader(list_), WM_SETFONT, (WPARAM)listFont_, TRUE);
+    ListView_SetBkColor(list_, kWinCard);
+    ListView_SetTextBkColor(list_, kWinCard);
 
     struct Col {
         const wchar_t* name;
@@ -432,10 +696,6 @@ void App::CreateControls() {
         col.cx = S(cols[i].width);
         ListView_InsertColumn(list_, i, &col);
     }
-
-    status_ = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 0, 0,
-                              10, S(24), hwnd_, (HMENU)(INT_PTR)IDC_STATUS, hInst_, nullptr);
-    SendMessageW(status_, WM_SETFONT, (WPARAM)font_, TRUE);
 }
 
 void App::CreateMenuBar() {
@@ -457,38 +717,75 @@ void App::CreateMenuBar() {
 }
 
 void App::Layout() {
-    if (!list_ || !status_) return;
+    if (!list_) return;
     RECT rc;
     GetClientRect(hwnd_, &rc);
-    int x = S(10), y = S(10), bh = S(30), gap = S(8);
-    struct B {
-        HWND h;
-        int w;
-    } bs[] = {{btnAdd_, 100}, {btnResume_, 84}, {btnPause_, 84}, {btnRemove_, 84},
-              {btnOpenFile_, 96}, {btnOpenDir_, 96}, {btnSettings_, 84}};
-    for (auto& b : bs) {
-        MoveWindow(b.h, x, y, S(b.w), bh, TRUE);
-        x += S(b.w) + gap;
+    const int m = S(20);
+    const int gap = S(6);
+    const int bh = S(54);
+    int x = m;
+    int y = S(10);
+    auto place = [&](HWND h, int w) {
+        MoveWindow(h, x, y, S(w), bh, TRUE);
+        x += S(w) + gap;
+    };
+    place(btnAdd_, 92);
+    x += S(8);
+    place(btnResume_, 66);
+    place(btnPause_, 66);
+    place(btnRemove_, 66);
+    x += S(12);
+    place(btnOpenFile_, 80);
+    place(btnOpenDir_, 80);
+    int setW = S(66);
+    MoveWindow(btnSettings_, rc.right - m - setW, y, setW, bh, TRUE);
+
+    int quickTop = y + bh + S(10);
+    quickRect_ = RECT{m, quickTop, rc.right - m, quickTop + S(46)};
+    int goW = S(84);
+    int goH = S(32);
+    int inner = S(7);
+    MoveWindow(btnQuickGo_, quickRect_.right - inner - goW, quickTop + inner, goW, goH, TRUE);
+    int editW = quickRect_.right - inner - goW - S(16) - (quickRect_.left + S(16));
+    if (editW < S(120)) editW = S(120);
+    MoveWindow(editQuick_, quickRect_.left + S(16), quickTop + inner, editW, goH, TRUE);
+
+    int statusH = S(34);
+    statusRect_ = RECT{m, rc.bottom - statusH, rc.right - m, rc.bottom - S(6)};
+    int cardTop = quickRect_.bottom + S(12);
+    int cardBottom = rc.bottom - statusH - S(6);
+    if (cardBottom <= cardTop) cardBottom = cardTop + S(60);
+    listCard_ = RECT{m, cardTop, rc.right - m, cardBottom};
+    RECT lr = listCard_;
+    InflateRect(&lr, -S(10), -S(10));
+    MoveWindow(list_, lr.left, lr.top, lr.right - lr.left, lr.bottom - lr.top, TRUE);
+
+    int cw = lr.right - lr.left;
+    int avail = cw - S(4);
+    int wFile = std::max(S(180), avail * 30 / 100);
+    int rest = avail - wFile;
+    int baseSize = S(90), baseProg = S(170), baseSpeed = S(100), baseState = S(90);
+    int baseSum = baseSize + baseProg + baseSpeed + baseState;
+    int urlMin = S(110);
+    int wSize = baseSize, wProg = baseProg, wSpeed = baseSpeed, wState = baseState;
+    int wUrl = rest - baseSum;
+    if (wUrl < urlMin) {
+        double k = rest > urlMin ? double(rest - urlMin) / baseSum : 0.5;
+        if (k > 1.0) k = 1.0;
+        wSize = int(baseSize * k);
+        wProg = int(baseProg * k);
+        wSpeed = int(baseSpeed * k);
+        wState = int(baseState * k);
+        wUrl = rest - (wSize + wProg + wSpeed + wState);
+        if (wUrl < S(80)) wUrl = S(80);
     }
-
-    int listTop = y + bh + S(8);
-    int statusH = S(24);
-    int listH = rc.bottom - listTop - statusH - S(4);
-    if (listH < S(100)) listH = S(100);
-    MoveWindow(list_, S(10), listTop, rc.right - S(20), listH, TRUE);
-    MoveWindow(status_, S(10), rc.bottom - statusH, rc.right - S(20), statusH, TRUE);
-
-    int cw = rc.right - S(20);
-    int wFile = std::max(S(220), cw * 30 / 100);
-    int wSize = S(90), wProg = S(170), wSpeed = S(100), wState = S(90);
-    int wUrl = cw - (wFile + wSize + wProg + wSpeed + wState) - S(8);
-    if (wUrl < S(120)) wUrl = S(120);
     ListView_SetColumnWidth(list_, 0, wFile);
     ListView_SetColumnWidth(list_, 1, wSize);
     ListView_SetColumnWidth(list_, 2, wProg);
     ListView_SetColumnWidth(list_, 3, wSpeed);
     ListView_SetColumnWidth(list_, 4, wState);
     ListView_SetColumnWidth(list_, 5, wUrl);
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void App::StartApiServer() {
@@ -783,7 +1080,6 @@ void App::UpdateButtons() {
 }
 
 void App::UpdateStatus() {
-    if (!status_) return;
     int running = 0, done = 0;
     double totalSpeed = 0;
     for (auto& t : tasks_) {
@@ -797,7 +1093,7 @@ void App::UpdateStatus() {
     }
     wchar_t buf[320];
     std::wstring speed = util::U82W(util::FormatSpeed(totalSpeed));
-    swprintf(buf, 320, L"任务 %d | 下载中 %d | 已完成 %d | 总速度 %ls | 本地 API: %ls%d",
+    swprintf(buf, 320, L"任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d",
              (int)tasks_.size(), running, done, speed.c_str(),
              cfg_.apiEnabled ? L"端口 " : L"关闭 ", cfg_.port);
     std::wstring line = buf;
@@ -805,10 +1101,12 @@ void App::UpdateStatus() {
         std::lock_guard<std::mutex> lk(t->mtx);
         if (t->state.load() == TS_ERROR && !t->message.empty()) {
             std::wstring msg = t->message.size() > 90 ? t->message.substr(0, 90) + L"…" : t->message;
-            line += L" | 失败原因: " + msg;
+            line += L"    失败原因：" + msg;
         }
     }
-    SetWindowTextW(status_, line.c_str());
+    if (line == statusText_) return;
+    statusText_ = line;
+    InvalidateRect(hwnd_, &statusRect_, FALSE);
 }
 
 void App::CheckClipboard() {
@@ -920,73 +1218,143 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
         std::lock_guard<std::mutex> lk(t->mtx);
         output = t->output;
     }
-    std::wstring name =
-        output.empty() ? t->name : fs::path(output).filename().wstring();
+    std::wstring name = output.empty() ? t->name : fs::path(output).filename().wstring();
 
-    COLORREF bg = selected ? RGB(0, 120, 215) : (dis->itemID % 2 ? RGB(250, 250, 250) : RGB(255, 255, 255));
-    HBRUSH br = CreateSolidBrush(bg);
-    FillRect(hdc, &rc, br);
-    DeleteObject(br);
+    COLORREF rowBg = (dis->itemID % 2) ? RGB(250, 250, 250) : kWinCard;
+    HBRUSH bg = CreateSolidBrush(rowBg);
+    FillRect(hdc, &rc, bg);
+    DeleteObject(bg);
+    if (selected) {
+        RECT sel = rc;
+        InflateRect(&sel, -S(6), -S(2));
+        FillRounded(hdc, sel, S(7), kWinSel, kWinSel, 0);
+    }
 
     SetBkMode(hdc, TRANSPARENT);
-    SelectObject(hdc, font_);
-
+    SelectObject(hdc, listFont_);
     int x = 0;
-    auto drawText = [&](int col, const std::wstring& text, COLORREF color) {
+    auto drawCol = [&](int col, const std::wstring& text, COLORREF color, int leftPad = 10) {
         int w = ListView_GetColumnWidth(list_, col);
-        RECT r{x + S(6), rc.top, x + w - S(6), rc.bottom};
+        RECT r{x + S(leftPad), rc.top, x + w - S(6), rc.bottom};
         SetTextColor(hdc, color);
         DrawTextW(hdc, text.c_str(), -1, &r,
                   DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
         x += w;
     };
 
-    COLORREF fg = selected ? RGB(255, 255, 255) : RGB(30, 30, 30);
-    drawText(0, name, fg);
-    drawText(1, total ? util::U82W(util::FormatBytes(total)) : L"--", fg);
+    drawCol(0, name, kWinText);
+    drawCol(1, total ? util::U82W(util::FormatBytes(total)) : L"--", kWinSub);
 
-    // progress column
+    // progress pill
     {
         int w = ListView_GetColumnWidth(list_, 2);
-        RECT bar{x + S(4), rc.top + S(10), x + w - S(4), rc.bottom - S(10)};
-        COLORREF barBg = selected ? RGB(255, 255, 255) : RGB(228, 228, 228);
-        HBRUSH bbr = CreateSolidBrush(barBg);
-        FillRect(hdc, &bar, bbr);
-        DeleteObject(bbr);
+        RECT bar{x + S(8), rc.top + S(14), x + w - S(8), rc.bottom - S(14)};
+        int rad = S(7);
+        FillRounded(hdc, bar, rad, RGB(236, 236, 236), RGB(236, 236, 236), 0);
         int pct = total ? (int)(100.0 * (double)done / (double)total) : 0;
         if (pct > 100) pct = 100;
         if (pct > 0) {
             RECT fill = bar;
             fill.right = bar.left + (bar.right - bar.left) * pct / 100;
-            COLORREF col = st == TS_DONE ? RGB(46, 160, 67)
-                            : st == TS_ERROR ? RGB(220, 80, 70)
-                            : st == TS_PAUSED ? RGB(220, 160, 60)
-                                              : RGB(0, 120, 215);
-            HBRUSH fbr = CreateSolidBrush(col);
-            FillRect(hdc, &fill, fbr);
-            DeleteObject(fbr);
+            if (fill.right - fill.left < rad * 2)
+                fill.right = std::min(bar.right, fill.left + rad * 2);
+            COLORREF col = st == TS_DONE ? RGB(15, 123, 15)
+                           : st == TS_ERROR ? RGB(196, 43, 28)
+                           : st == TS_PAUSED ? RGB(157, 93, 0)
+                                             : kWinAccent;
+            int fr = std::min(rad, (int)(fill.right - fill.left) / 2);
+            FillRounded(hdc, fill, fr, col, col, 0);
         }
         wchar_t pbuf[32];
         if (total)
             swprintf(pbuf, 32, L"%d%%", pct);
         else
             wcscpy(pbuf, L"--");
-        SetTextColor(hdc, RGB(20, 20, 20));
-        DrawTextW(hdc, pbuf, -1, &bar, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        HGDIOBJ oldFont = SelectObject(hdc, smallFont_);
+        SetTextColor(hdc, (pct >= 55 && st != TS_PAUSED && st != TS_ERROR) ? RGB(255, 255, 255) : kWinText);
+        DrawTextW(hdc, pbuf, -1, &bar, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+        SelectObject(hdc, oldFont);
         x += w;
     }
 
     std::wstring speedText;
     if (st == TS_RUNNING && t->speed > 1)
         speedText = util::U82W(util::FormatSpeed(t->speed));
-    drawText(3, speedText, fg);
-    drawText(4, StateText(st), selected ? RGB(255, 255, 255) : StateColor(st));
-    drawText(5, t->url, selected ? RGB(235, 235, 235) : RGB(100, 100, 100));
+    drawCol(3, speedText, kWinSub);
+
+    // status dot + text
+    {
+        int w = ListView_GetColumnWidth(list_, 4);
+        RECT r{x + S(10), rc.top, x + w - S(4), rc.bottom};
+        int cy = (rc.top + rc.bottom) / 2;
+        int dot = S(3);
+        HBRUSH db = CreateSolidBrush(StateColor(st));
+        HGDIOBJ ob = SelectObject(hdc, db);
+        HGDIOBJ op = SelectObject(hdc, GetStockObject(NULL_PEN));
+        Ellipse(hdc, r.left, cy - dot, r.left + dot * 2, cy + dot);
+        SelectObject(hdc, op);
+        SelectObject(hdc, ob);
+        DeleteObject(db);
+        RECT tr{r.left + S(12), rc.top, r.right, rc.bottom};
+        SetTextColor(hdc, StateColor(st));
+        DrawTextW(hdc, StateText(st), -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        x += w;
+    }
+    drawCol(5, t->url, RGB(138, 138, 138));
 }
 
-// ---------------------------------------------------------------------------
-// Context menu
-// ---------------------------------------------------------------------------
+void App::OnPaint() {
+    PAINTSTRUCT ps;
+    HDC hdc = BeginPaint(hwnd_, &ps);
+    RECT rc;
+    GetClientRect(hwnd_, &rc);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    HBRUSH bg = CreateSolidBrush(kWinBg);
+    FillRect(mem, &rc, bg);
+    DeleteObject(bg);
+
+    if (quickRect_.right > quickRect_.left)
+        FillRounded(mem, quickRect_, S(10), kWinCard, kWinBorder, 1);
+    if (listCard_.right > listCard_.left)
+        FillRounded(mem, listCard_, S(12), kWinCard, kWinBorder, 1);
+
+    auto sep = [&](HWND a, HWND b) {
+        RECT ra, rb;
+        GetWindowRect(a, &ra);
+        GetWindowRect(b, &rb);
+        MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&ra, 2);
+        MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&rb, 2);
+        int x = (ra.right + rb.left) / 2;
+        int top = S(18), h = S(28);
+        HPEN pen = CreatePen(PS_SOLID, 1, RGB(216, 216, 216));
+        HGDIOBJ op = SelectObject(mem, pen);
+        MoveToEx(mem, x, top, nullptr);
+        LineTo(mem, x, top + h);
+        SelectObject(mem, op);
+        DeleteObject(pen);
+    };
+    if (btnAdd_ && btnResume_) sep(btnAdd_, btnResume_);
+    if (btnRemove_ && btnOpenFile_) sep(btnRemove_, btnOpenFile_);
+
+    if (!statusText_.empty()) {
+        SetBkMode(mem, TRANSPARENT);
+        HGDIOBJ of = SelectObject(mem, smallFont_);
+        SetTextColor(mem, kWinSub);
+        RECT sr = statusRect_;
+        DrawTextW(mem, statusText_.c_str(), -1, &sr,
+                  DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+        SelectObject(mem, of);
+    }
+
+    BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(hwnd_, &ps);
+}
+
 void App::ShowContextMenu(int x, int y) {
     auto t = SelectedTask();
     if (!t) return;
@@ -1021,6 +1389,18 @@ void App::ShowContextMenu(int x, int y) {
 // ---------------------------------------------------------------------------
 LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT:
+            OnPaint();
+            return 0;
+        case WM_CTLCOLOREDIT: {
+            HDC dc = (HDC)wp;
+            SetTextColor(dc, kWinText);
+            SetBkColor(dc, kWinCard);
+            static HBRUSH editBg = CreateSolidBrush(kWinCard);
+            return (LRESULT)editBg;
+        }
         case WM_SIZE:
             Layout();
             return 0;
@@ -1044,6 +1424,25 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 case IDC_OPENDIR: OpenSelected(true); break;
                 case IDC_SETTINGS: {
                     ShowSettingsDialog(*this);
+                    break;
+                }
+                case IDC_QUICKGO: {
+                    wchar_t buf[2048] = {0};
+                    GetWindowTextW(editQuick_, buf, 2048);
+                    std::wstring url = TrimW(buf);
+                    if (url.empty()) {
+                        SetFocus(editQuick_);
+                        break;
+                    }
+                    if (!IsHttpUrlW(url)) {
+                        MessageBoxW(hwnd_, L"请输入以 http:// 或 https:// 开头的地址。",
+                                    L"新建下载", MB_OK | MB_ICONWARNING);
+                        SetFocus(editQuick_);
+                        break;
+                    }
+                    AddTaskFromDialog(url, cfg_.dir, cfg_.threads, 0, L"");
+                    SetWindowTextW(editQuick_, L"");
+                    SetFocus(list_);
                     break;
                 }
                 case IDM_EXIT:
@@ -1071,7 +1470,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_MEASUREITEM: {
             auto* mi = (MEASUREITEMSTRUCT*)lp;
-            if (mi->CtlID == IDC_LIST) mi->itemHeight = S(46);
+            if (mi->CtlID == IDC_LIST) mi->itemHeight = S(52);
             return TRUE;
         }
         case WM_DRAWITEM: {
@@ -1107,7 +1506,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                         t->speed = 0;
                     }
                 }
-                InvalidateRect(list_, nullptr, FALSE);
+                bool anyRunning = false;
+                for (auto& t : tasks_)
+                    if (t->state.load() == TS_RUNNING) { anyRunning = true; break; }
+                if (anyRunning) InvalidateRect(list_, nullptr, FALSE);
                 UpdateStatus();
             } else if (wp == TIMER_CLIP) {
                 CheckClipboard();
@@ -1334,7 +1736,7 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
         wc.lpfnWndProc = AddDlgProc;
         wc.hInstance = app.HInst();
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.hbrBackground = CreateSolidBrush(kWinBg);
         wc.lpszClassName = L"TurboGetAddDlg";
         RegisterClassExW(&wc);
         registered = true;
@@ -1549,7 +1951,7 @@ bool ShowSettingsDialog(App& app) {
         wc.lpfnWndProc = SettingsDlgProc;
         wc.hInstance = app.HInst();
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.hbrBackground = CreateSolidBrush(kWinBg);
         wc.lpszClassName = L"TurboGetSettingsDlg";
         RegisterClassExW(&wc);
         registered = true;

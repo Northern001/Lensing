@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TurboGet 下载接管",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "把当前页面或链接交给 TurboGet 多连接分段下载器，支持下载接管。",
   "minimum_chrome_version": "102",
   "permissions": [
