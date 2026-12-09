@@ -43,7 +43,7 @@ public:
     bool FetchRange(const std::wstring& url, uint64_t start, uint64_t end,
                     const std::function<bool(const char*, size_t)>& sink,
                     const std::atomic<bool>& cancel, std::string& err,
-                    const HeaderList& extra = {});
+                    const HeaderList& extra = {}, int* retryAfterSeconds = nullptr);
 
     // Download the whole body (no Range header), streaming sequentially.
     bool FetchStream(const std::wstring& url,

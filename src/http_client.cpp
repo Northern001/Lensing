@@ -283,7 +283,8 @@ ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) 
 bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t end,
                             const std::function<bool(const char*, size_t)>& sink,
                             const std::atomic<bool>& cancel, std::string& err,
-                            const HeaderList& extra) {
+                            const HeaderList& extra, int* retryAfterSeconds) {
+    if (retryAfterSeconds) *retryAfterSeconds = 0;
     UrlParts u;
     if (!CrackUrl(url, u, err)) return false;
 
@@ -296,6 +297,11 @@ bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t en
     };
     AppendExtra(headers, extra);
     if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
+    if (status == 429 && retryAfterSeconds) {
+        std::wstring ra;
+        if (QueryHeaderStr(req.request, WINHTTP_QUERY_RETRY_AFTER, ra))
+            *retryAfterSeconds = atoi(util::W2U8(ra).c_str());
+    }
     if (status != 206) {
         err = "server returned HTTP " + std::to_string(status) + " instead of 206 for a range request";
         return false;

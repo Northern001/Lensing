@@ -163,6 +163,28 @@ std::string FormatEta(double seconds) {
     return buf;
 }
 
+std::wstring ErrorHint(const std::wstring& message) {
+    std::string m = util::W2U8(message);
+    int code = 0;
+    size_t p = m.find("HTTP ");
+    if (p != std::string::npos) code = atoi(m.c_str() + p + 5);
+    if (code == 400) return L"请求格式有误，请检查链接。";
+    if (code == 401 || code == 403)
+        return L"服务器拒绝访问：可能需要登录、Referer 或 Cookie；可在新建下载里加 Referer。";
+    if (code == 404) return L"资源不存在或链接已失效，请检查 URL。";
+    if (code == 408) return L"请求超时，可稍后重试。";
+    if (code == 416) return L"请求的字节范围无效，可尝试重新下载。";
+    if (code == 429) return L"服务器限流，请稍后重试或降低连接数。";
+    if (code >= 500) return L"服务器暂时不可用，稍后重试即可。";
+    if (m.find("timeout") != std::string::npos || m.find("timed out") != std::string::npos ||
+        m.find("12002") != std::string::npos)
+        return L"网络超时，检查网络或稍后重试。";
+    if (m.find("12029") != std::string::npos || m.find("12007") != std::string::npos)
+        return L"无法连接服务器，请检查网络、地址或端口。";
+    if (m.find("12152") != std::string::npos) return L"服务器响应异常，可重试或换镜像。";
+    return L"可点「继续/重试」从断点继续。";
+}
+
 std::wstring GetClipboardText(HWND owner) {
     std::wstring out;
     if (!OpenClipboard(owner)) return out;
@@ -546,6 +568,8 @@ private:
     void RemoveTray();
     void ShowTrayMenu();
     void ShowDoneToast(const std::wstring& name);
+    void ShowFailToast(const std::wstring& name);
+    void ShowToast(const std::wstring& title, const std::wstring& name, bool error);
     static LRESULT CALLBACK ToastProc(HWND, UINT, WPARAM, LPARAM);
     bool ConfirmExit();
     std::shared_ptr<GuiTask> FindTask(int id);
@@ -575,7 +599,9 @@ private:
     NOTIFYICONDATAW nid_{};
     bool trayAdded_ = false;
     HWND toast_ = nullptr;
+    std::wstring toastTitle_;
     std::wstring toastName_;
+    bool toastError_ = false;
     bool exiting_ = false;
     bool modal_ = false;
     std::wstring lastClipboard_;
@@ -1256,7 +1282,7 @@ void App::PollApiTasks() {
     auto now = std::chrono::steady_clock::now();
     std::vector<ApiView> next;
     next.reserve(snap.size());
-    std::vector<std::wstring> finished;
+    std::vector<std::wstring> finished, failed;
     bool changed = snap.size() != apiViews_.size();
     for (auto& s : snap) {
         ApiView v;
@@ -1273,6 +1299,12 @@ void App::PollApiTasks() {
                     s.output.empty() ? util::FileNameFromUrl(util::U82W(s.url))
                                      : fs::path(util::U82W(s.output)).filename().wstring();
                 finished.push_back(name);
+            }
+            if (s.state == "error" && it->snap.state != "error") {
+                std::wstring name =
+                    s.output.empty() ? util::FileNameFromUrl(util::U82W(s.url))
+                                     : fs::path(util::U82W(s.output)).filename().wstring();
+                failed.push_back(name);
             }
         } else {
             changed = true;
@@ -1304,6 +1336,7 @@ void App::PollApiTasks() {
     }
     if (cfg_.notifyDone) {
         for (auto& name : finished) ShowDoneToast(name);
+        for (auto& name : failed) ShowFailToast(name);
     }
 }
 
@@ -1661,8 +1694,14 @@ void App::ShowTrayMenu() {
     }
 }
 
-void App::ShowDoneToast(const std::wstring& name) {
+void App::ShowDoneToast(const std::wstring& name) { ShowToast(L"下载完成", name, false); }
+
+void App::ShowFailToast(const std::wstring& name) { ShowToast(L"下载失败", name, true); }
+
+void App::ShowToast(const std::wstring& title, const std::wstring& name, bool error) {
+    toastTitle_ = title;
     toastName_ = name;
+    toastError_ = error;
     if (toast_) {
         InvalidateRect(toast_, nullptr, FALSE);
         SetTimer(toast_, 1, 4200, nullptr);
@@ -1711,8 +1750,8 @@ LRESULT CALLBACK App::ToastProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             int tx = pad + isz + S(12);
             RECT tr{tx, S(14), rc.right - pad, S(42)};
             HGDIOBJ of = SelectObject(mem, app->font_);
-            SetTextColor(mem, kWinText);
-            DrawTextW(mem, L"下载完成", -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            SetTextColor(mem, app->toastError_ ? RGB(196, 43, 28) : kWinText);
+            DrawTextW(mem, app->toastTitle_.c_str(), -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
             RECT sr{tx, S(42), rc.right - pad, S(68)};
             SelectObject(mem, app->smallFont_);
             SetTextColor(mem, kWinSub);
@@ -2054,6 +2093,8 @@ std::wstring App::DetailsText(int key) {
     w << L"耗时： " << util::U82W(util::FormatDuration(r.seconds)) << L"\r\n";
     w << L"SHA-256： " << (r.sha.empty() ? L"（完成后计算）" : r.sha) << L"\r\n";
     if (!r.message.empty()) w << L"错误/备注： " << r.message << L"\r\n";
+    if (r.state == TS_ERROR && !r.message.empty())
+        w << L"建议： " << ErrorHint(r.message) << L"\r\n";
     return w.str();
 }
 
@@ -2277,14 +2318,20 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             RefreshList();
             UpdateButtons();
             UpdateStatus();
-            if (cfg_.notifyDone && t && t->state.load() == TS_DONE) {
-                std::wstring name;
-                {
-                    std::lock_guard<std::mutex> lk(t->mtx);
-                    name = t->output.empty() ? t->name
-                                             : fs::path(t->output).filename().wstring();
+            if (cfg_.notifyDone && t) {
+                int st = t->state.load();
+                if (st == TS_DONE || st == TS_ERROR) {
+                    std::wstring name;
+                    {
+                        std::lock_guard<std::mutex> lk(t->mtx);
+                        name = t->output.empty() ? t->name
+                                                 : fs::path(t->output).filename().wstring();
+                    }
+                    if (st == TS_DONE)
+                        ShowDoneToast(name);
+                    else
+                        ShowFailToast(name);
                 }
-                ShowDoneToast(name);
             }
             SaveTasks();
             return 0;

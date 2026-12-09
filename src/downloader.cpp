@@ -79,6 +79,13 @@ std::wstring StatePathOf(const std::wstring& out) { return out + L".tgstate"; }
 std::mutex g_nameMutex;
 std::set<std::wstring> g_reservedNames;
 
+int HttpStatusFromError(const std::string& err) {
+    size_t p = err.find("HTTP ");
+    if (p == std::string::npos) return 0;
+    int code = atoi(err.c_str() + p + 5);
+    return code >= 100 && code < 600 ? code : 0;
+}
+
 std::wstring NameKey(const fs::path& p) {
     std::wstring s = p.wstring();
     std::transform(s.begin(), s.end(), s.begin(),
@@ -597,11 +604,14 @@ DownloadResult Downloader::Run() {
             const uint64_t end = std::min(start + chunkSize, size) - 1;
 
             bool chunkOk = false;
+            bool permanent = false;
+            int retryAfterMs = 0;
             std::string lastErr = "unknown error";
             for (int attempt = 0; attempt <= opt_.retries; ++attempt) {
                 if (abortFlag.load() || fatalFlag.load()) return;
                 if (attempt > 0) {
-                    int delayMs = 300 << std::min(attempt - 1, 4);
+                    int delayMs = retryAfterMs > 0 ? retryAfterMs : (300 << std::min(attempt - 1, 4));
+                    retryAfterMs = 0;
                     for (int ms = 0; ms < delayMs; ms += 50) {
                         if (abortFlag.load() || fatalFlag.load()) return;
                         std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -610,6 +620,7 @@ DownloadResult Downloader::Run() {
                 uint64_t written = 0;
                 bool writeFailed = false;
                 std::string err;
+                int retryAfter = 0;
                 bool ok = http_.FetchRange(
                     opt_.url, start, end,
                     [&](const char* data, size_t n) -> bool {
@@ -627,7 +638,7 @@ DownloadResult Downloader::Run() {
                         bytesDone.fetch_add(n);
                         return true;
                     },
-                    abortFlag, err, opt_.extraHeaders);
+                    abortFlag, err, opt_.extraHeaders, &retryAfter);
                 if (ok) {
                     chunkOk = true;
                     break;
@@ -639,11 +650,21 @@ DownloadResult Downloader::Run() {
                     return;
                 }
                 if (abortFlag.load() || fatalFlag.load()) return;
+                int status = HttpStatusFromError(err);
+                if (status == 429 && retryAfter > 0)
+                    retryAfterMs = std::min(retryAfter, 60) * 1000;
+                if (status >= 400 && status < 500 && status != 408 && status != 429) {
+                    permanent = true;  // client errors won't succeed by retrying
+                    break;
+                }
             }
             if (!chunkOk) {
                 if (abortFlag.load() || fatalFlag.load()) return;
-                setFatal("chunk " + std::to_string(idx) + " failed after " +
-                         std::to_string(opt_.retries) + " retries: " + lastErr);
+                if (permanent)
+                    setFatal(lastErr);
+                else
+                    setFatal("chunk " + std::to_string(idx) + " failed after " +
+                             std::to_string(opt_.retries) + " retries: " + lastErr);
                 return;
             }
             file.flush();
