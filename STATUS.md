@@ -20,7 +20,7 @@
 - 0.3：文件名解析（Content-Disposition/RFC 5987/最终 URL/CT、GBK/Latin-1 乱码回转）、serve 自动重名
 - 0.3.1：接管前探活（serve 离线保留下载、交接失败恢复）、`start-server.bat`、免安装 zip + 校验和、CI、SignPath 申请指南
 - 0.4：探针测速 + 分片自适应（含续传沿用旧分片）、`-c 0` 自动；**原生 Win32 GUI**（列表/进度条/暂停续传/删除/打开/设置/托盘/剪贴板监视/内置 API）；16/16 通过
-- 0.4.1：程序图标改为单色“四道光束汇入下载箭头”（多线程汇聚，无彩色装饰）
+- 0.4.1：程序图标改为透明底、淡金四束光汇聚成下载箭头（白热芯 + 光晕，无背景色块）
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
