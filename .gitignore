@@ -4,3 +4,4 @@ tests/_work/
 tests/_real/
 docs/screenshots/*.tmp
 __pycache__/
+dist/

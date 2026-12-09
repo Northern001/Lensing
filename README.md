@@ -59,6 +59,18 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`130` 被中断（重跑可续传）。
 
+## 下载与 SmartScreen
+
+发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
+
+```powershell
+Unblock-File .\TurboGet-0.3.1-demo-win64.zip
+# 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
+Get-FileHash .\TurboGet-0.3.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+```
+
+为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
+
 ## 浏览器接管（0.2 新增）
 
 ```text
