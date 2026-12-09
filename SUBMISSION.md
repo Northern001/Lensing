@@ -9,14 +9,14 @@ CS101 课程大作业 · 2026 年秋季学期
 | 学号 | REDACTED |
 | 项目名称 | TurboGet — 多连接分段下载器（IDM 式切片加速） |
 | GitHub 仓库 | https://github.com/Northern001/TurboGet |
-| 提交版本 | v0.1-demo（演示版，main 分支，commit 见仓库 tag） |
-| 日期 | 2026-12-08 |
+| 提交版本 | v0.2-demo（演示版，main 分支，commit 见仓库 tag） |
+| 日期 | 2026-12-09 |
 
 ## 一、项目背景与目标
 
 浏览器和普通下载工具通常只用 1 个连接下载。很多站点会按连接限速（例如每连接 2 MiB/s），大文件单连接下载很慢；一旦中断还需要从头再来。IDM 等下载器的核心思路是把文件按字节区间切片，用多个连接并行下载，并把已完成的分片记录下来以便续传。
 
-本项目面向「经常下载大文件、但受服务器单连接限速困扰」的用户，用 C++17 实现了一个命令行下载器 TurboGet：给出 URL 即可自动探测服务器能力，切分文件、多连接并行下载、合并写入、校验完整性；中断后重跑同一条命令即可从断点继续。项目不依赖第三方库，网络层使用 Windows 自带的 WinHTTP（支持 HTTPS 与重定向）。
+本项目面向「经常下载大文件、但受服务器单连接限速困扰」的用户，用 C++17 实现了一个命令行下载器 TurboGet：给出 URL 即可自动探测服务器能力，切分文件、多连接并行下载、合并写入、校验完整性；中断后重跑同一条命令即可从断点继续。项目不依赖第三方库，网络层使用 Windows 自带的 WinHTTP（支持 HTTPS 与重定向）。0.2 版本新增浏览器接管：本地控制 API + Edge/Chrome 扩展，可右键发送链接或自动接管浏览器下载。
 
 ## 二、功能一览
 
@@ -31,6 +31,9 @@ CS101 课程大作业 · 2026 年秋季学期
 | HTTPS / 重定向 | WinHTTP + SChannel，跟随 301/302 |
 | 中文文件名 | URL 百分号解码 + Windows 非法字符清洗 |
 | 实时进度 | 进度条、瞬时/平滑速率、ETA；重定向输出时改为周期行 |
+| 浏览器接管（0.2） | 本地 serve API + Edge/Chrome 扩展：右键/弹窗提交、下载接管 |
+| 自定义请求头（0.2） | --header / API header=，可带 Referer、User-Agent 等 |
+| 任务管理 API（0.2） | /api/tasks 查询进度、取消任务、返回 SHA-256 与输出路径 |
 
 ## 三、核心设计与课程知识
 
@@ -94,9 +97,29 @@ turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512
 
 ![done](docs/screenshots/done.png)
 
-## 六、测试与结果
+## 六、浏览器接管（0.2 新增）
 
-测试服务器 `tests/range_server.py` 支持 Range、按连接限速、故障注入（某分片首次只发一半就断开）、无 Range、chunked 五种模式；`tests/run_tests.py` 含 12 个端到端用例，一条命令运行。
+```text
+Edge/Chrome 扩展  --HTTP GET-->  turboget serve (127.0.0.1:8765)
+  右键 / 弹窗 / 下载接管             任务表 + 每任务一个 Downloader 线程
+                                     进度 / 取消 / SHA-256 / 输出目录
+```
+
+`turboget serve --port 8765 --dir D:\Downloads\TurboGet` 启动本地控制 API（只绑定回环地址，不对外网开放）；扩展在开发者模式下加载 `browser-extension/`，支持右键链接/媒体/当前页、弹窗提交，以及「接管浏览器下载」开关（浏览器新建的 http(s) 下载自动取消并转给 TurboGet）。
+
+控制 API：`/api/ping`、`/api/download`（threads/chunk/header 等参数）、`/api/tasks`、`/api/tasks/<id>`、`/api/tasks/<id>/cancel`。任务在后台线程运行，进度通过回调汇总，取消与 Ctrl+C 共用同一套原子标志。
+
+扩展面板（连接本地 serve 的真实任务）：
+
+![extension](docs/screenshots/extension.png)
+
+serve 控制台（API 触发下载并完成）：
+
+![serve](docs/screenshots/serve.png)
+
+## 七、测试与结果
+
+测试服务器 `tests/range_server.py` 支持 Range、按连接限速、故障注入（某分片首次只发一半就断开）、无 Range、chunked 五种模式；`tests/run_tests.py` 含 13 个端到端用例，一条命令运行。
 
 ```bash
 py tests/run_tests.py
@@ -118,6 +141,7 @@ py tests/run_tests.py
 | flaky server -> per-chunk retries | 注入半段断连，重试后哈希一致 |
 | filename from URL (unicode) | 中文+空格文件名正确解码 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接真实提速 |
+| browser API: download + cancel | serve 模式经 HTTP 下载哈希一致；运行中任务可取消 |
 
 16 MiB 文件、服务器每连接限速 2 MiB/s 的基准（多次运行）：
 
@@ -128,16 +152,17 @@ py tests/run_tests.py
 
 单连接稳定贴着限速线，说明客户端无额外瓶颈；多连接在 5–7.4 倍之间波动。测试服务器每次响应后关闭连接（最坏情况），keep-alive 场景实测更快；外网 HTTPS 也做了实测（OVH 10 MB 文件 8 连接 5.82 s，瓶颈在出口带宽）。
 
-## 七、已知局限与改进方向
+## 八、已知局限与改进方向
 
 - 仅 Windows：网络后端绑定 WinHTTP；调度核心与网络层已分离，补 POSIX/OpenSSL 后端即可跨平台。
-- 无图形界面与浏览器接管：目前为 CLI；可加简易 GUI 或注册浏览器下载协议。
+- 扩展未上架商店：需要开发者模式加载；只接管 http(s)，blob:/data: 不处理；暂不转发 Cookie，需要登录的站点可用 --header 手动带。
+- 无桌面 GUI：浏览器扩展提供了轻量操作面板，桌面 GUI/托盘在路线图中。
 - 代理：使用 WinHTTP 系统代理设置（netsh winhttp），不读取第三方代理软件规则。
 - 分片大小固定：可做自适应（先小片探测，再放大）。
 - 超大文件全量 SHA-256 耗时明显：可改为可选或分块校验。
 - 少数站点兼容性：个别服务器对 Range/HTTP2 处理异常（实测 Hetzner 测速站返回 WinHTTP 12152），会给出明确错误，可重试或换镜像。
 
-## 八、来源与 AI 使用声明
+## 九、来源与 AI 使用声明
 
 ```text
 使用工具：Qoder（AI 编程智能体）
@@ -148,7 +173,7 @@ py tests/run_tests.py
           〔提交前按实际填写：选题与功能范围、验收标准、代码审查与修改、
             亲自运行的测试与基准、对分片调度/续传状态/哈希的解释〕
 验证方法及结果：
-          py tests/run_tests.py 全量 12 用例通过；16 MiB 限速基准 1 vs 8 连接
+          py tests/run_tests.py 全量 13 用例通过；16 MiB 限速基准 1 vs 8 连接
           加速约 5.0–7.4x；外网 HTTPS 实测（OVH 10 MB）成功。
 代表性协作案例或记录位置（如有）：
           docs/benchmark.md 记录了基准数据与「单连接掉速」问题的定位过程。

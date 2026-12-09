@@ -25,9 +25,11 @@ namespace tg {
 namespace {
 
 std::atomic<bool>* g_cancelPtr = nullptr;
+std::atomic<bool> g_shutdown{false};
 
 BOOL WINAPI CtrlHandler(DWORD type) {
     if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT) {
+        g_shutdown.store(true);
         if (g_cancelPtr) g_cancelPtr->store(true);
         return TRUE;
     }
@@ -143,13 +145,15 @@ Downloader::Downloader(HttpClient& http, DownloadOptions opt)
 DownloadResult Downloader::Run() {
     DownloadResult res;
     EnsureCtrlHandler();
+    cancel_.store(false);
+    std::atomic<bool>& abortFlag = cancel_;
     const auto t0 = std::chrono::steady_clock::now();
     auto stamp = [&]() {
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     };
 
     // ---- Probe -------------------------------------------------------------
-    ProbeResult pr = http_.Probe(opt_.url);
+    ProbeResult pr = http_.Probe(opt_.url, opt_.extraHeaders);
     if (!pr.ok) {
         res.error = "probe failed: " + pr.error;
         res.exitCode = 5;
@@ -216,13 +220,14 @@ DownloadResult Downloader::Run() {
 
         Progress prog(opt_.quiet);
         prog.SetTotal(pr.hasSize ? pr.size : 0);
-        std::atomic<bool> abortFlag{false};
         std::atomic<uint64_t> written{0};
         std::atomic<bool> reporterStop{false};
         g_cancelPtr = &abortFlag;
+        if (opt_.onProgress) opt_.onProgress(0, pr.hasSize ? pr.size : 0);
         std::thread reporter([&]() {
             while (!reporterStop.load()) {
                 prog.Tick(written.load());
+                if (opt_.onProgress) opt_.onProgress(written.load(), pr.hasSize ? pr.size : 0);
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             }
         });
@@ -236,7 +241,7 @@ DownloadResult Downloader::Run() {
                 written.fetch_add(n);
                 return true;
             },
-            abortFlag, err);
+            abortFlag, err, opt_.extraHeaders);
 
         reporterStop.store(true);
         reporter.join();
@@ -244,6 +249,7 @@ DownloadResult Downloader::Run() {
         file.close();
         g_cancelPtr = nullptr;
         prog.Finish(written.load());
+        if (opt_.onProgress) opt_.onProgress(written.load(), pr.hasSize ? pr.size : 0);
 
         if (!ok) {
             if (abortFlag.load()) {
@@ -376,7 +382,6 @@ DownloadResult Downloader::Run() {
         return res;
     }
 
-    std::atomic<bool> abortFlag{false};
     std::atomic<bool> fatalFlag{false};
     std::mutex fatalMutex;
     std::string fatalMsg;
@@ -441,7 +446,7 @@ DownloadResult Downloader::Run() {
                         bytesDone.fetch_add(n);
                         return true;
                     },
-                    abortFlag, err);
+                    abortFlag, err, opt_.extraHeaders);
                 if (ok) {
                     chunkOk = true;
                     break;
@@ -480,6 +485,7 @@ DownloadResult Downloader::Run() {
 
     Progress prog(opt_.quiet);
     prog.SetTotal(size);
+    if (opt_.onProgress) opt_.onProgress(doneBytes, size);
 
     std::atomic<int> running{workers};
     std::vector<std::thread> pool;
@@ -492,11 +498,13 @@ DownloadResult Downloader::Run() {
     }
     while (running.load() > 0) {
         prog.Tick(bytesDone.load());
+        if (opt_.onProgress) opt_.onProgress(bytesDone.load(), size);
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     for (auto& th : pool) th.join();
     g_cancelPtr = nullptr;
     prog.Finish(bytesDone.load());
+    if (opt_.onProgress) opt_.onProgress(bytesDone.load(), size);
 
     stateOut.flush();
     stateOut.close();
@@ -549,5 +557,7 @@ void PrintLine(const std::string& line) {
     std::cout << line << "\n";
     std::cout.flush();
 }
+
+bool ShutdownRequested() { return g_shutdown.load(); }
 
 }  // namespace tg

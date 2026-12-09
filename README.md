@@ -1,8 +1,8 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.1-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.2-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-一个用 C++17 写的命令行下载工具：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。
+一个用 C++17 写的命令行下载工具：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载。
 
 ![progress](docs/screenshots/progress.png)
 
@@ -26,7 +26,10 @@
 | HTTPS（Windows SChannel）与重定向 | ✅ |
 | 中文/空格文件名（URL 百分号解码） | ✅ |
 | 实时进度、速度、ETA | ✅ |
-| 图形界面 / 浏览器扩展 | ⬜ 未做（见「局限与改进」） |
+| 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
+| 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
+| 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管） | ✅ 0.2 |
+| 桌面 GUI | ⬜ 未做（见「局限与改进」） |
 
 ## 安装与运行
 
@@ -45,9 +48,47 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 
 # 中断后继续：重新执行完全相同的命令即可
 ./turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512
+
+# 需要登录/防盗链的站点：附加请求头（可重复）
+./turboget.exe https://example.com/big.iso --header "Referer: https://example.com/" --header "User-Agent: Mozilla/5.0"
+
+# 浏览器接管（0.2）：先启动本地 API，再在 Edge/Chrome 加载 browser-extension/
+./turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet
 ```
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`130` 被中断（重跑可续传）。
+
+## 浏览器接管（0.2 新增）
+
+```text
+ Edge / Chrome 扩展 browser-extension/
+   右键菜单 / 弹窗 / 下载接管(chrome.downloads)
+        |  GET http://127.0.0.1:8765/api/download?url=...
+        v
+ turboget serve  （只绑 127.0.0.1）
+   任务表 + 每个任务一个 Downloader 线程
+   进度回调 / 取消 / SHA-256 / 输出到 --dir
+        v
+   与 CLI 相同的分段下载引擎
+```
+
+**用法：**
+
+1. `turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet`（保持窗口开着）
+2. Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）
+3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 TurboGet
+
+**控制 API（GET，参数 URL 编码）：**
+
+| 端点 | 作用 |
+| :--- | :--- |
+| `/api/ping` | 服务状态与版本 |
+| `/api/download?url=...&threads=&chunk=&retries=&force=&output=&header=K:V` | 新建任务（`header` 可重复） |
+| `/api/tasks` | 任务列表（状态、进度、哈希、输出路径） |
+| `/api/tasks/<id>` | 单个任务详情 |
+| `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
+
+扩展的安装与限制见 [browser-extension/README.md](browser-extension/README.md)。
 
 ## 核心设计
 
@@ -109,6 +150,12 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 
 ![tests](docs/screenshots/tests.png)
 
+浏览器接管（0.2）：扩展面板与 `serve` 控制台（均为真实运行截图）：
+
+![extension](docs/screenshots/extension.png)
+
+![serve](docs/screenshots/serve.png)
+
 ## 测试与结果
 
 测试由 `tests/range_server.py`（支持 Range、限速、故障注入、无 Range、chunked 的本地服务器）与 `tests/run_tests.py` 组成，一条命令跑完：
@@ -117,7 +164,7 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 py tests/run_tests.py
 ```
 
-**12/12 通过（2026-12-08，Windows 11，g++ 16.2.0）：**
+**13/13 通过（2026-12-09，Windows 11，g++ 16.2.0）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -133,6 +180,7 @@ py tests/run_tests.py
 | flaky server -> per-chunk retries | 注入「每段首次只发一半就断开」，重试后哈希一致 |
 | filename from URL (unicode) | 中文+空格文件名百分号解码正确 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接带来真实加速 |
+| browser API: download + cancel | `serve` 模式经 HTTP 触发下载、哈希一致；运行中任务可取消 |
 
 **基准（16 MiB，服务器每连接限速 2 MiB/s，多次重复）：**
 
@@ -151,16 +199,17 @@ py tests/run_tests.py
 
 | 版本 | 方向 |
 | :--- | :--- |
-| 0.2 | 自适应分片（先小片探测再放大）、连接数自动调节、限速参数 |
-| 0.3 | 状态文件压缩、校验可选（超大文件跳过全量 SHA-256）、失败分片重排 |
-| 0.4 | 简单 GUI/托盘、拖拽 URL、配置持久化 |
-| 0.5 | 浏览器下载接管（注册下载协议/剪贴板嗅探） |
+| 0.2（已完成） | 浏览器接管：本地 API + Edge/Chrome 扩展、下载接管、自定义请求头、任务取消 |
+| 0.3 | 自适应分片（先小片探测再放大）、连接数自动调节、限速参数 |
+| 0.4 | 状态文件压缩、校验可选（超大文件跳过全量 SHA-256）、失败分片重排 |
+| 0.5 | 桌面 GUI/托盘、拖拽 URL、配置持久化、Cookie 转发 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
 
 - **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS）。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
-- **无图形界面与浏览器接管：** 目前是 CLI；可加简易 GUI，或注册为浏览器下载协议。
+- **图形界面：** 仍是 CLI（浏览器扩展提供轻量操作面板），桌面 GUI/托盘在路线图中。
+- **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；暂不转发 Cookie，需要登录的站点可用 `--header` 手动带 Referer/User-Agent。
 - **代理：** 走 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的规则。
 - **分片大小固定：** 可做自适应（先小片探测速度，再放大分片）。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
@@ -171,21 +220,23 @@ py tests/run_tests.py
 ```text
 TurboGet/
 ├── src/
-│   ├── main.cpp          # CLI 解析、文件名推导、结果汇总
+│   ├── main.cpp          # CLI 解析、serve 子命令、结果汇总
 │   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验
-│   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET
+│   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
+│   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理
 │   ├── progress.cpp/h    # 终端进度条（TTY 单行刷新 / 重定向周期行）
 │   ├── sha256.cpp/h      # SHA-256 实现与文件哈希
 │   └── util.cpp/h        # 格式化、UTF-8/16、URL 解码、文件名清洗
+├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
 ├── tests/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked）
-│   └── run_tests.py      # 12 个端到端用例 + 基准
+│   └── run_tests.py      # 13 个端到端用例 + 基准（含 API 下载/取消）
 ├── docs/
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.1-demo）
+├── VERSION               # 版本号单一来源（0.2-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile
 ├── README.md

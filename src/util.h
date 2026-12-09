@@ -24,4 +24,7 @@ std::string UrlDecode(const std::string& s);
 // spaces/dots, cap length. Returns empty string if nothing usable is left.
 std::wstring SanitizeFileName(const std::wstring& name);
 
+// Derive a safe local file name from the last path segment of a URL.
+std::wstring FileNameFromUrl(const std::wstring& url);
+
 }  // namespace util

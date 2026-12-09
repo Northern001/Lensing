@@ -2,6 +2,28 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [0.2-demo] - 2026-12-09
+
+**浏览器接管（browser takeover）**：本地控制 API + Edge/Chrome 扩展。
+
+### Added
+
+- `turboget serve` 本地控制 API（只绑 127.0.0.1）：`/api/ping`、`/api/download`、`/api/tasks`、`/api/tasks/<id>`、`/api/tasks/<id>/cancel`
+- 后台任务管理：每个任务独立 Downloader 线程，进度回调、取消、SHA-256、输出目录 `--dir`
+- 自定义请求头：CLI `--header "K: V"`，API `header=K: V`（可重复）；探针与分片请求全链路透传（Referer/User-Agent 等）
+- Edge/Chrome Manifest V3 扩展 `browser-extension/`：弹窗提交、右键菜单（链接/媒体/页面）、下载接管开关、任务进度与取消、端口与默认参数设置
+- API 模式下同名文件自动追加 ` (1)`、` (2)`；中文/空格文件名同样解码
+- 测试新增 `browser API: download + cancel` 用例（13/13 通过）
+
+### Changed
+
+- 版本号改为 `VERSION` 单点维护（Makefile 注入），程序横幅与 User-Agent 自动一致
+- 取消改为共享原子标志：Ctrl+C 与 API 取消统一处理
+
+### Known limitations
+
+- 扩展需要开发者模式加载，未上架商店；只接管 http(s)，blob:/data: 不处理；暂不转发 Cookie
+
 ## [0.1-demo] - 2026-12-09
 
 首个**演示版（demo）**，用于 CS101 课程大作业提交。核心链路完整可用，接口与行为仍可能调整。
@@ -27,4 +49,5 @@
 - 分片大小固定；超大文件全量 SHA-256 耗时明显
 - 少数站点对 Range/HTTP2 处理异常（如 Hetzner 测速站 12152），会给出明确错误
 
+[0.2-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.2-demo
 [0.1-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.1-demo

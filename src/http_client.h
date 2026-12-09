@@ -3,8 +3,12 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace tg {
+
+using HeaderList = std::vector<std::pair<std::string, std::string>>;
 
 struct ProbeResult {
     bool ok = false;
@@ -28,19 +32,21 @@ public:
     bool Init(std::string& err);
 
     // Determine range support and total size without downloading the body.
-    ProbeResult Probe(const std::wstring& url);
+    ProbeResult Probe(const std::wstring& url, const HeaderList& extra = {});
 
     // Download the inclusive byte range [start, end]. The sink is called with
     // consecutive data blocks; it must consume everything immediately.
     // Returns true only if exactly end-start+1 bytes were delivered.
     bool FetchRange(const std::wstring& url, uint64_t start, uint64_t end,
                     const std::function<bool(const char*, size_t)>& sink,
-                    const std::atomic<bool>& cancel, std::string& err);
+                    const std::atomic<bool>& cancel, std::string& err,
+                    const HeaderList& extra = {});
 
     // Download the whole body (no Range header), streaming sequentially.
     bool FetchStream(const std::wstring& url,
                      const std::function<bool(const char*, size_t)>& sink,
-                     const std::atomic<bool>& cancel, std::string& err);
+                     const std::atomic<bool>& cancel, std::string& err,
+                     const HeaderList& extra = {});
 
 private:
     struct Impl;

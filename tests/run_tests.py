@@ -18,14 +18,19 @@ Scenarios covered:
 Run:  py tests/run_tests.py
 """
 import hashlib
+import json
 import os
 import random
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import time
 import traceback
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import ThreadingHTTPServer
 from urllib.parse import quote
 
@@ -291,6 +296,96 @@ def test_benchmark():
     check(speedup >= 2.5, "speedup too small: %.2fx" % speedup)
 
 
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def test_api_server():
+    name = "api.bin"
+    _, src_hash = make_file(name, 4 << 20, 12)
+    big = "api_big.bin"
+    make_file(big, 8 << 20, 13)
+    apidir = os.path.join(WORK, "api_out")
+    os.makedirs(apidir, exist_ok=True)
+    port = free_port()
+    base = "http://127.0.0.1:%d" % port
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    try:
+        ping = None
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(base + "/api/ping", timeout=1) as r:
+                    ping = json.load(r)
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        check(ping is not None, "API server did not start")
+        check(ping["ok"] and ping["version"].endswith("0.2-demo"),
+              "unexpected version: %s" % ping)
+
+        with ServerCtx(SRV) as srv:
+            qs = urllib.parse.urlencode({"url": srv.url(name), "threads": 4, "chunk": 512})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                j = json.load(r)
+            check(j["ok"], j)
+            tid = j["id"]
+            task = None
+            for _ in range(150):
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    task = json.load(r)["task"]
+                if task["state"] in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.1)
+            check(task["state"] == "done", task)
+            check(sha256_file(task["output"]) == src_hash, "API download hash mismatch")
+
+        try:
+            urllib.request.urlopen(base + "/api/download", timeout=5)
+            raise AssertionError("missing url should return 400")
+        except urllib.error.HTTPError as e:
+            check(e.code == 400, "missing url returned %d" % e.code)
+
+        with ServerCtx(SRV, throttle=256 * 1024) as slow:
+            qs = urllib.parse.urlencode({"url": slow.url(big), "threads": 2, "chunk": 1024})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = None
+            for _ in range(80):
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    task = json.load(r)["task"]
+                if task["state"] == "running" and task["done"] > 0:
+                    break
+                time.sleep(0.1)
+            check(task["state"] == "running" and task["done"] > 0, task)
+            urllib.request.urlopen(base + "/api/tasks/%d/cancel" % tid, timeout=5).read()
+            cancelled = False
+            for _ in range(80):
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    task = json.load(r)["task"]
+                if task["state"] == "cancelled":
+                    cancelled = True
+                    break
+                time.sleep(0.1)
+            check(cancelled, task)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -304,6 +399,7 @@ TESTS = [
     ("flaky server -> per-chunk retries", test_flaky_retry),
     ("filename from URL (unicode)", test_url_filename),
     ("benchmark 1 vs 8 connections", test_benchmark),
+    ("browser API: download + cancel", test_api_server),
 ]
 
 

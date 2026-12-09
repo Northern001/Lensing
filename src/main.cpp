@@ -1,12 +1,12 @@
 #include <windows.h>
 #include <shellapi.h>
-#include <winhttp.h>
 
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <string>
 
+#include "api_server.h"
 #include "downloader.h"
 #include "http_client.h"
 #include "util.h"
@@ -21,6 +21,7 @@ void PrintUsage() {
         "\n"
         "Usage:\n"
         "  turboget <url> [options]\n"
+        "  turboget serve [--port <n>] [--dir <path>] [download defaults]\n"
         "\n"
         "Options:\n"
         "  -o, --output <file>      Output path (default: file name from URL)\n"
@@ -28,9 +29,15 @@ void PrintUsage() {
         "  -c, --chunk-size <KiB>   Chunk size in KiB, 16-65536 (default 1024)\n"
         "      --retries <n>        Retries per chunk, 0-20 (default 5)\n"
         "      --expect-sha256 <h>  Verify the SHA-256 of the result\n"
+        "      --header \"K: V\"      Extra request header (repeatable, e.g. Referer)\n"
         "  -f, --force              Overwrite existing file / restart fresh\n"
         "  -q, --quiet              Hide live progress\n"
         "  -h, --help               Show this help\n"
+        "\n"
+        "Serve mode (browser integration):\n"
+        "      --port <n>           Local API port (default 8765, loopback only)\n"
+        "      --dir <path>         Download directory (default: %USERPROFILE%\\Downloads)\n"
+        "  API: /api/ping, /api/download, /api/tasks, /api/tasks/<id>, .../cancel\n"
         "\n"
         "Exit codes:\n"
         "  0 ok   1 local error   2 output/state conflict   3 sha256 mismatch\n"
@@ -40,27 +47,36 @@ void PrintUsage() {
 
 int ClampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-std::wstring FileNameFromUrl(const std::wstring& url) {
-    std::wstring name = L"download.bin";
-    URL_COMPONENTS uc{};
-    uc.dwStructSize = sizeof(uc);
-    uc.dwSchemeLength = (DWORD)-1;
-    uc.dwHostNameLength = (DWORD)-1;
-    uc.dwUrlPathLength = (DWORD)-1;
-    uc.dwExtraInfoLength = (DWORD)-1;
-    if (WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc) && uc.lpszUrlPath) {
-        std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength);
-        size_t pos = path.find_last_of(L'/');
-        std::wstring last = (pos == std::wstring::npos) ? path : path.substr(pos + 1);
-        std::string decoded = util::UrlDecode(util::W2U8(last));
-        std::wstring cleaned = util::SanitizeFileName(util::U82W(decoded));
-        if (!cleaned.empty()) name = cleaned;
-    }
-    return name;
-}
-
 bool HasHttpScheme(const std::wstring& url) {
     return url.rfind(L"http://", 0) == 0 || url.rfind(L"https://", 0) == 0;
+}
+
+bool ParseHeaderArg(const std::wstring& raw, tg::HeaderList& out, std::string& err) {
+    std::string s = util::W2U8(raw);
+    size_t colon = s.find(':');
+    if (colon == std::string::npos || colon == 0) {
+        err = "header must look like \"Name: value\"";
+        return false;
+    }
+    std::string name = s.substr(0, colon);
+    std::string value = s.substr(colon + 1);
+    auto trim = [](std::string& t) {
+        size_t a = t.find_first_not_of(" \t");
+        size_t b = t.find_last_not_of(" \t");
+        if (a == std::string::npos)
+            t.clear();
+        else
+            t = t.substr(a, b - a + 1);
+    };
+    trim(name);
+    trim(value);
+    if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
+        value.find_first_of("\r\n") != std::string::npos) {
+        err = "invalid header name/value";
+        return false;
+    }
+    out.emplace_back(name, value);
+    return true;
 }
 
 int RunMain(int argc, wchar_t** argv) {
@@ -72,6 +88,10 @@ int RunMain(int argc, wchar_t** argv) {
     std::string expectSha;
     bool force = false;
     bool quiet = false;
+    tg::HeaderList extraHeaders;
+    bool serveMode = false;
+    int servePort = 8765;
+    std::wstring serveDir;
 
     for (int i = 1; i < argc; ++i) {
         std::wstring arg = argv[i];
@@ -132,6 +152,29 @@ int RunMain(int argc, wchar_t** argv) {
                 return 1;
             }
             expectSha = util::ToLower(util::W2U8(v));
+        } else if (key == L"--header") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            std::string herr;
+            if (!ParseHeaderArg(v, extraHeaders, herr)) {
+                std::cerr << "[TurboGet] ERROR: " << herr << "\n";
+                return 1;
+            }
+        } else if (key == L"--port") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            servePort = ClampInt(_wtoi(v.c_str()), 1, 65535);
+        } else if (key == L"--dir") {
+            if (!takeValue(serveDir)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
         } else if (key == L"-f" || key == L"--force") {
             force = true;
         } else if (key == L"-q" || key == L"--quiet") {
@@ -140,12 +183,30 @@ int RunMain(int argc, wchar_t** argv) {
             std::cerr << "[TurboGet] ERROR: unknown option " << util::W2U8(key) << "\n\n";
             PrintUsage();
             return 1;
-        } else if (url.empty()) {
+        } else if (key == L"serve" && !serveMode && url.empty()) {
+            serveMode = true;
+        } else if (url.empty() && !serveMode) {
             url = key;
         } else {
             std::cerr << "[TurboGet] ERROR: unexpected argument " << util::W2U8(key) << "\n";
             return 1;
         }
+    }
+
+    if (serveMode) {
+        tg::HttpClient http;
+        std::string err;
+        if (!http.Init(err)) {
+            std::cerr << "[TurboGet] ERROR: " << err << "\n";
+            return 1;
+        }
+        tg::ServeOptions so;
+        so.port = servePort;
+        so.downloadDir = serveDir;
+        so.threads = threads;
+        so.chunkSize = (uint64_t)chunkKiB * 1024;
+        so.retries = retries;
+        return tg::RunApiServer(http, so);
     }
 
     if (url.empty()) {
@@ -157,7 +218,7 @@ int RunMain(int argc, wchar_t** argv) {
         return 1;
     }
 
-    if (output.empty()) output = FileNameFromUrl(url);
+    if (output.empty()) output = util::FileNameFromUrl(url);
 
     std::wstring outDir = std::filesystem::path(output).parent_path().wstring();
     if (!outDir.empty()) {
@@ -188,6 +249,7 @@ int RunMain(int argc, wchar_t** argv) {
     opt.retries = retries;
     opt.force = force;
     opt.quiet = quiet;
+    opt.extraHeaders = extraHeaders;
 
     tg::Downloader dl(http, opt);
     tg::DownloadResult result = dl.Run();

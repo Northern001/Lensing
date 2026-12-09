@@ -1,0 +1,561 @@
+#include "api_server.h"
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "downloader.h"
+#include "util.h"
+#include "version.h"
+
+namespace fs = std::filesystem;
+
+namespace tg {
+namespace {
+
+constexpr int kStateQueued = 0;
+constexpr int kStateRunning = 1;
+constexpr int kStateDone = 2;
+constexpr int kStateError = 3;
+constexpr int kStateCancelled = 4;
+
+std::string StateName(int s) {
+    switch (s) {
+        case kStateQueued: return "queued";
+        case kStateRunning: return "running";
+        case kStateDone: return "done";
+        case kStateError: return "error";
+        case kStateCancelled: return "cancelled";
+        default: return "unknown";
+    }
+}
+
+std::string JsonEscape(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    snprintf(buf, sizeof(buf), "\\u%04x", c);
+                    out += buf;
+                } else {
+                    out += (char)c;
+                }
+        }
+    }
+    return out;
+}
+
+std::string QueryDecode(std::string s) {
+    for (char& c : s)
+        if (c == '+') c = ' ';
+    return util::UrlDecode(s);
+}
+
+using Params = std::map<std::string, std::vector<std::string>>;
+
+Params ParseQuery(const std::string& qs) {
+    Params p;
+    size_t pos = 0;
+    while (pos <= qs.size()) {
+        size_t amp = qs.find('&', pos);
+        std::string pair =
+            qs.substr(pos, amp == std::string::npos ? std::string::npos : amp - pos);
+        if (!pair.empty()) {
+            size_t eq = pair.find('=');
+            std::string k = QueryDecode(pair.substr(0, eq));
+            std::string v = eq == std::string::npos ? std::string() : QueryDecode(pair.substr(eq + 1));
+            p[k].push_back(v);
+        }
+        if (amp == std::string::npos) break;
+        pos = amp + 1;
+    }
+    return p;
+}
+
+std::string GetParam(const Params& p, const std::string& key, const std::string& def = "") {
+    auto it = p.find(key);
+    if (it == p.end() || it->second.empty()) return def;
+    return it->second.back();
+}
+
+bool IsHttpUrl(const std::string& url) {
+    auto starts = [&](const char* p) {
+        size_t n = strlen(p);
+        return url.size() >= n && _strnicmp(url.c_str(), p, n) == 0;
+    };
+    return starts("http://") || starts("https://");
+}
+
+bool Truthy(const std::string& v) {
+    std::string s = util::ToLower(v);
+    return s == "1" || s == "true" || s == "yes";
+}
+
+struct Task {
+    int id = 0;
+    std::string url;
+    std::string output;  // full UTF-8 path
+    std::atomic<int> state{kStateQueued};
+    std::atomic<uint64_t> done{0};
+    std::atomic<uint64_t> total{0};
+    std::atomic<bool> cancelRequested{false};
+    std::mutex mtx;
+    std::string message;
+    std::string sha256;
+    double seconds = 0.0;
+    std::shared_ptr<Downloader> dl;
+};
+
+std::wstring DefaultDownloadDir() {
+    wchar_t buf[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"USERPROFILE", buf, MAX_PATH);
+    if (n > 0) {
+        fs::path p = fs::path(buf) / L"Downloads";
+        std::error_code ec;
+        if (fs::exists(p, ec)) return p.wstring();
+    }
+    return fs::current_path().wstring();
+}
+
+std::string TaskJson(const std::shared_ptr<Task>& t) {
+    std::string message, sha;
+    double seconds = 0.0;
+    {
+        std::lock_guard<std::mutex> lk(t->mtx);
+        message = t->message;
+        sha = t->sha256;
+        seconds = t->seconds;
+    }
+    char buf[1024];
+    snprintf(buf, sizeof(buf),
+             "{\"id\":%d,\"url\":\"%s\",\"state\":\"%s\",\"done\":%llu,\"total\":%llu,"
+             "\"seconds\":%.2f,\"sha256\":\"%s\",\"message\":\"%s\",\"output\":\"%s\"}",
+             t->id, JsonEscape(t->url).c_str(), StateName(t->state.load()).c_str(),
+             (unsigned long long)t->done.load(), (unsigned long long)t->total.load(), seconds,
+             sha.c_str(), JsonEscape(message).c_str(), JsonEscape(t->output).c_str());
+    return buf;
+}
+
+class ApiServerImpl {
+public:
+    ApiServerImpl(HttpClient& http, ServeOptions opt) : http_(http), opt_(std::move(opt)) {}
+
+    int Run();
+
+private:
+    void HandleClient(SOCKET client);
+    std::string HandleRequest(const std::string& method, const std::string& path,
+                              const Params& q, int& status);
+    int StartTask(const std::string& url, const Params& q);
+    void RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
+                 uint64_t chunkSize, int retries, bool force);
+    bool CancelTask(int id);
+    std::wstring UniqueOutputLocked(const std::wstring& desired, bool force);
+    std::shared_ptr<Task> FindTask(int id);
+
+    HttpClient& http_;
+    ServeOptions opt_;
+    std::wstring dir_;
+    std::mutex tasksMutex_;
+    std::vector<std::shared_ptr<Task>> tasks_;
+    std::set<std::wstring> reserved_;
+    int nextId_ = 1;
+};
+
+void SendAll(SOCKET s, const std::string& data) {
+    size_t sent = 0;
+    while (sent < data.size()) {
+        int n = send(s, data.data() + sent, (int)(data.size() - sent), 0);
+        if (n <= 0) return;
+        sent += (size_t)n;
+    }
+}
+
+void SendResponse(SOCKET s, int status, const std::string& body) {
+    const char* reason = "OK";
+    if (status == 204) reason = "No Content";
+    else if (status == 400) reason = "Bad Request";
+    else if (status == 404) reason = "Not Found";
+    else if (status == 500) reason = "Internal Server Error";
+    std::string head = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n";
+    head += "Content-Type: application/json; charset=utf-8\r\n";
+    head += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+    head += "Connection: close\r\n";
+    head += "Access-Control-Allow-Origin: *\r\n";
+    head += "Access-Control-Allow-Methods: GET, OPTIONS\r\n";
+    head += "Access-Control-Allow-Headers: *\r\n";
+    head += "\r\n";
+    head += body;
+    SendAll(s, head);
+}
+
+int ApiServerImpl::Run() {
+    dir_ = opt_.downloadDir.empty() ? DefaultDownloadDir() : opt_.downloadDir;
+    std::error_code ec;
+    fs::create_directories(fs::path(dir_), ec);
+    if (ec) {
+        PrintLine("[TurboGet] ERROR: cannot create download directory: " + util::W2U8(dir_));
+        return 1;
+    }
+
+    WSADATA wsa{};
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        PrintLine("[TurboGet] ERROR: WSAStartup failed");
+        return 1;
+    }
+    SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listener == INVALID_SOCKET) {
+        PrintLine("[TurboGet] ERROR: socket() failed");
+        WSACleanup();
+        return 1;
+    }
+    int reuse = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, (const char*)&reuse, sizeof(reuse));
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons((u_short)opt_.port);
+    if (bind(listener, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR) {
+        PrintLine("[TurboGet] ERROR: port " + std::to_string(opt_.port) +
+                  " is already in use (or blocked)");
+        closesocket(listener);
+        WSACleanup();
+        return 1;
+    }
+    listen(listener, SOMAXCONN);
+
+    PrintLine("[TurboGet] " + std::string(kVersion) + " - local API server (browser integration)");
+    PrintLine("[TurboGet] Listening on http://127.0.0.1:" + std::to_string(opt_.port) +
+              " (loopback only)");
+    PrintLine("[TurboGet] Download dir: " + util::W2U8(dir_));
+    PrintLine("[TurboGet] Ctrl+C to stop.");
+
+    while (!ShutdownRequested()) {
+        fd_set set;
+        FD_ZERO(&set);
+        FD_SET(listener, &set);
+        timeval tv{};
+        tv.tv_sec = 0;
+        tv.tv_usec = 200 * 1000;
+        int ready = select(0, &set, nullptr, nullptr, &tv);
+        if (ready > 0 && FD_ISSET(listener, &set)) {
+            SOCKET client = accept(listener, nullptr, nullptr);
+            if (client != INVALID_SOCKET) {
+                std::thread([this, client]() { HandleClient(client); }).detach();
+            }
+        }
+    }
+    closesocket(listener);
+    WSACleanup();
+    PrintLine("[TurboGet] Server stopped.");
+    return 0;
+}
+
+void ApiServerImpl::HandleClient(SOCKET client) {
+    DWORD timeout = 5000;
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, (const char*)&timeout, sizeof(timeout));
+
+    std::string raw;
+    char buf[4096];
+    const size_t kMaxHeader = 64 * 1024;
+    while (raw.find("\r\n\r\n") == std::string::npos) {
+        int n = recv(client, buf, sizeof(buf), 0);
+        if (n <= 0) {
+            closesocket(client);
+            return;
+        }
+        raw.append(buf, (size_t)n);
+        if (raw.size() > kMaxHeader) break;
+    }
+
+    size_t eol = raw.find("\r\n");
+    std::string line = eol == std::string::npos ? raw : raw.substr(0, eol);
+    std::istringstream iss(line);
+    std::string method, target;
+    iss >> method >> target;
+
+    std::string path = target;
+    std::string qs;
+    size_t qpos = target.find('?');
+    if (qpos != std::string::npos) {
+        path = target.substr(0, qpos);
+        qs = target.substr(qpos + 1);
+    }
+    Params q = ParseQuery(qs);
+
+    int status = 200;
+    std::string body = HandleRequest(method, path, q, status);
+    SendResponse(client, status, body);
+    closesocket(client);
+}
+
+std::shared_ptr<Task> ApiServerImpl::FindTask(int id) {
+    std::lock_guard<std::mutex> lk(tasksMutex_);
+    for (auto& t : tasks_)
+        if (t->id == id) return t;
+    return nullptr;
+}
+
+std::wstring ApiServerImpl::UniqueOutputLocked(const std::wstring& desired, bool force) {
+    const fs::path dir(dir_);
+    std::wstring base = desired.empty() ? L"download.bin" : desired;
+    if (force) {
+        reserved_.insert(base);
+        return (dir / base).wstring();
+    }
+    size_t dot = base.find_last_of(L'.');
+    std::wstring stem = base;
+    std::wstring ext;
+    if (dot != std::wstring::npos && dot != 0) {
+        stem = base.substr(0, dot);
+        ext = base.substr(dot);
+    }
+    std::wstring candidate = base;
+    for (int i = 1; i < 1000; ++i) {
+        fs::path p = dir / candidate;
+        std::error_code ec;
+        if (!fs::exists(p, ec) && reserved_.find(candidate) == reserved_.end()) {
+            reserved_.insert(candidate);
+            return p.wstring();
+        }
+        candidate = stem + L" (" + std::to_wstring(i) + L")" + ext;
+    }
+    reserved_.insert(base);
+    return (dir / base).wstring();
+}
+
+int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
+    int threads = opt_.threads;
+    int chunkKiB = (int)(opt_.chunkSize / 1024);
+    int retries = opt_.retries;
+    bool force = Truthy(GetParam(q, "force"));
+    if (!GetParam(q, "threads").empty())
+        threads = std::max(1, std::min(32, atoi(GetParam(q, "threads").c_str())));
+    if (!GetParam(q, "chunk").empty())
+        chunkKiB = std::max(16, std::min(65536, atoi(GetParam(q, "chunk").c_str())));
+    if (!GetParam(q, "retries").empty())
+        retries = std::max(0, std::min(20, atoi(GetParam(q, "retries").c_str())));
+
+    std::wstring desired;
+    std::string outputParam = GetParam(q, "output");
+    if (!outputParam.empty()) {
+        std::wstring w = util::SanitizeFileName(fs::path(util::U82W(outputParam)).filename().wstring());
+        if (!w.empty()) desired = w;
+    }
+    if (desired.empty()) desired = util::FileNameFromUrl(util::U82W(url));
+
+    HeaderList headers;
+    auto hit = q.find("header");
+    if (hit != q.end()) {
+        for (const auto& raw : hit->second) {
+            size_t colon = raw.find(':');
+            if (colon == std::string::npos || colon == 0) continue;
+            std::string name = raw.substr(0, colon);
+            std::string value = raw.substr(colon + 1);
+            auto trim = [](std::string& t) {
+                size_t a = t.find_first_not_of(" \t");
+                size_t b = t.find_last_not_of(" \t");
+                if (a == std::string::npos)
+                    t.clear();
+                else
+                    t = t.substr(a, b - a + 1);
+            };
+            trim(name);
+            trim(value);
+            if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
+                value.find_first_of("\r\n") != std::string::npos)
+                continue;
+            headers.emplace_back(name, value);
+        }
+    }
+
+    std::shared_ptr<Task> task;
+    {
+        std::lock_guard<std::mutex> lk(tasksMutex_);
+        task = std::make_shared<Task>();
+        task->id = nextId_++;
+        task->url = url;
+        task->output = util::W2U8(UniqueOutputLocked(desired, force));
+        tasks_.push_back(task);
+    }
+    std::thread([this, task, headers, threads, chunkKiB, retries, force]() {
+        RunTask(task, headers, threads, (uint64_t)chunkKiB * 1024, retries, force);
+    }).detach();
+    return task->id;
+}
+
+void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
+                            uint64_t chunkSize, int retries, bool force) {
+    DownloadOptions o;
+    o.url = util::U82W(task->url);
+    o.urlUtf8 = task->url;
+    o.outputPath = util::U82W(task->output);
+    o.threads = threads;
+    o.chunkSize = chunkSize;
+    o.retries = retries;
+    o.force = force;
+    o.quiet = true;
+    o.extraHeaders = std::move(headers);
+    std::weak_ptr<Task> weak = task;
+    o.onProgress = [weak](uint64_t done, uint64_t total) {
+        if (auto t = weak.lock()) {
+            t->done.store(done);
+            t->total.store(total);
+        }
+    };
+
+    auto dl = std::make_shared<Downloader>(http_, o);
+    {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        task->dl = dl;
+    }
+    if (task->cancelRequested.load()) dl->Cancel();
+    task->state.store(kStateRunning);
+
+    DownloadResult r = dl->Run();
+    {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        if (r.ok) {
+            task->state.store(kStateDone);
+            task->message = "ok";
+        } else if (r.cancelled) {
+            task->state.store(kStateCancelled);
+            task->message = r.error;
+        } else {
+            task->state.store(kStateError);
+            task->message = r.error;
+        }
+        task->sha256 = r.sha256Hex;
+        task->seconds = r.seconds;
+        if (r.size > 0) task->total.store(r.size);
+    }
+
+    char line[512];
+    snprintf(line, sizeof(line), "[api] task %d %s: %s", task->id,
+             StateName(task->state.load()).c_str(), task->url.c_str());
+    PrintLine(line);
+}
+
+bool ApiServerImpl::CancelTask(int id) {
+    auto task = FindTask(id);
+    if (!task) return false;
+    task->cancelRequested.store(true);
+    std::shared_ptr<Downloader> dl;
+    {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        dl = task->dl;
+    }
+    if (dl) dl->Cancel();
+    return true;
+}
+
+std::string ApiServerImpl::HandleRequest(const std::string& method, const std::string& path,
+                                         const Params& q, int& status) {
+    status = 200;
+    if (method == "OPTIONS") {
+        status = 204;
+        return "";
+    }
+    if (method != "GET") {
+        status = 400;
+        return "{\"ok\":false,\"error\":\"only GET is supported\"}";
+    }
+    if (path == "/api/ping") {
+        size_t count;
+        {
+            std::lock_guard<std::mutex> lk(tasksMutex_);
+            count = tasks_.size();
+        }
+        return "{\"ok\":true,\"name\":\"TurboGet\",\"version\":\"" + std::string(kVersion) +
+               "\",\"tasks\":" + std::to_string(count) + "}";
+    }
+    if (path == "/api/download") {
+        std::string url = GetParam(q, "url");
+        if (!IsHttpUrl(url)) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"missing or invalid url\"}";
+        }
+        int id = StartTask(url, q);
+        if (id <= 0) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"cannot start task\"}";
+        }
+        return "{\"ok\":true,\"id\":" + std::to_string(id) + "}";
+    }
+    if (path == "/api/tasks") {
+        std::vector<std::shared_ptr<Task>> copy;
+        {
+            std::lock_guard<std::mutex> lk(tasksMutex_);
+            copy = tasks_;
+        }
+        std::string out = "{\"ok\":true,\"tasks\":[";
+        for (size_t i = 0; i < copy.size(); ++i) {
+            if (i) out += ",";
+            out += TaskJson(copy[i]);
+        }
+        out += "]}";
+        return out;
+    }
+    const std::string prefix = "/api/tasks/";
+    if (path.rfind(prefix, 0) == 0) {
+        std::string rest = path.substr(prefix.size());
+        bool cancel = false;
+        size_t slash = rest.find('/');
+        std::string idPart = rest;
+        if (slash != std::string::npos) {
+            idPart = rest.substr(0, slash);
+            cancel = rest.substr(slash) == "/cancel";
+        }
+        int id = atoi(idPart.c_str());
+        if (id <= 0) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"invalid task id\"}";
+        }
+        if (cancel) {
+            if (!CancelTask(id)) {
+                status = 404;
+                return "{\"ok\":false,\"error\":\"task not found\"}";
+            }
+            return "{\"ok\":true}";
+        }
+        auto task = FindTask(id);
+        if (!task) {
+            status = 404;
+            return "{\"ok\":false,\"error\":\"task not found\"}";
+        }
+        return "{\"ok\":true,\"task\":" + TaskJson(task) + "}";
+    }
+    status = 404;
+    return "{\"ok\":false,\"error\":\"not found\"}";
+}
+
+}  // namespace
+
+int RunApiServer(HttpClient& http, const ServeOptions& opt) {
+    ApiServerImpl server(http, opt);
+    return server.Run();
+}
+
+}  // namespace tg

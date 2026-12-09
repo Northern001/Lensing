@@ -160,6 +160,19 @@ void DrainSmallBody(HINTERNET request, uint64_t cap) {
     }
 }
 
+// Append caller-provided headers (e.g. Referer/Cookie/User-Agent) to the
+// wide-character header list. CR/LF is rejected to avoid header injection.
+void AppendExtra(std::vector<std::pair<std::wstring, std::wstring>>& headers,
+                 const HeaderList& extra) {
+    for (const auto& h : extra) {
+        if (h.first.empty()) continue;
+        if (h.first.find_first_of("\r\n") != std::string::npos ||
+            h.second.find_first_of("\r\n") != std::string::npos)
+            continue;
+        headers.emplace_back(util::U82W(h.first), util::U82W(h.second));
+    }
+}
+
 }  // namespace
 
 struct HttpClient::Impl {
@@ -185,7 +198,7 @@ bool HttpClient::Init(std::string& err) {
     return true;
 }
 
-ProbeResult HttpClient::Probe(const std::wstring& url) {
+ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) {
     ProbeResult r;
     UrlParts u;
     if (!CrackUrl(url, u, r.error)) return r;
@@ -196,6 +209,7 @@ ProbeResult HttpClient::Probe(const std::wstring& url) {
         {L"Range", L"bytes=0-0"},
         {L"Accept-Encoding", L"identity"},
     };
+    AppendExtra(headers, extra);
     if (!OpenGet(impl_->session, u, headers, req, status, r.error)) return r;
     r.statusCode = (int)status;
     if (status == 206) DrainSmallBody(req.request, 64 * 1024);
@@ -252,7 +266,8 @@ ProbeResult HttpClient::Probe(const std::wstring& url) {
 
 bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t end,
                             const std::function<bool(const char*, size_t)>& sink,
-                            const std::atomic<bool>& cancel, std::string& err) {
+                            const std::atomic<bool>& cancel, std::string& err,
+                            const HeaderList& extra) {
     UrlParts u;
     if (!CrackUrl(url, u, err)) return false;
 
@@ -263,6 +278,7 @@ bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t en
         {L"Range", range},
         {L"Accept-Encoding", L"identity"},
     };
+    AppendExtra(headers, extra);
     if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
     if (status != 206) {
         err = "server returned HTTP " + std::to_string(status) + " instead of 206 for a range request";
@@ -309,7 +325,8 @@ bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t en
 
 bool HttpClient::FetchStream(const std::wstring& url,
                              const std::function<bool(const char*, size_t)>& sink,
-                             const std::atomic<bool>& cancel, std::string& err) {
+                             const std::atomic<bool>& cancel, std::string& err,
+                             const HeaderList& extra) {
     UrlParts u;
     if (!CrackUrl(url, u, err)) return false;
 
@@ -318,6 +335,7 @@ bool HttpClient::FetchStream(const std::wstring& url,
     std::vector<std::pair<std::wstring, std::wstring>> headers = {
         {L"Accept-Encoding", L"identity"},
     };
+    AppendExtra(headers, extra);
     if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
     if (status >= 400) {
         err = "HTTP " + std::to_string(status);

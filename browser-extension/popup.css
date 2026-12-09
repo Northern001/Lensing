@@ -1,0 +1,171 @@
+:root {
+  --bg: #0d1117;
+  --card: #151b23;
+  --border: #2a333f;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --green: #3fb950;
+  --blue: #2f81f7;
+  --red: #f85149;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  width: 360px;
+  margin: 0;
+  padding: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand img { width: 28px; height: 28px; border-radius: 6px; }
+h1 { margin: 0; font-size: 14px; font-weight: 600; }
+h1 span { color: var(--muted); font-weight: 400; font-size: 11px; }
+#status { margin: 1px 0 0; color: var(--muted); font-size: 11px; }
+
+.dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--muted); box-shadow: 0 0 0 3px rgba(139, 148, 158, .15);
+}
+.dot.on { background: var(--green); box-shadow: 0 0 0 3px rgba(63, 185, 80, .15); }
+.dot.off { background: var(--red); box-shadow: 0 0 0 3px rgba(248, 81, 73, .15); }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.lbl { display: block; color: var(--muted); margin-bottom: 5px; }
+
+input[type="text"], input[type="number"], select {
+  background: #0b0f14;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+  outline: none;
+}
+input[type="text"] { width: 100%; }
+input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--blue); }
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.row label { color: var(--muted); font-size: 11px; }
+.row select { margin-top: 4px; }
+
+button {
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button.primary { background: var(--green); color: #04210a; font-weight: 600; margin-left: auto; }
+button.primary:hover { background: #4cc95f; }
+button.primary:disabled { opacity: .55; cursor: default; }
+button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+button.ghost:hover { color: var(--text); border-color: #3d4a5a; }
+
+.msg { min-height: 16px; margin: 8px 0 0; color: var(--muted); font-size: 11px; }
+.msg.err { color: var(--red); }
+.msg.ok { color: var(--green); }
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 2px;
+  color: var(--text);
+  cursor: pointer;
+}
+.switch input { accent-color: var(--green); width: 14px; height: 14px; }
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+}
+h2 { margin: 0; font-size: 12px; font-weight: 600; }
+
+.tasks { display: flex; flex-direction: column; gap: 6px; }
+.task {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.task-head { display: flex; align-items: center; gap: 6px; }
+.task-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.state {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.state.done { color: var(--green); border-color: rgba(63, 185, 80, .4); }
+.state.error, .state.cancelled { color: var(--red); border-color: rgba(248, 81, 73, .4); }
+.state.running { color: var(--blue); border-color: rgba(47, 129, 247, .4); }
+.task-cancel {
+  background: none;
+  border: none;
+  color: var(--muted);
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+.task-cancel:hover { color: var(--red); }
+.bar {
+  height: 4px;
+  margin-top: 6px;
+  background: #0b0f14;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--blue);
+  border-radius: 999px;
+  transition: width .3s ease;
+}
+.task.done .bar > i { background: var(--green); }
+.task.error .bar > i, .task.cancelled .bar > i { background: var(--red); }
+.task-meta { margin-top: 4px; color: var(--muted); font-size: 10.5px; }
+
+.muted { color: var(--muted); }
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.port input { width: 68px; margin-left: 4px; }
+html { background: #0d1117; }

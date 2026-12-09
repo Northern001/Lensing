@@ -1,6 +1,10 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "http_client.h"
 
@@ -15,6 +19,9 @@ struct DownloadOptions {
     int retries = 5;
     bool force = false;
     bool quiet = false;
+    HeaderList extraHeaders;
+    // Optional live feedback (background API mode). Called from worker threads.
+    std::function<void(uint64_t done, uint64_t total)> onProgress;
 };
 
 struct DownloadResult {
@@ -33,11 +40,18 @@ public:
     Downloader(HttpClient& http, DownloadOptions opt);
     DownloadResult Run();
 
+    // Ask an in-flight Run() to stop (used by the serve-mode cancel endpoint).
+    void Cancel() { cancel_.store(true); }
+
 private:
     HttpClient& http_;
     DownloadOptions opt_;
+    std::atomic<bool> cancel_{false};
 };
 
 void PrintLine(const std::string& line);  // line to stdout, flushed
+
+// True once a Ctrl+C / Ctrl+Break was seen (serve mode uses it to shut down).
+bool ShutdownRequested();
 
 }  // namespace tg
