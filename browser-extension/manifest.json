@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TurboGet 下载接管",
-  "version": "0.4.4",
-  "description": "把当前页面或链接交给 TurboGet 多连接分段下载器，支持下载接管。",
+  "version": "0.6.0",
+  "description": "把当前页面或链接交给 TurboGet 多连接分段下载器，支持下载接管与页面媒体检测。",
   "minimum_chrome_version": "102",
   "permissions": [
     "contextMenus",
@@ -11,7 +11,8 @@
     "tabs",
     "downloads",
     "notifications",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",

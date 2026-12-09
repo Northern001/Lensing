@@ -452,6 +452,48 @@ def test_adaptive_chunk():
     check(256 * 1024 <= size <= 2 * 1024 * 1024, "unexpected auto chunk: %s" % m.group(0))
 
 
+def test_hls_master_plain():
+    segs = []
+    for i in range(3):
+        path, _ = make_file("hls_plain_%d.ts" % i, 64 << 10, 40 + i)
+        with open(path, "rb") as f:
+            segs.append(f.read())
+    media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
+    for i in range(3):
+        media += "#EXTINF:4.0,\nhls_plain_%d.ts\n" % i
+    media += "#EXT-X-ENDLIST\n"
+    with open(os.path.join(SRV, "hls_media.m3u8"), "w", newline="\n") as f:
+        f.write(media)
+    master = ("#EXTM3U\n"
+              "#EXT-X-STREAM-INF:BANDWIDTH=1000000\nhls_media.m3u8\n"
+              "#EXT-X-STREAM-INF:BANDWIDTH=5000000\nhls_media.m3u8\n")
+    with open(os.path.join(SRV, "hls_master.m3u8"), "w", newline="\n") as f:
+        f.write(master)
+    expected = hashlib.sha256(b"".join(segs)).hexdigest()
+    out = os.path.join(OUT, "hls_plain_out.ts")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("hls_master.m3u8"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected, "HLS output hash mismatch")
+
+
+def test_hls_aes128():
+    fixtures = os.path.join(BASE, "tests", "fixtures", "hls_aes")
+    for name in ("hls_aes.m3u8", "hls_aes.key", "hls_aes_0.ts", "hls_aes_1.ts",
+                 "hls_aes_2.ts"):
+        shutil.copy2(os.path.join(fixtures, name), os.path.join(SRV, name))
+
+    def plain(a, b):
+        return bytes(((x * a + b) & 0xFF) for x in range(32768))
+
+    expected = hashlib.sha256(plain(37, 11) + plain(53, 7) + plain(97, 3)).hexdigest()
+    out = os.path.join(OUT, "hls_aes_out.ts")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("hls_aes.m3u8"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected, "HLS AES-128 output hash mismatch")
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -467,6 +509,8 @@ TESTS = [
     ("Content-Disposition UTF-8 name", test_content_disposition_utf8),
     ("Content-Disposition RFC 5987", test_content_disposition_rfc5987),
     ("adaptive chunk (auto probe)", test_adaptive_chunk),
+    ("HLS master playlist", test_hls_master_plain),
+    ("HLS AES-128 playlist", test_hls_aes128),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]

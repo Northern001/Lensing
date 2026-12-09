@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+## [0.6.0-demo] - 2026-12-10
+
+**视频抓取：HLS/m3u8 下载 + 页面媒体检测。**
+
+### Added
+
+- 核心支持 HLS（m3u8）：master/media 播放列表、相对地址、AES-128 解密（BCrypt）、fMP4（`EXT-X-MAP`）、`EXT-X-BYTERANGE`；输出 `.ts`（或 fMP4 的 `.mp4`）
+- CLI / 本地 API / GUI 直接接受 m3u8 URL；扩展检测到的媒体也走同一下载链路
+- 扩展弹窗新增「页面媒体」：扫描当前页已加载的 m3u8/mp4/webm 等资源与 `video/audio/source` 元素，一键交给 TurboGet
+- 测试新增 HLS master playlist 与 AES-128 用例（18/18）
+
+### Notes
+
+- 直播流（无 `EXT-X-ENDLIST`）与 SAMPLE-AES/DRM 会明确拒绝；多音轨/独立音频流暂不合并
+- HLS 暂不支持断点续传（重跑从头开始）
+- 扩展新增 `scripting` 权限，需在 `edge://extensions` 重新加载
+- 普通文件下载逻辑不变
+
 ## [0.5.4-demo] - 2026-12-10
 
 **单实例，避免叠多个完成提示。**

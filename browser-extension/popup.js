@@ -124,6 +124,87 @@ async function refreshTasks() {
   }
 }
 
+function mediaName(u) {
+  try {
+    const p = new URL(u).pathname.split("/").pop() || u;
+    return decodeURIComponent(p);
+  } catch (e) {
+    return u;
+  }
+}
+
+function renderMedia(urls) {
+  const box = $("media");
+  if (!urls.length) {
+    box.innerHTML = '<p class="muted">未发现 m3u8 / mp4，先播放一下视频再检测</p>';
+    return;
+  }
+  box.innerHTML = urls
+    .map((u) => {
+      const kind = /\.m3u8?(\?|#|$)/i.test(u) ? "HLS" : "媒体";
+      return `<div class="task">
+        <div class="task-head">
+          <span class="task-name" title="${escapeHtml(u)}">${escapeHtml(mediaName(u))}</span>
+          <span class="state">${kind}</span>
+        </div>
+        <div class="task-meta"><a href="#" class="send-media" data-url="${escapeHtml(u)}">交给 TurboGet</a></div>
+      </div>`;
+    })
+    .join("");
+  box.querySelectorAll(".send-media").forEach((a) =>
+    a.addEventListener("click", async (ev) => {
+      ev.preventDefault();
+      try {
+        const j = await api("/api/download", {
+          url: a.dataset.url,
+          threads: $("threads").value,
+          chunk: $("chunk").value,
+        });
+        $("msg").textContent = `已加入队列，任务 #${j.id}`;
+        $("msg").className = "msg ok";
+        refreshTasks();
+      } catch (e) {
+        $("msg").textContent = `提交失败：${e.message}`;
+        $("msg").className = "msg err";
+      }
+    })
+  );
+}
+
+async function scanPage() {
+  const box = $("media");
+  box.innerHTML = '<p class="muted">检测中…</p>';
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs && tabs[0];
+    if (!tab || !tab.id) throw new Error("no tab");
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        const out = new Set();
+        try {
+          for (const e of performance.getEntriesByType("resource")) {
+            if (/\.(m3u8|mp4|webm|flv)(\?|#|$)/i.test(e.name)) out.add(e.name);
+          }
+        } catch (e) {
+          // ignore
+        }
+        document.querySelectorAll("video, audio, source").forEach((el) => {
+          const u = el.currentSrc || el.src;
+          if (u) out.add(u);
+          el.querySelectorAll("source").forEach((s) => {
+            if (s.src) out.add(s.src);
+          });
+        });
+        return [...out].filter((u) => /^https?:/i.test(u)).slice(0, 20);
+      },
+    });
+    renderMedia((res && res.result) || []);
+  } catch (e) {
+    box.innerHTML = '<p class="muted">无法检测此页面（受限页面或没有权限）</p>';
+  }
+}
+
 async function submit() {
   const url = $("url").value.trim();
   const msg = $("msg");
@@ -172,6 +253,7 @@ async function init() {
     if (e.key === "Enter") submit();
   });
   $("refresh").addEventListener("click", refreshTasks);
+  $("scan").addEventListener("click", scanPage);
   $("takeover").addEventListener("change", async () => {
     await saveSettings({ takeover: $("takeover").checked });
   });

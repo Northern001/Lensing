@@ -96,6 +96,13 @@
 - [ ] HTTP/2 与 IPv6 实测；chunked（未知长度）不可续传的文档化
 - [ ] 验收：新增「下载中资源被替换」「429 退避」「token 拒绝」用例
 
+## 0.6.0 视频抓取（已完成，v0.6.0-demo）
+
+- [x] HLS/m3u8：master/media 播放列表、相对地址、AES-128（BCrypt）、fMP4（EXT-X-MAP）、EXT-X-BYTERANGE
+- [x] CLI / 本地 API / GUI 直接接受 m3u8 URL，输出 `.ts`/`.mp4`
+- [x] 扩展「页面媒体」检测 m3u8/mp4/webm/flv，一键交给 TurboGet
+- [x] 测试新增 HLS master 与 AES-128 用例（18/18）
+
 ## 0.6 桌面与体验
 
 主题：从 CLI 走向日常可用（GUI 主体已在 0.4 提前完成）。
