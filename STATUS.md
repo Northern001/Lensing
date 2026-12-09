@@ -4,10 +4,10 @@
 
 ## 快照
 
-- 版本：**0.4.6-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.4.7-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`
-- 最新 Release：v0.4.6-demo（Pre-release），附带 `TurboGet-0.4.6-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`
+- 最新 Release：v0.4.7-demo（Pre-release），附带 `TurboGet-0.4.7-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 16 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **16/16**，基准 8 连接 **6.8x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.4**（Win11 弹窗 + 任务角标 + 同链接去重），ID `gjkcpjgebdbihimlaegegcbpekcihkic`
@@ -26,6 +26,7 @@
 - 0.4.4：接管可见性——工具栏角标显示活动任务数（运行/排队，30 秒刷新）；同一链接重复点击不重复建任务，浏览器下载取消并提示已有任务编号
 - 0.4.5：GUI 列表合并扩展/API 任务——同一进程共享任务句柄，进度/速度/状态实时刷新；可删除（取消）、打开文件/目录、复制地址；取消任务保留真实总大小
 - 0.4.6：同时任务数新增「不限制」（`maxConcurrent=0`）；并发输出文件名进程级预留，避免多任务抢同名文件；Makefile 加头文件依赖（-MMD -MP），避免改头文件后的 ABI 不一致
+- 0.4.7：去掉任务完成的托盘弹窗（连续任务打扰、通知图标被系统缓存成旧版）
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -100,7 +101,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.4.6-demo
+VERSION         0.4.7-demo
 CHANGELOG.md    版本记录
 ```
 

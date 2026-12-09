@@ -501,7 +501,6 @@ private:
     void AddTray();
     void RemoveTray();
     void ShowTrayMenu();
-    void NotifyDone(const std::shared_ptr<GuiTask>& t);
     bool ConfirmExit();
     std::shared_ptr<GuiTask> FindTask(int id);
     void DrawTaskItem(const DRAWITEMSTRUCT* dis);
@@ -1316,21 +1315,6 @@ void App::ShowTrayMenu() {
     }
 }
 
-void App::NotifyDone(const std::shared_ptr<GuiTask>& t) {
-    if (!trayAdded_) return;
-    std::wstring name;
-    {
-        std::lock_guard<std::mutex> lk(t->mtx);
-        name = t->output.empty() ? t->name : fs::path(t->output).filename().wstring();
-    }
-    nid_.uFlags = NIF_INFO;
-    nid_.dwInfoFlags = NIIF_INFO;
-    StringCchCopyW(nid_.szInfoTitle, ARRAYSIZE(nid_.szInfoTitle), L"下载完成");
-    StringCchCopyW(nid_.szInfo, ARRAYSIZE(nid_.szInfo), name.c_str());
-    Shell_NotifyIconW(NIM_MODIFY, &nid_);
-    nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-}
-
 bool App::ConfirmExit() {
     int running = 0;
     for (auto& t : tasks_)
@@ -1677,14 +1661,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_APP_TASK_FINISHED: {
-            auto t = FindTask((int)wp);
-            if (t) {
-                PumpQueue();
-                RefreshList();
-                UpdateButtons();
-                UpdateStatus();
-                if (t->state.load() == TS_DONE) NotifyDone(t);
-            }
+            PumpQueue();
+            RefreshList();
+            UpdateButtons();
+            UpdateStatus();
             return 0;
         }
         case WM_APP_TRAY:

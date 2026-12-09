@@ -1,6 +1,6 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.4.6-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.4.7-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）。
 
@@ -80,7 +80,7 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 - **删除**：默认只删任务；右键菜单可「删除任务和文件」
 - **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、API 开关与端口、剪贴板监视、关闭到托盘）
 - **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
-- **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单
+- **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单（任务完成不再弹通知）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
 
 配置保存在 exe 同目录的 `TurboGet.ini`（首次运行自动生成）。当前限制：任务列表只在内存中，重启不保留；扩展任务可查看/删除/打开，但暂停与继续只对 GUI 自建任务可用（0.5 统一队列与持久化）。「同时下载任务数」设为「不限制」时所有任务立即开始，每个任务仍各用自己的连接数。
@@ -90,9 +90,9 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.4.6-demo-win64.zip
+Unblock-File .\TurboGet-0.4.7-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.4.6-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.4.7-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -264,6 +264,7 @@ py tests/run_tests.py
 | 0.4.4（已完成） | 接管可见性：工具栏角标显示活动任务数；同一链接重复点击不重复建任务 |
 | 0.4.5（已完成） | GUI 列表合并扩展/API 任务：进度/状态实时显示，可删除、打开、复制地址 |
 | 0.4.6（已完成） | 同时任务数可设为「不限制」；并发输出文件名预留，避免多个任务抢同一文件 |
+| 0.4.7（已完成） | 去掉下载完成的托盘弹窗（避免连续打扰与旧通知图标缓存） |
 | 0.5 | 可靠性：ETag/If-Range、重试分类、代理/Cookie、API token；动态细分、限速、任务列表持久化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -302,7 +303,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.4.6-demo）
+├── VERSION               # 版本号单一来源（0.4.7-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
