@@ -2,6 +2,14 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [Unreleased]
+
+### Added
+
+- `ROADMAP.md`：0.4–1.0 长期优化路线、验收标准、工程规范
+- `STATUS.md`：当前状态、环境坑、待办与交接入口
+- `.github/workflows/build.yml`：GitHub Actions 用 MSYS2/MinGW 构建、跑 15 用例并打包
+
 ## [0.3.1-demo] - 2026-12-09
 
 ### Fixed

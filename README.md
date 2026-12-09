@@ -222,6 +222,8 @@ py tests/run_tests.py
 
 版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（Makefile 通过 `-DTG_VERSION` 注入，程序横幅与 User-Agent 自动一致）。版本策略遵循语义化版本的变体：`0.x-demo` 表示预览/演示版，功能与接口可能变化；功能稳定后发布 `1.0`。
 
+完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。
+
 近期规划（可能调整）：
 
 | 版本 | 方向 |

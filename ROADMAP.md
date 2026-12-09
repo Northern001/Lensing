@@ -1,0 +1,104 @@
+# TurboGet 长期优化路线图（ROADMAP）
+
+> 目标：把 TurboGet 从「能用的课设下载器」打磨成「长期可维护、可验证、可分发」的工具。
+> 版本策略：0.x 一律 `-demo`；小步提交、每版带测试与基准；1.0 才冻结 CLI/API。
+
+## 原则
+
+1. **可验证**：每个功能先写验收标准或测试，再做实现。
+2. **基准驱动**：性能改动必须附前后对比（`tests/bench_report.py`）。
+3. **兼容性优先**：CLI 参数与本地 API 尽量向后兼容；破坏性改动写进 CHANGELOG。
+4. **小步发布**：每版一个主题，`VERSION` + `CHANGELOG` + tag + Release（含免安装包与校验和）。
+5. **诚实边界**：Windows-only、未签名、扩展未上架等限制持续写在 README。
+
+## 0.4 性能与自适应（下一个）
+
+主题：在真实限速服务器上更快、更稳，且可度量。
+
+- [ ] 探针测速：用 Range 请求采样 256 KiB，估算单连接速度与首包延迟
+- [ ] 分片自适应：按速度在 256 KiB–4 MiB 间选分片；慢链路用小片，快链路用大片
+- [ ] 动态细分（可选）：worker 领到大片时，若队列空且自身进度落后，把剩余区间折半放回队列
+- [ ] 连接数自适应：`--threads-min/--threads-max`，按吞吐与错误率增减；硬上限 32
+- [ ] 全局限速 `--limit <KiB/s>`（令牌桶，所有 worker 共享）
+- [ ] `tests/bench_report.py`：矩阵（1/2/4/8/16 连接 × 分片 256K/1M/4M × 限速/不限速），输出 Markdown 表
+- [ ] 验收：15+ 用例全过；16 MiB/2 MiB-per-conn 场景 8 连接 ≥5x；不劣于 0.3.1 ±5%；OVH 真机实测记录进 docs/benchmark.md
+
+## 0.5 可靠性与协议
+
+主题：断点续传的语义正确性、错误分类、代理与安全。
+
+- [ ] ETag / Last-Modified 记录进状态文件；续传发 `If-Range`，资源变化时拒绝续传并明确提示
+- [ ] 重试分类：4xx 不重试（408/429 除外）；429 尊重 `Retry-After`；5xx/超时指数退避
+- [ ] 代理：`--proxy host:port` / 环境变量；README 补 WinHTTP 代理说明
+- [ ] Cookie：`--cookie` 与 API `cookie=`；扩展可选 `chrome.cookies` 转发（新增权限需用户确认）
+- [ ] 本地 API 安全：启动 token（`--token`，扩展面板可配）；CORS 收紧到扩展来源；拒绝非本机来源
+- [ ] 安全测试：`output=../` 路径穿越、header 注入、超长 URL、任务 ID 越权
+- [ ] HTTP/2 与 IPv6 实测；chunked（未知长度）不可续传的文档化
+- [ ] 验收：新增「下载中资源被替换」「429 退避」「token 拒绝」用例
+
+## 0.6 桌面与体验
+
+主题：从 CLI 走向日常可用。
+
+- [ ] GUI 技术选型 ADR（Win32 原生 / WebView2 / 本地 Web UI）；只做一个，避免两套 UI
+- [ ] 托盘、拖拽 URL、剪贴板监听、开机自启、配置文件（JSON/INI）
+- [ ] 扩展：任务详情、失败重试、自动重连、i18n、下载目录设置（API 传 `dir`）
+- [ ] 日志：`--verbose`、日志文件、错误码表（docs/errors.md）
+- [ ] 验收：无 CLI 也能完成「粘贴 URL → 选择目录 → 下载 → 查看进度 → 打开文件」
+
+## 0.7 跨平台
+
+主题：网络层抽象，Linux/macOS 可用。
+
+- [ ] `IHttpClient` 接口化；后端：WinHTTP（现有）/ libcurl 或 POSIX+OpenSSL
+- [ ] CMake 构建；GitHub Actions matrix（windows/linux/macos）
+- [ ] 跨平台文件预分配与并发写；路径与文件名规则
+- [ ] 测试服务器与用例在 Linux 跑通；CI 三平台绿
+- [ ] 验收：Linux 上 15+ 用例通过；性能与 Windows 差距 <10%
+
+## 1.0
+
+- [ ] CLI/本地 API 稳定（语义化版本）；兼容性承诺写入 README
+- [ ] 代码签名（SignPath / Certum / EV，见 docs/signpath.md）与校验和流程固化
+- [ ] 分发：winget、可选 Microsoft Store；Release 自动附带 zip + SHA256SUMS
+- [ ] 安全审计与 fuzz 结果公开；依赖与第三方声明
+- [ ] 完整文档：安装、使用、API、故障排查、架构、基准方法
+- [ ] 验收：干净 Windows 机器按 README 一次成功；CI 绿；有签名的发布包
+
+## 持续工程（每个版本都做）
+
+- [ ] 单元测试：filename/CD/URL 解析、参数解析、状态文件、JSON 转义（C++ 侧）
+- [ ] 测试服务器 fuzz（畸形 Range/头/重定向）
+- [ ] Linux CI 开 ASan/UBSan；Windows 开 `/W4` 或 `-Wall -Wextra -Werror` 评估
+- [ ] clang-tidy（至少 bugprone/performance 两类）
+- [ ] 覆盖率目标：核心模块 ≥60%（先测量再定）
+- [ ] Release 自动化：打 tag → CI 构建 → 签名（若有）→ zip → Release + 校验和
+- [ ] Issue 模板 / CONTRIBUTING / ADR 目录（docs/adr/）
+- [ ] 每版更新 STATUS.md 与 CHANGELOG（含 Unreleased）
+
+## 指标（每版记录）
+
+| 指标 | 目标 |
+| :--- | :--- |
+| 限速服务器 8 连接加速比 | ≥5x（16 MiB，2 MiB/s/连接） |
+| 单连接吞吐 | ≥95% 线速 |
+| 续传正确率 | 100%（含资源变化拒绝） |
+| 崩溃/未捕获异常 | 0 |
+| 测试用例数 | 只增不减（当前 15） |
+| 发布包大小 | 记录趋势，避免异常膨胀 |
+
+## 工作方式
+
+- 分支：`feature/0.4-adaptive` 等；完成后合并 main、打 tag、发 Release。
+- 提交信息：`<area>: <what>`（如 `downloader: adaptive chunk size`）。
+- 每项完成定义：代码 + 测试 + 文档 + CHANGELOG 条目。
+- 版本发布清单：VERSION → CHANGELOG → 测试/基准 → tag → CI 绿 → Release 资产/校验和 → STATUS 更新。
+
+## 恢复上下文
+
+新会话开场可以直接说：
+
+> 继续 TurboGet 长期优化。先读 `D:\Downloads\Qoderfile\TurboGet\STATUS.md` 和 `ROADMAP.md`，
+> 从 0.4 开始；构建 `make`，测试 `py tests/run_tests.py`。
+
+然后按 STATUS 的「下一步」与 ROADMAP 的勾选项推进。
