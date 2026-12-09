@@ -8,22 +8,29 @@ TurboGet {{VERSION}} 免安装包（Windows x64）
    校验：Get-FileHash .\TurboGet-{{VERSION}}-win64.zip -Algorithm SHA256
    与 Release 的 SHA256SUMS.txt 对照。本程序未使用商业代码签名证书。
 
-1) 启动本地服务
-   双击 start-server.bat（可把下载目录作为参数，如：start-server.bat D:\Downloads）
-   默认端口 8765，窗口保持打开。
+1) 桌面版（推荐）
+   双击 turboget-gui.exe。
+   - 新建下载：填 URL、选目录、连接数/分片可用默认
+   - 复制 http(s) 链接到剪贴板后会自动弹出“新建下载”（可在设置里关闭）
+   - 暂停后继续：会从已下载的分片接着下
+   - 关闭窗口默认最小化到托盘，托盘图标双击恢复
+   配置保存在同目录 TurboGet.ini。
 
-2) 安装浏览器扩展（Edge 或 Chrome）
+2) 本地服务（给浏览器扩展用）
+   双击 start-server.bat（可把下载目录作为参数，如：start-server.bat D:\Downloads）
+   默认端口 8765，窗口保持打开。GUI 内置同样的 API，二选一即可。
+
+3) 安装浏览器扩展（Edge 或 Chrome）
    Edge:   edge://extensions  -> 打开“开发人员模式” -> “加载解压缩的扩展” -> 选择 browser-extension 目录
    Chrome: chrome://extensions -> 同上
    建议把 TurboGet 图标固定到工具栏。
 
-3) 使用
-   - 工具栏面板：输入 URL 或直接下载当前页
-   - 右键链接/图片/视频 -> “用 TurboGet 下载…”
-   - 打开“接管浏览器下载”后，浏览器新建的 http(s) 下载会自动转给 TurboGet
+4) 命令行（可选）
+   turboget.exe <url> [-o 文件] [-t 连接数] [-c 分片KiB] [--header "K: V"]
 
 注意
    - 仅 Windows 10/11 x64；程序为静态链接，无需安装运行时
    - 与 IDM 的浏览器接管二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
+   - GUI 任务列表只在内存中（重启不保留）；浏览器扩展的任务暂不显示在 GUI 列表
    - 详细说明见 README.md 与 browser-extension/README.md

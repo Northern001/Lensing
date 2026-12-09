@@ -25,14 +25,18 @@ def sha256(path: Path) -> str:
 def main() -> None:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     exe = ROOT / "turboget.exe"
+    gui = ROOT / "turboget-gui.exe"
     if not exe.exists():
         raise SystemExit("turboget.exe not found; run make first")
+    if not gui.exists():
+        raise SystemExit("turboget-gui.exe not found; run make first")
 
     stage = DIST / "stage" / "TurboGet"
     shutil.rmtree(DIST / "stage", ignore_errors=True)
     stage.mkdir(parents=True)
 
     shutil.copy2(exe, stage)
+    shutil.copy2(gui, stage)
     shutil.copy2(ROOT / "start-server.bat", stage)
     shutil.copy2(ROOT / "README.md", stage)
     shutil.copy2(ROOT / "LICENSE", stage)
@@ -51,7 +55,8 @@ def main() -> None:
     sums = DIST / "SHA256SUMS.txt"
     sums.write_text(
         f"{sha256(zip_path)}  {zip_path.name}\n"
-        f"{sha256(exe)}  turboget.exe\n",
+        f"{sha256(exe)}  turboget.exe\n"
+        f"{sha256(gui)}  turboget-gui.exe\n",
         encoding="utf-8",
     )
     print("zip:", zip_path, zip_path.stat().st_size, "bytes")

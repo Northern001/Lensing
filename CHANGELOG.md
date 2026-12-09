@@ -4,14 +4,39 @@
 
 ## [Unreleased]
 
+## [0.4.0-demo] - 2026-12-09
+
+**桌面 GUI + 性能自适应**：原生 Win32 下载管理器，以及探针测速和分片自适应。
+
 ### Added
 
+- 原生 Win32 桌面 GUI `turboget-gui.exe`（`src/gui.cpp`，约 1600 行）
+  - 任务列表：文件名、大小、owner-draw 进度条、实时速度、状态、地址；双击打开文件
+  - 新建下载：URL、保存目录、连接数、分片（自动/固定）、可选 Referer；剪贴板链接可自动弹出
+  - 暂停/继续（保留 `.tgstate` 按原分片续传）、删除任务（右键可连文件一起删）、打开文件/目录
+  - 设置：默认目录、连接数、同时任务数（1–10）、本地 API 开关与端口、剪贴板监视、关闭到托盘
+  - 托盘图标与菜单；关闭窗口最小化到托盘
+  - 内置本地 API（默认 8765，与 `serve` 相同端点），浏览器扩展可直接把任务交给 GUI
+  - 配置持久化到 exe 同目录 `TurboGet.ini`；任务列表仅在内存中（重启不保留）
+  - Makefile 一次构建 CLI 与 GUI；新增图标资源 `src/app.ico`、`src/turboget.rc`
 - 探针采样测速（256 KiB，含握手耗时）与分片自适应：按实测速度在 256 KiB–4 MiB 间选片，并保证至少约 `2×线程数` 片
 - 自动分片续传沿用状态文件的 chunk，避免重新测速改变布局；`-c 0` / API `chunk=0` 表示自动
 - 测试新增 `adaptive chunk (auto probe)`（16/16）
 - `ROADMAP.md`：0.4–1.0 长期优化路线、验收标准、工程规范
 - `STATUS.md`：当前状态、环境坑、待办与交接入口
 - `.github/workflows/build.yml`：GitHub Actions 用 MSYS2/MinGW 构建、跑 15 用例并打包
+
+### Changed
+
+- 版本号提升到 `0.4.0-demo`（VERSION 单点注入）；浏览器扩展 manifest 同步 0.4.0
+- 浏览器扩展版本与打包 zip 名称随 VERSION 更新
+
+### Fixed
+
+- GUI 未初始化 WinHTTP 会话导致所有任务 `WinHttpConnect failed (win32 error 6)`
+- GUI 设置对话框标题误显示为“新建下载”
+- GUI 添加同名文件时改为自动追加 ` (1)`、` (2)`，避免直接失败
+- GUI 失败任务的原因显示在状态栏（选中失败任务时）并写入 `gui.log`
 
 ## [0.3.1-demo] - 2026-12-09
 

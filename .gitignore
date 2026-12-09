@@ -5,3 +5,7 @@ tests/_real/
 docs/screenshots/*.tmp
 __pycache__/
 dist/
+turboget-gui.exe
+src/turboget.res
+TurboGet.ini
+gui.log

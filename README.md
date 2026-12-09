@@ -1,8 +1,8 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.3.1-demo（演示版）**；main 已含 0.4 开发中的探针测速与分片自适应 · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.4.0-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-一个用 C++17 写的命令行下载工具：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载。
+一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）。
 
 ![progress](docs/screenshots/progress.png)
 
@@ -26,12 +26,12 @@
 | HTTPS（Windows SChannel）与重定向 | ✅ |
 | 中文/空格文件名（URL 百分号解码） | ✅ |
 | 文件名解析（0.3）：Content-Disposition / RFC 5987 / 最终 URL / Content-Type | ✅ |
-| 探针测速 + 分片自适应（0.4 开发中）：按实测速度选 256 KiB–4 MiB | ✅ main |
+| 探针测速 + 分片自适应（0.4）：按实测速度选 256 KiB–4 MiB | ✅ |
 | 实时进度、速度、ETA | ✅ |
 | 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
 | 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管） | ✅ 0.2 |
-| 桌面 GUI | ⬜ 未做（见「局限与改进」） |
+| 桌面 GUI（0.4）：下载列表、暂停/续传、托盘、剪贴板监视、内置 API | ✅ |
 
 ## 安装与运行
 
@@ -39,7 +39,10 @@
 
 ```bash
 # 构建（在项目根目录）
-make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
+make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI），均为静态链接
+
+# 图形界面：直接双击 turboget-gui.exe，或在命令行启动
+./turboget-gui.exe
 
 # 基本用法
 ./turboget.exe <url> [-o 输出文件] [-t 连接数] [-c 分片KiB] [--retries n]
@@ -63,14 +66,33 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`130` 被中断（重跑可续传）。
 
+## 桌面 GUI（0.4 新增）
+
+不想敲命令时，直接双击 `turboget-gui.exe`：
+
+![GUI 主界面](docs/screenshots/gui-main.png)
+
+![新建下载](docs/screenshots/gui-add.png)
+
+- **新建下载**：URL、保存目录、连接数（1–32）、分片（自动或 256 KiB–4 MiB 固定）、可选 Referer
+- **任务列表**：文件名、大小、进度条、实时速度、状态、地址；双击已完成任务打开文件
+- **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分
+- **删除**：默认只删任务；右键菜单可「删除任务和文件」
+- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10、API 开关与端口、剪贴板监视、关闭到托盘）
+- **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
+- **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单
+- **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行
+
+配置保存在 exe 同目录的 `TurboGet.ini`（首次运行自动生成）。当前限制：GUI 任务列表只在内存中，重启不保留；扩展经 API 发起的任务在后台完成，暂不显示在 GUI 列表（见 [ROADMAP.md](ROADMAP.md) 0.5）。
+
 ## 下载与 SmartScreen
 
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.3.1-demo-win64.zip
+Unblock-File .\TurboGet-0.4.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.3.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.4.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -162,7 +184,8 @@ Get-FileHash .\TurboGet-0.3.1-demo-win64.zip -Algorithm SHA256   # 与 Release �
 | :--- | :--- |
 | 动态分段、连接复用 | 共享分片队列 + WinHTTP 会话级连接池 |
 | 断点续传 | append-only 状态日志，行带终结符防撕裂 |
-| 浏览器接管下载 | 未实现，CLI 直接给 URL（见改进方向） |
+| 浏览器接管下载 | Edge/Chrome 扩展 + 本地 API（0.2）；与 IDM 接管二选一 |
+| 桌面下载列表与进度条 | 原生 Win32 GUI（0.4）：暂停/续传、托盘、剪贴板监视 |
 | 多线程写同一文件 | 预分配文件，每个线程独立文件流按偏移写 |
 
 ## 功能展示
@@ -235,17 +258,17 @@ py tests/run_tests.py
 | :--- | :--- |
 | 0.2（已完成） | 浏览器接管：本地 API + Edge/Chrome 扩展、下载接管、自定义请求头、任务取消 |
 | 0.3（已完成） | 文件名解析：Content-Disposition / RFC 5987 / 最终 URL / Content-Type，乱码回转 |
-| 0.4（进行中） | 探针测速、分片自适应（已完成）；连接数自适应、限速、基准脚本 |
-| 0.5 | 状态文件压缩、校验可选、失败分片重排；桌面 GUI/托盘、Cookie 转发 |
+| 0.4（已完成） | 探针测速、分片自适应；原生 Win32 桌面 GUI（提前自 0.6）：列表/暂停续传/托盘/剪贴板/内置 API |
+| 0.5 | 可靠性：ETag/If-Range、重试分类、代理/Cookie、API token；动态细分、限速、GUI 与 API 任务合并、任务列表持久化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
 
-- **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS）。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
-- **图形界面：** 仍是 CLI（浏览器扩展提供轻量操作面板），桌面 GUI/托盘在路线图中。
+- **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
+- **GUI 任务不持久：** 任务列表只在内存中，重启后清空；但已写入磁盘的 `.tgstate` 允许用 CLI 或重新添加同一 URL 续传（后续版本会把任务列表存盘，并合并 API 任务）。
 - **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；暂不转发 Cookie，需要登录的站点可用 `--header` 手动带 Referer/User-Agent。
 - **代理：** 走 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的规则。
-- **分片大小固定：** 可做自适应（先小片探测速度，再放大分片）。
+- **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
 - **少数站点兼容性：** 个别服务器对 Range/HTTP2 处理异常（实测 Hetzner 测速站返回 WinHTTP 12152），会给出明确错误；可重试或换镜像。
 
@@ -255,6 +278,9 @@ py tests/run_tests.py
 TurboGet/
 ├── src/
 │   ├── main.cpp          # CLI 解析、serve 子命令、结果汇总
+│   ├── gui.cpp           # 原生 Win32 桌面 GUI（主窗口/新建下载/设置/托盘）
+│   ├── app.ico           # 程序图标（多尺寸）
+│   ├── turboget.rc       # 资源脚本（图标）
 │   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
 │   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
@@ -269,11 +295,11 @@ TurboGet/
 ├── docs/
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
-│   └── screenshots/      # 运行截图
+│   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.3-demo）
+├── VERSION               # 版本号单一来源（0.4.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
-├── Makefile
+├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
 └── LICENSE (MIT)
 ```
@@ -282,17 +308,18 @@ TurboGet/
 
 ```text
 使用工具：Qoder（AI 编程智能体，模型参与编码与调试）
-参与环节：需求梳理、架构设计讨论、核心 C++ 代码与测试服务器/测试脚本的编写、
-          编译调试（定位并修复测试服务器与 WinHTTP 的 keep-alive 交互问题）、
-          文档初稿。
+参与环节：需求梳理、架构设计讨论、核心 C++ 代码（CLI/调度/网络/API/GUI）与测试服务器、
+          测试脚本的编写，编译调试，文档初稿。
 本人完成的设计、修改与判断：
           〔提交前按实际填写：选题与功能范围、验收标准、对代码的审查与修改、
             亲自运行的测试与基准、对关键算法（分片调度/续传状态/哈希）的解释〕
 验证方法及结果：
-          py tests/run_tests.py 全量 12 用例通过；16 MiB 限速基准 1 vs 8 连接
-          加速约 5.0–7.4x；外网 HTTPS 实测（OVH 10 MB）成功。
+          py tests/run_tests.py 全量 16 用例通过；16 MiB 限速基准 1 vs 8 连接
+          加速约 5.0–7.4x；GUI 手动验收（新建/暂停/续传/删除/托盘/设置）；
+          外网 HTTPS 实测（OVH 10 MB）成功。
 代表性协作案例或记录位置（如有）：
-          docs/benchmark.md 记录了基准数据与“单连接掉速”问题的定位过程。
+          docs/benchmark.md 记录了基准数据与“单连接掉速”问题的定位过程；
+          STATUS.md 记录了环境坑与调试过程。
 引用与复用的外部资源：
           WinHTTP API（Microsoft Learn）；SHA-256 按 FIPS 180-4 自实现；
           测试用 Python 标准库 http.server；未复用现成下载器源码。

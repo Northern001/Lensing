@@ -2,24 +2,32 @@ CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
 LDFLAGS ?= -static -static-libgcc -static-libstdc++
 LDLIBS = -lwinhttp -lshell32 -lws2_32
+WINDRES ?= windres
 
-# Single source of truth for the version string.
 VERSION := $(strip $(shell cat VERSION))
-CXXFLAGS += -DTG_VERSION=\"$(VERSION)\"
+CXXFLAGS += -DTG_VERSION=\"$(VERSION)\" -DUNICODE -D_UNICODE
 
-SRCS = src/main.cpp src/downloader.cpp src/http_client.cpp src/api_server.cpp src/filename.cpp \
-       src/sha256.cpp src/progress.cpp src/util.cpp
-OBJS = $(SRCS:.cpp=.o)
+COMMON_SRCS = src/downloader.cpp src/http_client.cpp src/api_server.cpp src/filename.cpp \
+              src/sha256.cpp src/progress.cpp src/util.cpp
+COMMON_OBJS = $(COMMON_SRCS:.cpp=.o)
+RES = src/turboget.res
 
-all: turboget.exe
+all: turboget.exe turboget-gui.exe
 
-turboget.exe: $(OBJS)
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LDLIBS)
+turboget.exe: src/main.o $(COMMON_OBJS) $(RES)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ src/main.o $(COMMON_OBJS) $(RES) $(LDLIBS)
+
+turboget-gui.exe: src/gui.o $(COMMON_OBJS) $(RES)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -mwindows -o $@ src/gui.o $(COMMON_OBJS) $(RES) \
+		$(LDLIBS) -lcomctl32 -lgdi32 -lole32 -luuid
+
+$(RES): src/turboget.rc src/app.ico
+	$(WINDRES) -I src -i src/turboget.rc -O coff -o $@
 
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) -pthread -c $< -o $@
 
 clean:
-	rm -f $(OBJS) turboget.exe
+	rm -f $(COMMON_OBJS) src/main.o src/gui.o $(RES) turboget.exe turboget-gui.exe
 
 .PHONY: all clean
