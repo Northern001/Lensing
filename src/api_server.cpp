@@ -118,6 +118,11 @@ struct Task {
     std::string url;
     std::wstring requestedPath;  // explicit output= (absolute), empty -> derive
     std::string output;          // resolved full UTF-8 path (after the run)
+    int threads = 8;
+    int chunkKiB = 0;
+    int retries = 5;
+    bool force = false;
+    HeaderList headers;
     std::atomic<int> state{kStateQueued};
     std::atomic<uint64_t> done{0};
     std::atomic<uint64_t> total{0};
@@ -166,6 +171,7 @@ public:
     int Run();
     std::vector<ApiTaskSnapshot> Snapshot() override;
     bool Cancel(int id) override;
+    bool Resume(int id) override;
     bool Remove(int id) override;
 
 private:
@@ -176,6 +182,7 @@ private:
     void RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
                  uint64_t chunkSize, int retries, bool force);
     bool CancelTask(int id);
+    bool ResumeTask(int id);
     std::shared_ptr<Task> FindTask(int id);
 
     HttpClient& http_;
@@ -427,6 +434,11 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task->id = nextId_++;
         task->url = url;
         task->requestedPath = requestedPath;
+        task->threads = threads;
+        task->chunkKiB = chunkKiB;
+        task->retries = retries;
+        task->force = force;
+        task->headers = headers;
         tasks_.push_back(task);
     }
     std::thread([this, task, headers, threads, chunkKiB, retries, force]() {
@@ -441,6 +453,8 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     o.url = util::U82W(task->url);
     o.urlUtf8 = task->url;
     o.outputPath = task->requestedPath;
+    if (o.outputPath.empty() && !task->output.empty())
+        o.outputPath = util::U82W(task->output);  // resume uses the already-resolved path
     o.outputDir = dir_;
     o.autoRename = true;
     o.threads = threads;
@@ -456,6 +470,12 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
             t->total.store(total);
         }
     };
+    o.onOutput = [weak](const std::wstring& path) {
+        if (auto t = weak.lock()) {
+            std::lock_guard<std::mutex> lk(t->mtx);
+            t->output = util::W2U8(path);
+        }
+    };
 
     auto dl = std::make_shared<Downloader>(http_, o);
     {
@@ -468,6 +488,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     DownloadResult r = dl->Run();
     {
         std::lock_guard<std::mutex> lk(task->mtx);
+        task->dl.reset();
         if (r.ok) {
             task->state.store(kStateDone);
             task->message = "ok";
@@ -500,6 +521,22 @@ bool ApiServerImpl::CancelTask(int id) {
         dl = task->dl;
     }
     if (dl) dl->Cancel();
+    return true;
+}
+
+bool ApiServerImpl::Resume(int id) { return ResumeTask(id); }
+
+bool ApiServerImpl::ResumeTask(int id) {
+    auto task = FindTask(id);
+    if (!task) return false;
+    int st = task->state.load();
+    if (st == kStateRunning || st == kStateDone || st == kStateQueued) return false;
+    task->cancelRequested.store(false);
+    task->state.store(kStateQueued);
+    std::thread([this, task]() {
+        RunTask(task, task->headers, task->threads, (uint64_t)task->chunkKiB * 1024,
+                task->retries, task->force);
+    }).detach();
     return true;
 }
 

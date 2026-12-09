@@ -339,6 +339,7 @@ DownloadResult Downloader::Run() {
         PrintLine("[TurboGet] File: " + util::W2U8(resolvedPath));
     }
     res.outputPath = resolvedPath;
+    if (opt_.onOutput) opt_.onOutput(resolvedPath);
 
     fs::path outPath(resolvedPath);
     const std::wstring statePathW = StatePathOf(resolvedPath);

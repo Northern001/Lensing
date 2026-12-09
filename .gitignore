@@ -10,3 +10,4 @@ src/turboget.res
 TurboGet.ini
 gui.log
 *.d
+TurboGet.tasks

@@ -24,6 +24,8 @@ struct DownloadOptions {
     HeaderList extraHeaders;
     // Optional live feedback (background API mode). Called from worker threads.
     std::function<void(uint64_t done, uint64_t total)> onProgress;
+    // Called once the output path is known (before writing), for persistence/UI.
+    std::function<void(const std::wstring& output)> onOutput;
 };
 
 struct DownloadResult {

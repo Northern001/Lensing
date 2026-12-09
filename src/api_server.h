@@ -36,6 +36,8 @@ public:
     virtual ~ApiServerHandle() = default;
     virtual std::vector<ApiTaskSnapshot> Snapshot() = 0;
     virtual bool Cancel(int id) = 0;
+    // Resumes a cancelled/error task with its original options and output path.
+    virtual bool Resume(int id) = 0;
     // Cancels (if needed) and removes the task from the API table.
     virtual bool Remove(int id) = 0;
 };

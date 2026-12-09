@@ -11,10 +11,14 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -48,9 +52,13 @@ enum ControlId {
     IDC_QUICKGO = 1103,
     IDM_ABOUT = 1200,
     IDM_EXIT,
+    IDM_TASK_STARTALL = 1210,
+    IDM_TASK_PAUSEALL,
+    IDM_TASK_CLEARDONE,
     IDM_CTX_OPEN = 1300,
     IDM_CTX_DIR,
     IDM_CTX_COPY,
+    IDM_CTX_DETAILS,
     IDM_CTX_REDL,
     IDM_CTX_DEL,
     IDM_CTX_DELFILE,
@@ -75,6 +83,7 @@ struct GuiTask {
     std::wstring message;
     std::wstring sha;
     std::shared_ptr<tg::Downloader> dl;
+    double seconds = 0.0;
 
     // UI thread only
     double speed = 0.0;
@@ -103,6 +112,10 @@ struct RowData {
     uint64_t done = 0;
     uint64_t total = 0;
     double speed = 0.0;
+    std::wstring sha;
+    double seconds = 0.0;
+    int threads = 0;
+    uint64_t chunk = 0;
 };
 
 struct Config {
@@ -136,6 +149,17 @@ std::wstring TrimW(std::wstring s) {
 
 bool IsHttpUrlW(const std::wstring& s) {
     return s.rfind(L"http://", 0) == 0 || s.rfind(L"https://", 0) == 0;
+}
+
+std::string FormatEta(double seconds) {
+    if (!std::isfinite(seconds) || seconds < 0) return "--";
+    int s = (int)std::ceil(seconds);
+    char buf[24];
+    if (s >= 3600)
+        snprintf(buf, sizeof(buf), "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60);
+    else
+        snprintf(buf, sizeof(buf), "%02d:%02d", s / 60, s % 60);
+    return buf;
 }
 
 std::wstring GetClipboardText(HWND owner) {
@@ -473,8 +497,9 @@ public:
     void SetModal(bool m) { modal_ = m; }
     void AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uint64_t chunk,
                            std::wstring referer);
+    int AddTasksFromText(const std::wstring& text, const std::wstring& dir, int threads,
+                         uint64_t chunk, const std::wstring& referer);
     void ApplySettings(const Config& c);
-
 private:
     static LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
     LRESULT Handle(UINT, WPARAM, LPARAM);
@@ -493,10 +518,16 @@ private:
     void RedownloadSelected();
     void OpenSelected(bool openDir);
     void CopySelectedUrl();
+    std::vector<int> SelectedKeys();
     int SelectedKey();
     std::shared_ptr<GuiTask> SelectedTask();
     const ApiView* FindApiView(int id);
     bool GetRow(int key, RowData& r);
+    void StartAll();
+    void PauseAll();
+    void ClearDone();
+    void ShowDetails(int key);
+    static LRESULT CALLBACK DetailsDlgProc(HWND, UINT, WPARAM, LPARAM);
     void PollApiTasks();
     void RefreshList();
     void UpdateButtons();
@@ -508,6 +539,8 @@ private:
     static LRESULT CALLBACK ToastProc(HWND, UINT, WPARAM, LPARAM);
     bool ConfirmExit();
     std::shared_ptr<GuiTask> FindTask(int id);
+    void LoadTasks();
+    void SaveTasks();
     void DrawTaskItem(const DRAWITEMSTRUCT* dis);
     void OnPaint();
     void ShowContextMenu(int x, int y);
@@ -637,6 +670,7 @@ int App::Run(HINSTANCE hInst, int show) {
     ShowWindow(hwnd_, show);
     UpdateWindow(hwnd_);
     StartApiServer();
+    LoadTasks();
     lastClipboard_ = TrimW(GetClipboardText(hwnd_));
 
     MSG msg;
@@ -720,7 +754,7 @@ void App::CreateControls() {
         qd->backdrop = kWinCard;
 
     list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
-                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT | LVS_SINGLESEL |
+                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT |
                                 LVS_SHOWSELALWAYS | LVS_OWNERDRAWFIXED,
                             0, 0, 10, 10, hwnd_, (HMENU)(INT_PTR)IDC_LIST, hInst_, nullptr);
     ListView_SetExtendedListViewStyle(list_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
@@ -733,9 +767,10 @@ void App::CreateControls() {
         const wchar_t* name;
         int width;
     } cols[] = {
-        {L"文件", 260}, {L"大小", 90}, {L"进度", 170}, {L"速度", 100}, {L"状态", 90}, {L"地址", 260},
+        {L"文件", 260}, {L"大小", 90}, {L"进度", 170}, {L"速度", 100}, {L"剩余", 80},
+        {L"状态", 90}, {L"地址", 260},
     };
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         LVCOLUMNW col{};
         col.mask = LVCF_TEXT | LVCF_WIDTH;
         col.pszText = (LPWSTR)cols[i].name;
@@ -748,10 +783,14 @@ void App::CreateMenuBar() {
     HMENU menu = CreateMenu();
     HMENU task = CreatePopupMenu();
     AppendMenuW(task, MF_STRING, IDC_ADD, L"新建下载(&N)");
+    AppendMenuW(task, MF_STRING, IDM_TASK_STARTALL, L"全部开始(&S)");
+    AppendMenuW(task, MF_STRING, IDM_TASK_PAUSEALL, L"全部暂停(&A)");
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(task, MF_STRING, IDC_RESUME, L"继续(&R)");
     AppendMenuW(task, MF_STRING, IDC_PAUSE, L"暂停(&P)");
+    AppendMenuW(task, MF_STRING, IDM_CTX_DETAILS, L"任务详情(&I)");
     AppendMenuW(task, MF_STRING, IDC_REMOVE, L"删除任务(&D)");
+    AppendMenuW(task, MF_STRING, IDM_TASK_CLEARDONE, L"清除已完成任务(&C)");
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(task, MF_STRING, IDM_EXIT, L"退出(&X)");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)task, L"任务(&T)");
@@ -810,10 +849,10 @@ void App::Layout() {
     int avail = cw - S(4);
     int wFile = std::max(S(180), avail * 30 / 100);
     int rest = avail - wFile;
-    int baseSize = S(90), baseProg = S(170), baseSpeed = S(100), baseState = S(90);
-    int baseSum = baseSize + baseProg + baseSpeed + baseState;
+    int baseSize = S(90), baseProg = S(170), baseSpeed = S(100), baseEta = S(80), baseState = S(90);
+    int baseSum = baseSize + baseProg + baseSpeed + baseEta + baseState;
     int urlMin = S(110);
-    int wSize = baseSize, wProg = baseProg, wSpeed = baseSpeed, wState = baseState;
+    int wSize = baseSize, wProg = baseProg, wSpeed = baseSpeed, wEta = baseEta, wState = baseState;
     int wUrl = rest - baseSum;
     if (wUrl < urlMin) {
         double k = rest > urlMin ? double(rest - urlMin) / baseSum : 0.5;
@@ -821,16 +860,18 @@ void App::Layout() {
         wSize = int(baseSize * k);
         wProg = int(baseProg * k);
         wSpeed = int(baseSpeed * k);
+        wEta = int(baseEta * k);
         wState = int(baseState * k);
-        wUrl = rest - (wSize + wProg + wSpeed + wState);
+        wUrl = rest - (wSize + wProg + wSpeed + wEta + wState);
         if (wUrl < S(80)) wUrl = S(80);
     }
     ListView_SetColumnWidth(list_, 0, wFile);
     ListView_SetColumnWidth(list_, 1, wSize);
     ListView_SetColumnWidth(list_, 2, wProg);
     ListView_SetColumnWidth(list_, 3, wSpeed);
-    ListView_SetColumnWidth(list_, 4, wState);
-    ListView_SetColumnWidth(list_, 5, wUrl);
+    ListView_SetColumnWidth(list_, 4, wEta);
+    ListView_SetColumnWidth(list_, 5, wState);
+    ListView_SetColumnWidth(list_, 6, wUrl);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -879,6 +920,139 @@ void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uin
     PumpQueue();
     RefreshList();
     UpdateStatus();
+    SaveTasks();
+}
+
+int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int threads,
+                          uint64_t chunk, const std::wstring& referer) {
+    std::wistringstream iss(text);
+    std::wstring url;
+    int added = 0;
+    while (iss >> url) {
+        if (!IsHttpUrlW(url)) continue;
+        AddTaskFromDialog(url, dir, threads, chunk, referer);
+        ++added;
+    }
+    if (!added)
+        MessageBoxW(hwnd_, L"请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。",
+                    L"TurboGet", MB_OK | MB_ICONWARNING);
+    return added;
+}
+// ---------------------------------------------------------------------------
+std::wstring TasksFile() { return ExeDir() + L"\\TurboGet.tasks"; }
+
+const char* SaveStateName(int st) {
+    switch (st) {
+        case TS_DONE: return "done";
+        case TS_ERROR: return "error";
+        case TS_CANCELLED: return "cancelled";
+        case TS_QUEUED: return "queued";
+        case TS_RUNNING: return "running";
+        default: return "paused";
+    }
+}
+
+void App::SaveTasks() {
+    std::ofstream out(fs::path(TasksFile()), std::ios::binary | std::ios::trunc);
+    if (!out) return;
+    out << "# TurboGet tasks v1\n";
+    auto put = [&](const char* k, const std::string& v) {
+        std::string s = v;
+        for (auto& c : s)
+            if (c == '\r' || c == '\n' || c == '\t') c = ' ';
+        out << k << "=" << s << "\n";
+    };
+    auto emit = [&](const RowData& r, const std::string& url, const std::wstring& dir,
+                    int threads, uint64_t chunk, const std::wstring& referer) {
+        out << "[task]\n";
+        put("url", url);
+        put("dir", util::W2U8(dir));
+        put("output", util::W2U8(r.output));
+        put("threads", std::to_string(threads));
+        put("chunk", std::to_string(chunk));
+        put("referer", util::W2U8(referer));
+        put("state", SaveStateName(r.state));
+        put("done", std::to_string(r.done));
+        put("total", std::to_string(r.total));
+        char sec[32];
+        snprintf(sec, sizeof(sec), "%.2f", r.seconds);
+        put("seconds", sec);
+        put("sha256", util::W2U8(r.sha));
+        put("message", util::W2U8(r.message));
+        out << "\n";
+    };
+    for (auto& t : tasks_) {
+        RowData r;
+        if (!GetRow(t->id, r)) continue;
+        std::wstring referer;
+        for (auto& h : t->headers)
+            if (_stricmp(h.first.c_str(), "Referer") == 0) referer = util::U82W(h.second);
+        emit(r, t->urlUtf8, t->dir, t->threads, t->chunkSize, referer);
+    }
+    for (auto& v : apiViews_) {
+        RowData r;
+        if (!GetRow(-v.snap.id, r)) continue;
+        emit(r, v.snap.url, cfg_.dir, cfg_.threads, 0, L"");
+    }
+    out.flush();
+}
+
+void App::LoadTasks() {
+    std::ifstream in(fs::path(TasksFile()), std::ios::binary);
+    if (!in) return;
+    std::vector<std::map<std::string, std::string>> recs;
+    std::map<std::string, std::string> cur;
+    bool inTask = false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line == "[task]") {
+            if (inTask && !cur.empty()) recs.push_back(cur);
+            cur.clear();
+            inTask = true;
+            continue;
+        }
+        if (!inTask || line.empty() || line[0] == '#') continue;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        cur[line.substr(0, eq)] = line.substr(eq + 1);
+    }
+    if (inTask && !cur.empty()) recs.push_back(cur);
+
+    for (auto& f : recs) {
+        const std::string& url = f["url"];
+        if (!IsHttpUrlW(util::U82W(url))) continue;
+        auto t = std::make_shared<GuiTask>();
+        t->id = nextId_++;
+        t->url = util::U82W(url);
+        t->urlUtf8 = url;
+        t->name = util::FileNameFromUrl(t->url);
+        t->dir = f["dir"].empty() ? cfg_.dir : util::U82W(f["dir"]);
+        t->threads = std::max(1, std::min(32, atoi(f["threads"].c_str())));
+        t->chunkSize = strtoull(f["chunk"].c_str(), nullptr, 10);
+        if (!f["referer"].empty()) t->headers.emplace_back("Referer", f["referer"]);
+        t->output = util::U82W(f["output"]);
+        t->done.store(strtoull(f["done"].c_str(), nullptr, 10));
+        t->total.store(strtoull(f["total"].c_str(), nullptr, 10));
+        t->seconds = strtod(f["seconds"].c_str(), nullptr);
+        t->sha = util::U82W(f["sha256"]);
+        t->message = util::U82W(f["message"]);
+        const std::string& st = f["state"];
+        if (st == "done") {
+            t->state.store(TS_DONE);
+            if (t->total.load() == 0) t->total.store(t->done.load());
+        } else if (st == "error") {
+            t->state.store(TS_ERROR);
+        } else {
+            t->state.store(TS_PAUSED);  // paused/cancelled/queued/running are resumable
+        }
+        tasks_.push_back(t);
+    }
+    if (!tasks_.empty()) {
+        RefreshList();
+        UpdateButtons();
+        UpdateStatus();
+    }
 }
 
 void App::PumpQueue() {
@@ -918,6 +1092,12 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
             p->total.store(total);
         }
     };
+    o.onOutput = [weak](const std::wstring& path) {
+        if (auto p = weak.lock()) {
+            std::lock_guard<std::mutex> lk(p->mtx);
+            p->output = path;
+        }
+    };
     auto dl = std::make_shared<tg::Downloader>(http_, o);
     {
         std::lock_guard<std::mutex> lk(t->mtx);
@@ -940,6 +1120,7 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
                 uint64_t sz = r.size ? r.size : t->done.load();
                 t->done.store(sz);
                 t->total.store(sz);
+                t->seconds = r.seconds;
                 t->message.clear();
                 t->sha = util::U82W(r.sha256Hex);
             } else if (r.cancelled) {
@@ -957,14 +1138,21 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     UpdateButtons();
 }
 
+std::vector<int> App::SelectedKeys() {
+    std::vector<int> out;
+    int idx = -1;
+    while ((idx = ListView_GetNextItem(list_, idx, LVNI_SELECTED)) >= 0) {
+        LVITEMW it{};
+        it.mask = LVIF_PARAM;
+        it.iItem = idx;
+        if (ListView_GetItem(list_, &it)) out.push_back((int)it.lParam);
+    }
+    return out;
+}
+
 int App::SelectedKey() {
-    int idx = ListView_GetNextItem(list_, -1, LVNI_SELECTED);
-    if (idx < 0) return 0;
-    LVITEMW it{};
-    it.mask = LVIF_PARAM;
-    it.iItem = idx;
-    if (!ListView_GetItem(list_, &it)) return 0;
-    return (int)it.lParam;
+    auto keys = SelectedKeys();
+    return keys.empty() ? 0 : keys.front();
 }
 
 std::shared_ptr<GuiTask> App::SelectedTask() {
@@ -992,6 +1180,10 @@ bool App::GetRow(int key, RowData& r) {
         std::lock_guard<std::mutex> lk(t->mtx);
         r.output = t->output;
         r.message = t->message;
+        r.sha = t->sha;
+        r.seconds = t->seconds;
+        r.threads = t->threads;
+        r.chunk = t->chunkSize;
         r.name = r.output.empty() ? t->name : fs::path(r.output).filename().wstring();
         return true;
     }
@@ -1006,6 +1198,8 @@ bool App::GetRow(int key, RowData& r) {
         r.speed = v->speed;
         r.output = util::U82W(v->snap.output);
         r.message = util::U82W(v->snap.message);
+        r.sha = util::U82W(v->snap.sha256);
+        r.seconds = v->snap.seconds;
         const std::string& st = v->snap.state;
         if (st == "running") r.state = TS_RUNNING;
         else if (st == "done") r.state = TS_DONE;
@@ -1068,6 +1262,7 @@ void App::PollApiTasks() {
     if (changed) {
         RefreshList();
         UpdateButtons();
+        SaveTasks();
     }
     if (cfg_.notifyDone) {
         for (auto& name : finished) ShowDoneToast(name);
@@ -1075,51 +1270,72 @@ void App::PollApiTasks() {
 }
 
 void App::PauseSelected() {
-    auto t = SelectedTask();
-    if (!t || t->state.load() != TS_RUNNING) return;
-    std::shared_ptr<tg::Downloader> dl;
-    {
-        std::lock_guard<std::mutex> lk(t->mtx);
-        dl = t->dl;
+    for (int key : SelectedKeys()) {
+        if (key > 0) {
+            auto t = FindTask(key);
+            if (!t || t->state.load() != TS_RUNNING) continue;
+            std::shared_ptr<tg::Downloader> dl;
+            {
+                std::lock_guard<std::mutex> lk(t->mtx);
+                dl = t->dl;
+            }
+            if (dl) dl->Cancel();
+        } else if (key < 0 && apiHandle_) {
+            apiHandle_->Cancel(-key);
+        }
     }
-    if (dl) dl->Cancel();
+    UpdateButtons();
+    UpdateStatus();
 }
 
 void App::ResumeSelected() {
-    auto t = SelectedTask();
-    if (!t) return;
-    int st = t->state.load();
-    if (st == TS_PAUSED || st == TS_ERROR) {
-        t->state.store(TS_QUEUED);
+    bool any = false;
+    for (int key : SelectedKeys()) {
+        if (key > 0) {
+            auto t = FindTask(key);
+            if (!t) continue;
+            int st = t->state.load();
+            if (st == TS_PAUSED || st == TS_ERROR) {
+                t->state.store(TS_QUEUED);
+                any = true;
+            }
+        } else if (key < 0 && apiHandle_) {
+            const ApiView* v = FindApiView(-key);
+            if (v && (v->snap.state == "cancelled" || v->snap.state == "error")) {
+                apiHandle_->Resume(-key);
+                any = true;
+            }
+        }
+    }
+    if (any) {
         PumpQueue();
         RefreshList();
         UpdateButtons();
+        UpdateStatus();
+        SaveTasks();
     }
 }
 
-void App::RemoveSelected(bool deleteFile) {
-    int key = SelectedKey();
-    if (key < 0) {
-        int id = -key;
-        RowData r;
-        GetRow(key, r);
-        if (deleteFile && !r.output.empty()) {
-            DeleteFileW(r.output.c_str());
-            DeleteFileW((r.output + L".tgstate").c_str());
-        }
-        if (apiHandle_) apiHandle_->Remove(id);
-        apiViews_.erase(std::remove_if(apiViews_.begin(), apiViews_.end(),
-                                       [id](const ApiView& v) { return v.snap.id == id; }),
-                        apiViews_.end());
-        RefreshList();
-        UpdateButtons();
-        UpdateStatus();
-        return;
+void App::StartAll() {
+    for (auto& t : tasks_) {
+        int st = t->state.load();
+        if (st == TS_PAUSED || st == TS_ERROR || st == TS_QUEUED) t->state.store(TS_QUEUED);
     }
-    auto t = SelectedTask();
-    if (!t) return;
-    int st = t->state.load();
-    if (st == TS_RUNNING) {
+    PumpQueue();
+    if (apiHandle_) {
+        for (auto& v : apiViews_)
+            if (v.snap.state == "cancelled" || v.snap.state == "error")
+                apiHandle_->Resume(v.snap.id);
+    }
+    RefreshList();
+    UpdateButtons();
+    UpdateStatus();
+    SaveTasks();
+}
+
+void App::PauseAll() {
+    for (auto& t : tasks_) {
+        if (t->state.load() != TS_RUNNING) continue;
         std::shared_ptr<tg::Downloader> dl;
         {
             std::lock_guard<std::mutex> lk(t->mtx);
@@ -1127,23 +1343,82 @@ void App::RemoveSelected(bool deleteFile) {
         }
         if (dl) dl->Cancel();
     }
-    std::wstring output;
-    {
-        std::lock_guard<std::mutex> lk(t->mtx);
-        output = t->output;
+    if (apiHandle_) {
+        for (auto& v : apiViews_)
+            if (v.snap.state == "running") apiHandle_->Cancel(v.snap.id);
     }
-    int id = t->id;
+    RefreshList();
+    UpdateButtons();
+    UpdateStatus();
+    SaveTasks();
+}
+
+void App::ClearDone() {
     tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
-                                [id](const std::shared_ptr<GuiTask>& p) { return p->id == id; }),
+                                [](const std::shared_ptr<GuiTask>& t) {
+                                    return t->state.load() == TS_DONE;
+                                }),
                  tasks_.end());
-    if (deleteFile && !output.empty()) {
-        DeleteFileW(output.c_str());
-        DeleteFileW((output + L".tgstate").c_str());
+    if (apiHandle_) {
+        for (auto& v : apiViews_)
+            if (v.snap.state == "done") apiHandle_->Remove(v.snap.id);
+    }
+    apiViews_.erase(std::remove_if(apiViews_.begin(), apiViews_.end(),
+                                   [](const ApiView& v) { return v.snap.state == "done"; }),
+                    apiViews_.end());
+    RefreshList();
+    UpdateButtons();
+    UpdateStatus();
+    SaveTasks();
+}
+
+void App::RemoveSelected(bool deleteFile) {
+    auto keys = SelectedKeys();
+    for (int key : keys) {
+        if (key < 0) {
+            int id = -key;
+            RowData r;
+            GetRow(key, r);
+            if (deleteFile && !r.output.empty()) {
+                DeleteFileW(r.output.c_str());
+                DeleteFileW((r.output + L".tgstate").c_str());
+            }
+            if (apiHandle_) apiHandle_->Remove(id);
+            apiViews_.erase(std::remove_if(apiViews_.begin(), apiViews_.end(),
+                                           [id](const ApiView& v) { return v.snap.id == id; }),
+                            apiViews_.end());
+            continue;
+        }
+        auto t = FindTask(key);
+        if (!t) continue;
+        int st = t->state.load();
+        if (st == TS_RUNNING) {
+            std::shared_ptr<tg::Downloader> dl;
+            {
+                std::lock_guard<std::mutex> lk(t->mtx);
+                dl = t->dl;
+            }
+            if (dl) dl->Cancel();
+        }
+        std::wstring output;
+        {
+            std::lock_guard<std::mutex> lk(t->mtx);
+            output = t->output;
+        }
+        int id = t->id;
+        tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
+                                    [id](const std::shared_ptr<GuiTask>& p) { return p->id == id; }),
+                     tasks_.end());
+        if (deleteFile && !output.empty()) {
+            DeleteFileW(output.c_str());
+            DeleteFileW((output + L".tgstate").c_str());
+        }
     }
     PumpQueue();
     RefreshList();
     UpdateButtons();
     UpdateStatus();
+    SaveTasks();
 }
 
 void App::RedownloadSelected() {
@@ -1180,6 +1455,7 @@ void App::RedownloadSelected() {
     RefreshList();
     UpdateButtons();
     UpdateStatus();
+    SaveTasks();
 }
 
 void App::OpenSelected(bool openDir) {
@@ -1210,7 +1486,7 @@ void App::CopySelectedUrl() {
 
 void App::RefreshList() {
     if (!list_) return;
-    int selectedKey = SelectedKey();
+    auto selectedKeys = SelectedKeys();
 
     SendMessageW(list_, WM_SETREDRAW, FALSE, 0);
     ListView_DeleteAllItems(list_);
@@ -1231,26 +1507,32 @@ void App::RefreshList() {
     }
     SendMessageW(list_, WM_SETREDRAW, TRUE, 0);
 
-    if (selectedKey != 0) {
+    for (int key : selectedKeys) {
         LVFINDINFOW fi{};
         fi.flags = LVFI_PARAM;
-        fi.lParam = selectedKey;
+        fi.lParam = key;
         int idx = ListView_FindItem(list_, -1, &fi);
-        if (idx >= 0)
-            ListView_SetItemState(list_, idx, LVIS_SELECTED | LVIS_FOCUSED,
-                                  LVIS_SELECTED | LVIS_FOCUSED);
+        if (idx >= 0) ListView_SetItemState(list_, idx, LVIS_SELECTED, LVIS_SELECTED);
     }
     InvalidateRect(list_, nullptr, FALSE);
 }
 
 void App::UpdateButtons() {
-    RowData r;
-    bool has = GetRow(SelectedKey(), r);
-    EnableWindow(btnResume_, has && !r.api && (r.state == TS_PAUSED || r.state == TS_ERROR));
-    EnableWindow(btnPause_, has && !r.api && r.state == TS_RUNNING);
-    EnableWindow(btnRemove_, has);
-    EnableWindow(btnOpenFile_, has);
-    EnableWindow(btnOpenDir_, has);
+    auto keys = SelectedKeys();
+    bool any = !keys.empty();
+    bool canResume = false, canPause = false;
+    for (int key : keys) {
+        RowData r;
+        if (!GetRow(key, r)) continue;
+        if (!r.api && r.state == TS_RUNNING) canPause = true;
+        if (!r.api && (r.state == TS_PAUSED || r.state == TS_ERROR)) canResume = true;
+        if (r.api && (r.state == TS_CANCELLED || r.state == TS_ERROR)) canResume = true;
+    }
+    EnableWindow(btnResume_, canResume);
+    EnableWindow(btnPause_, canPause);
+    EnableWindow(btnRemove_, any);
+    EnableWindow(btnOpenFile_, any);
+    EnableWindow(btnOpenDir_, any);
 }
 
 void App::UpdateStatus() {
@@ -1526,9 +1808,14 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
         speedText = util::U82W(util::FormatSpeed(row.speed));
     drawCol(3, speedText, kWinSub);
 
+    std::wstring etaText;
+    if (st == TS_RUNNING && row.speed > 1 && row.total > row.done)
+        etaText = util::U82W(FormatEta((double)(row.total - row.done) / row.speed));
+    drawCol(4, etaText, kWinSub);
+
     // status dot + text
     {
-        int w = ListView_GetColumnWidth(list_, 4);
+        int w = ListView_GetColumnWidth(list_, 5);
         RECT r{x + S(10), rc.top, x + w - S(4), rc.bottom};
         int cy = (rc.top + rc.bottom) / 2;
         int dot = S(3);
@@ -1544,7 +1831,7 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
         DrawTextW(hdc, StateText(st), -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         x += w;
     }
-    drawCol(5, row.url, RGB(138, 138, 138));
+    drawCol(6, row.url, RGB(138, 138, 138));
 }
 
 void App::OnPaint() {
@@ -1599,6 +1886,167 @@ void App::OnPaint() {
     EndPaint(hwnd_, &ps);
 }
 
+struct DetailsDlgData {
+    App* app = nullptr;
+    int key = 0;
+    std::wstring text;
+    HWND edit = nullptr;
+};
+
+LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* d = (DetailsDlgData*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = (CREATESTRUCTW*)lp;
+            SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+            return TRUE;
+        }
+        case WM_CREATE: {
+            d = (DetailsDlgData*)GetWindowLongPtrW(h, GWLP_USERDATA);
+            HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
+            HFONT f = d->app->Font();
+            auto mk = [&](const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y,
+                          int w, int hh, int id) {
+                HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y),
+                                         S(w), S(hh), h, (HMENU)(INT_PTR)id, inst, nullptr);
+                SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
+                return c;
+            };
+            mk(L"STATIC", L"任务详情", SS_LEFT, 16, 12, 200, 24, 0);
+            d->edit = mk(L"EDIT", d->text.c_str(),
+                         ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_BORDER, 16, 48, 500, 280, 0);
+            HWND retry = mk(L"BUTTON", L"继续 / 重试", 0, 16, 344, 110, 32, 2201);
+            RowData r;
+            d->app->GetRow(d->key, r);
+            EnableWindow(retry, (d->key > 0 && (r.state == TS_PAUSED || r.state == TS_ERROR)) ||
+                                    (d->key < 0 && (r.state == TS_CANCELLED || r.state == TS_ERROR)));
+            mk(L"BUTTON", L"打开文件", 0, 136, 344, 100, 32, 2202);
+            mk(L"BUTTON", L"复制地址", 0, 246, 344, 100, 32, 2203);
+            mk(L"BUTTON", L"关闭", BS_DEFPUSHBUTTON, 420, 344, 96, 32, IDOK);
+            SetWindowTextW(h, L"任务详情");
+            return 0;
+        }
+        case WM_COMMAND: {
+            int id = LOWORD(wp);
+            if (id == IDOK || id == IDCANCEL) {
+                DestroyWindow(h);
+                return 0;
+            }
+            if (!d) return 0;
+            if (id == 2201) {
+                if (d->key > 0) {
+                    auto t = d->app->FindTask(d->key);
+                    if (t) {
+                        int st = t->state.load();
+                        if (st == TS_PAUSED || st == TS_ERROR) {
+                            t->state.store(TS_QUEUED);
+                            d->app->PumpQueue();
+                            d->app->RefreshList();
+                            d->app->UpdateButtons();
+                            d->app->UpdateStatus();
+                            d->app->SaveTasks();
+                        }
+                    }
+                } else if (d->key < 0 && d->app->apiHandle_) {
+                    const ApiView* v = d->app->FindApiView(-d->key);
+                    if (v && (v->snap.state == "cancelled" || v->snap.state == "error"))
+                        d->app->apiHandle_->Resume(-d->key);
+                }
+                DestroyWindow(h);
+                return 0;
+            }
+            if (id == 2202) {
+                RowData r;
+                if (d->app->GetRow(d->key, r)) {
+                    std::wstring p = r.output;
+                    if (p.empty() || !fs::exists(fs::path(p)))
+                        p = p.empty() ? d->app->cfg_.dir : fs::path(p).parent_path().wstring();
+                    if (!p.empty()) ShellExecuteW(h, L"open", p.c_str(), nullptr, nullptr,
+                                                  SW_SHOWNORMAL);
+                }
+                return 0;
+            }
+            if (id == 2203) {
+                RowData r;
+                if (d->app->GetRow(d->key, r)) SetClipboardText(h, r.url);
+                return 0;
+            }
+            return 0;
+        }
+        case WM_CLOSE:
+            DestroyWindow(h);
+            return 0;
+        case WM_DESTROY:
+            return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+void App::ShowDetails(int key) {
+    if (!key) return;
+    RowData r;
+    if (!GetRow(key, r)) return;
+    auto bytes = [](uint64_t n) { return util::U82W(util::FormatBytes(n)); };
+    std::wostringstream w;
+    w << L"地址： " << r.url << L"\r\n";
+    w << L"输出： " << (r.output.empty() ? L"（运行中解析）" : r.output) << L"\r\n";
+    w << L"状态： " << StateText(r.state) << L"\r\n";
+    w << L"大小： " << bytes(r.total) << L"    已下载： " << bytes(r.done);
+    if (r.total) w << L"（" << (int)(100.0 * (double)r.done / (double)r.total) << L"%）";
+    w << L"\r\n";
+    if (r.speed > 1) {
+        w << L"速度： " << util::U82W(util::FormatSpeed(r.speed));
+        if (r.state == TS_RUNNING && r.total > r.done)
+            w << L"    剩余： " << util::U82W(FormatEta((double)(r.total - r.done) / r.speed));
+        w << L"\r\n";
+    }
+    w << L"连接数： " << (r.threads ? std::to_wstring(r.threads) : L"（API 任务）") << L"\r\n";
+    w << L"分片： " << (r.chunk ? util::U82W(util::FormatBytes(r.chunk)) : L"自动") << L"\r\n";
+    w << L"耗时： " << util::U82W(util::FormatDuration(r.seconds)) << L"\r\n";
+    w << L"SHA-256： " << (r.sha.empty() ? L"（完成后计算）" : r.sha) << L"\r\n";
+    if (!r.message.empty()) w << L"错误/备注： " << r.message << L"\r\n";
+    std::wstring text = w.str();
+
+    static bool registered = false;
+    if (!registered) {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = DetailsDlgProc;
+        wc.hInstance = hInst_;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = CreateSolidBrush(kWinBg);
+        wc.lpszClassName = L"TurboGetDetailsDlg";
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+    DetailsDlgData d;
+    d.app = this;
+    d.key = key;
+    d.text = text;
+    RECT pr;
+    GetWindowRect(hwnd_, &pr);
+    int dw = S(548), dh = S(420);
+    int x = pr.left + (pr.right - pr.left - dw) / 2;
+    int y = pr.top + (pr.bottom - pr.top - dh) / 2;
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetDetailsDlg",
+                               L"任务详情", WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, dw, dh,
+                               hwnd_, nullptr, hInst_, &d);
+    if (!dlg) return;
+    ShowWindow(dlg, SW_SHOW);
+    EnableWindow(hwnd_, FALSE);
+    SetModal(true);
+    MSG msg;
+    while (IsWindow(dlg) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (!IsDialogMessageW(dlg, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    EnableWindow(hwnd_, TRUE);
+    SetForegroundWindow(hwnd_);
+    SetModal(false);
+}
+
 void App::ShowContextMenu(int x, int y) {
     RowData r;
     if (!GetRow(SelectedKey(), r)) return;
@@ -1606,6 +2054,7 @@ void App::ShowContextMenu(int x, int y) {
     AppendMenuW(m, MF_STRING, IDM_CTX_OPEN, L"打开文件");
     AppendMenuW(m, MF_STRING, IDM_CTX_DIR, L"打开所在目录");
     AppendMenuW(m, MF_STRING, IDM_CTX_COPY, L"复制下载地址");
+    AppendMenuW(m, MF_STRING, IDM_CTX_DETAILS, L"任务详情");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | ((!r.api && r.state != TS_DONE) ? 0 : MF_GRAYED), IDM_CTX_REDL,
                 L"重新下载");
@@ -1617,6 +2066,7 @@ void App::ShowContextMenu(int x, int y) {
         case IDM_CTX_OPEN: OpenSelected(false); break;
         case IDM_CTX_DIR: OpenSelected(true); break;
         case IDM_CTX_COPY: CopySelectedUrl(); break;
+        case IDM_CTX_DETAILS: ShowDetails(SelectedKey()); break;
         case IDM_CTX_REDL: RedownloadSelected(); break;
         case IDM_CTX_DEL: RemoveSelected(false); break;
         case IDM_CTX_DELFILE: {
@@ -1666,6 +2116,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 case IDC_REMOVE: RemoveSelected(false); break;
                 case IDC_OPENFILE: OpenSelected(false); break;
                 case IDC_OPENDIR: OpenSelected(true); break;
+                case IDM_TASK_STARTALL: StartAll(); break;
+                case IDM_TASK_PAUSEALL: PauseAll(); break;
+                case IDM_TASK_CLEARDONE: ClearDone(); break;
+                case IDM_CTX_DETAILS: ShowDetails(SelectedKey()); break;
                 case IDC_SETTINGS: {
                     ShowSettingsDialog(*this);
                     break;
@@ -1678,13 +2132,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                         SetFocus(editQuick_);
                         break;
                     }
-                    if (!IsHttpUrlW(url)) {
-                        MessageBoxW(hwnd_, L"请输入以 http:// 或 https:// 开头的地址。",
-                                    L"新建下载", MB_OK | MB_ICONWARNING);
+                    if (AddTasksFromText(url, cfg_.dir, cfg_.threads, 0, L"") == 0) {
                         SetFocus(editQuick_);
                         break;
                     }
-                    AddTaskFromDialog(url, cfg_.dir, cfg_.threads, 0, L"");
                     SetWindowTextW(editQuick_, L"");
                     SetFocus(list_);
                     break;
@@ -1780,6 +2231,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 ShowDoneToast(name);
             }
+            SaveTasks();
             return 0;
         }
         case WM_APP_TRAY:
@@ -1809,6 +2261,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             KillTimer(hwnd_, TIMER_UI);
             KillTimer(hwnd_, TIMER_CLIP);
             RemoveTray();
+            SaveTasks();
             SaveConfig(cfg_);
             if (font_) DeleteObject(font_);
             PostQuitMessage(0);
@@ -2023,7 +2476,7 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     EnableWindow(app.Hwnd(), TRUE);
     SetForegroundWindow(app.Hwnd());
     app.SetModal(false);
-    if (d.ok) app.AddTaskFromDialog(d.url, d.dir, d.threads, d.chunk, d.referer);
+    if (d.ok) app.AddTasksFromText(d.url, d.dir, d.threads, d.chunk, d.referer);
     return d.ok;
 }
 
