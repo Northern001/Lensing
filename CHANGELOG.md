@@ -6,6 +6,9 @@
 
 ### Added
 
+- 探针采样测速（256 KiB，含握手耗时）与分片自适应：按实测速度在 256 KiB–4 MiB 间选片，并保证至少约 `2×线程数` 片
+- 自动分片续传沿用状态文件的 chunk，避免重新测速改变布局；`-c 0` / API `chunk=0` 表示自动
+- 测试新增 `adaptive chunk (auto probe)`（16/16）
 - `ROADMAP.md`：0.4–1.0 长期优化路线、验收标准、工程规范
 - `STATUS.md`：当前状态、环境坑、待办与交接入口
 - `.github/workflows/build.yml`：GitHub Actions 用 MSYS2/MinGW 构建、跑 15 用例并打包

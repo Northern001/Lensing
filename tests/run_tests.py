@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import subprocess
@@ -251,7 +252,7 @@ def test_flaky_retry():
     faults = [1 << 20, 3 << 20, 5 << 20]  # chunk starts with 1 MiB chunks
     out = os.path.join(OUT, "flaky_out.bin")
     with ServerCtx(SRV, faults=faults) as srv:
-        r = run([srv.url("flaky.bin"), "-o", out, "-t", "4", "-q", "--retries", "3"])
+        r = run([srv.url("flaky.bin"), "-o", out, "-t", "4", "-c", "1024", "-q", "--retries", "3"])
         attempts = dict(srv.sc.attempts)
     check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
     check(sha256_file(out) == src_hash, "file hash mismatch after retries")
@@ -281,7 +282,7 @@ def test_benchmark():
         out = os.path.join(OUT, "bench_%d.bin" % threads)
         with ServerCtx(SRV, throttle=2 * 1024 * 1024) as srv:
             t0 = time.time()
-            r = run([srv.url("bench.bin"), "-o", out, "-t", str(threads), "-q", "-f"])
+            r = run([srv.url("bench.bin"), "-o", out, "-t", str(threads), "-c", "1024", "-q", "-f"])
             times[threads] = time.time() - t0
         check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
         check(sha256_file(out) == src_hash, "file hash mismatch")
@@ -329,7 +330,7 @@ def test_api_server():
                     break
                 time.sleep(0.1)
         check(ping is not None, "API server did not start")
-        check(ping["ok"] and ping["version"].startswith("0.3"),
+        check(ping["ok"] and ping["version"].endswith("-demo"),
               "unexpected version: %s" % ping)
 
         with ServerCtx(SRV) as srv:
@@ -436,6 +437,21 @@ def test_content_disposition_rfc5987():
     check(sha256_file(target) == src_hash, "hash mismatch")
 
 
+def test_adaptive_chunk():
+    name = "adaptive_test.bin"
+    _, src_hash = make_file(name, 8 << 20, 31)
+    out = os.path.join(OUT, "adaptive_out.bin")
+    with ServerCtx(SRV, throttle=512 * 1024) as srv:
+        r = run([srv.url(name), "-o", out, "-t", "4", "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "hash mismatch")
+    check("(auto)" in r.stdout, "no auto-chunk indication")
+    m = re.search(r"chunks x ([0-9.]+) (KB|MB)", r.stdout)
+    check(m is not None, "plan line missing")
+    size = float(m.group(1)) * (1024 if m.group(2) == "KB" else 1024 * 1024)
+    check(256 * 1024 <= size <= 2 * 1024 * 1024, "unexpected auto chunk: %s" % m.group(0))
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -450,6 +466,7 @@ TESTS = [
     ("filename from URL (unicode)", test_url_filename),
     ("Content-Disposition UTF-8 name", test_content_disposition_utf8),
     ("Content-Disposition RFC 5987", test_content_disposition_rfc5987),
+    ("adaptive chunk (auto probe)", test_adaptive_chunk),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]

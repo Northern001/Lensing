@@ -1,6 +1,6 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.3.1-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.3.1-demo（演示版）**；main 已含 0.4 开发中的探针测速与分片自适应 · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 一个用 C++17 写的命令行下载工具：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载。
 
@@ -26,6 +26,7 @@
 | HTTPS（Windows SChannel）与重定向 | ✅ |
 | 中文/空格文件名（URL 百分号解码） | ✅ |
 | 文件名解析（0.3）：Content-Disposition / RFC 5987 / 最终 URL / Content-Type | ✅ |
+| 探针测速 + 分片自适应（0.4 开发中）：按实测速度选 256 KiB–4 MiB | ✅ main |
 | 实时进度、速度、ETA | ✅ |
 | 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
@@ -56,6 +57,9 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 # 浏览器接管（0.2）：先启动本地 API，再在 Edge/Chrome 加载 browser-extension/
 ./turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet
 ```
+
+分片默认自动：先下载 256 KiB 采样测速，再从 256 KiB–4 MiB 中选值，并按线程数保证至少约 `2×线程数` 片；
+`-c <KiB>` 可固定分片（如 `-c 512`）。自动分片续传时会沿用状态文件里的旧分片，不会改变布局。
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`130` 被中断（重跑可续传）。
 
@@ -189,7 +193,7 @@ Get-FileHash .\TurboGet-0.3.1-demo-win64.zip -Algorithm SHA256   # 与 Release �
 py tests/run_tests.py
 ```
 
-**15/15 通过（2026-12-09，Windows 11，g++ 16.2.0）：**
+**16/16 通过（2026-12-09，Windows 11，g++ 16.2.0）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -206,6 +210,7 @@ py tests/run_tests.py
 | filename from URL (unicode) | 中文+空格文件名百分号解码正确 |
 | Content-Disposition UTF-8 name | 服务器发送原始 UTF-8 文件名（GBK/Latin-1 乱码回转）正确还原 |
 | Content-Disposition RFC 5987 | `filename*=UTF-8''...` 百分号编码正确解码；`-o` 优先 |
+| adaptive chunk (auto probe) | 512 KB/s 限速下自动选片、计划合理、哈希一致 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接带来真实加速 |
 | browser API: download + cancel | `serve` 模式经 HTTP 触发下载、哈希一致；运行中任务可取消 |
 
@@ -230,7 +235,7 @@ py tests/run_tests.py
 | :--- | :--- |
 | 0.2（已完成） | 浏览器接管：本地 API + Edge/Chrome 扩展、下载接管、自定义请求头、任务取消 |
 | 0.3（已完成） | 文件名解析：Content-Disposition / RFC 5987 / 最终 URL / Content-Type，乱码回转 |
-| 0.4 | 自适应分片（先小片探测再放大）、连接数自动调节、限速参数 |
+| 0.4（进行中） | 探针测速、分片自适应（已完成）；连接数自适应、限速、基准脚本 |
 | 0.5 | 状态文件压缩、校验可选、失败分片重排；桌面 GUI/托盘、Cookie 转发 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -260,7 +265,7 @@ TurboGet/
 ├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
 ├── tests/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked）
-│   └── run_tests.py      # 15 个端到端用例 + 基准（含 API 下载/取消）
+│   └── run_tests.py      # 16 个端到端用例 + 基准（含 API、自适应）
 ├── docs/
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例

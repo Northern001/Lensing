@@ -325,7 +325,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     if (!GetParam(q, "threads").empty())
         threads = std::max(1, std::min(32, atoi(GetParam(q, "threads").c_str())));
     if (!GetParam(q, "chunk").empty())
-        chunkKiB = std::max(16, std::min(65536, atoi(GetParam(q, "chunk").c_str())));
+        chunkKiB = std::max(0, std::min(65536, atoi(GetParam(q, "chunk").c_str())));
     if (!GetParam(q, "retries").empty())
         retries = std::max(0, std::min(20, atoi(GetParam(q, "retries").c_str())));
 

@@ -83,7 +83,7 @@ int RunMain(int argc, wchar_t** argv) {
     std::wstring url;
     std::wstring output;
     int threads = 8;
-    int chunkKiB = 1024;
+    int chunkKiB = 0;
     int retries = 5;
     std::string expectSha;
     bool force = false;
@@ -137,7 +137,7 @@ int RunMain(int argc, wchar_t** argv) {
                 std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
-            chunkKiB = ClampInt(_wtoi(v.c_str()), 16, 65536);
+            chunkKiB = ClampInt(_wtoi(v.c_str()), 0, 65536);
         } else if (key == L"--retries") {
             std::wstring v;
             if (!takeValue(v)) {

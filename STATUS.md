@@ -9,7 +9,7 @@
 - HEAD：`7823e23` 之后的最新提交；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`
 - 最新 Release：v0.3.1-demo（Pre-release），附带 `TurboGet-0.3.1-demo-win64.zip` 与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build` 绿色（MSYS2/MinGW 构建 + 15 用例 + 打包）
-- 测试：`py tests/run_tests.py` → **15/15**
+- 测试：`py tests/run_tests.py` → **16/16**（main 含未发布 0.4 增量）
 - 基准：16 MiB、每连接 2 MiB/s，1 vs 8 连接约 **5–7.4x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.3.1**，ID `gjkcpjgebdbihimlaegegcbpekcihkic`
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；桌面可能有一个 “TurboGet Server” 窗口
@@ -20,6 +20,7 @@
 - 0.2：`serve` 本地 API、Edge/Chrome 扩展、下载接管、`--header`、任务进度/取消
 - 0.3：文件名解析（Content-Disposition/RFC 5987/最终 URL/CT、GBK/Latin-1 乱码回转）、serve 自动重名
 - 0.3.1：接管前探活（serve 离线保留下载、交接失败恢复）、`start-server.bat`、免安装 zip + 校验和、CI、SignPath 申请指南
+- **0.4 进行中（未发布）**：探针测速 + 分片自适应（含续传沿用旧分片）、`-c 0` 自动；16/16 通过
 - 文档：README、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -74,13 +75,13 @@ GCM 凭据已缓存；API 操作用 `git credential fill` 取 token，勿落盘�
 
 ## 下一步（代码）
 
-按 [ROADMAP.md](ROADMAP.md) 的 **0.4：性能与自适应** 开工：
+0.4 已完成探针测速 + 分片自适应（未发布）。剩下：
 
-1. 探针测速 + 分片大小自适应
+1. 动态细分（大片折半放回队列）
 2. 连接数自适应（带上下限）
 3. `--limit` 全局限速
 4. `tests/bench_report.py` 多参数基准报告
-5. 回归 15+ 用例与基准不退化后，发 `v0.4-demo`
+5. 回归 16+ 用例与基准不退化后，发 `v0.4-demo`
 
 ## 文件地图
 

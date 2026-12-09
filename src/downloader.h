@@ -16,7 +16,7 @@ struct DownloadOptions {
     std::wstring outputPath;   // empty -> derive from the response (CD/URL/CT)
     std::wstring outputDir;    // directory used when deriving a name
     int threads = 8;
-    uint64_t chunkSize = 1024 * 1024;  // bytes
+    uint64_t chunkSize = 0;  // bytes; 0 = auto (probe-based)
     int retries = 5;
     bool force = false;
     bool quiet = false;

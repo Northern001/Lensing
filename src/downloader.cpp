@@ -143,6 +143,108 @@ StateData ReadState(const std::wstring& path, const std::string& urlUtf8, uint64
     return st;
 }
 
+// Read just the header of an existing state file to reuse its chunk plan
+// (auto chunking must not change the layout when resuming).
+bool PeekStateChunk(const std::wstring& path, const std::string& urlUtf8, uint64_t size,
+                    uint64_t& chunkSize, uint64_t& chunkCount) {
+    std::ifstream in(fs::path(path), std::ios::binary);
+    if (!in) return false;
+    std::string line;
+    if (!std::getline(in, line)) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line != kStateMagic) return false;
+    bool haveUrl = false, haveSize = false, haveChunk = false, haveCount = false;
+    std::string sUrl;
+    uint64_t sSize = 0, sChunk = 0, sCount = 0;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("url ", 0) == 0) {
+            sUrl = line.substr(4);
+            haveUrl = true;
+        } else if (line.rfind("size ", 0) == 0) {
+            haveSize = util::ParseU64(line.substr(5), sSize);
+        } else if (line.rfind("chunk ", 0) == 0) {
+            haveChunk = util::ParseU64(line.substr(6), sChunk);
+        } else if (line.rfind("count ", 0) == 0) {
+            haveCount = util::ParseU64(line.substr(6), sCount);
+        }
+        if (haveUrl && haveSize && haveChunk && haveCount) break;
+    }
+    if (!haveUrl || !haveSize || !haveChunk || !haveCount) return false;
+    if (sUrl != urlUtf8 || sSize != size || sChunk == 0 || sCount == 0) return false;
+    if ((size + sChunk - 1) / sChunk != sCount) return false;
+    chunkSize = sChunk;
+    chunkCount = sCount;
+    return true;
+}
+
+// Sample a small range to estimate the per-connection speed, then pick a
+// chunk size from a ladder. The sample is discarded and not counted as
+// progress; failures fall back to 1 MiB.
+uint64_t ChooseAutoChunk(const ProbeResult& pr, const DownloadOptions& opt, HttpClient& http,
+                         const std::atomic<bool>& cancel) {
+    const uint64_t k64 = 64 * 1024;
+    const uint64_t size = pr.size;
+    const int threads = std::max(1, opt.threads);
+    auto clampChunk = [&](uint64_t c) {
+        c = std::max<uint64_t>(k64, c);
+        c = std::min<uint64_t>(c, 4 * 1024 * 1024);
+        return std::min(c, size);
+    };
+
+    if (size <= 1024 * 1024) {
+        uint64_t c = std::max<uint64_t>(k64, size / (uint64_t)(threads * 2));
+        return clampChunk(c);
+    }
+
+    uint64_t sample = std::min<uint64_t>(256 * 1024, std::max<uint64_t>(k64, size / 8));
+    auto tStart = std::chrono::steady_clock::now();
+    uint64_t got = 0;
+    std::string err;
+    bool ok = http.FetchRange(
+        opt.url, 0, sample - 1,
+        [&](const char*, size_t n) {
+            got += n;
+            return true;
+        },
+        cancel, err, opt.extraHeaders);
+
+    // Measure wall time from request start: WinHTTP may buffer a whole small
+    // response and deliver it in one read, so first-byte timing is unreliable.
+    double sec =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - tStart).count();
+    double bps = (ok && got > 0 && sec > 0.0005) ? (double)got / sec : 0.0;
+
+    uint64_t chunk = 1024 * 1024;
+    if (bps > 0) {
+        if (bps < 512.0 * 1024)
+            chunk = 256 * 1024;
+        else if (bps < 2.0 * 1024 * 1024)
+            chunk = 512 * 1024;
+        else if (bps < 8.0 * 1024 * 1024)
+            chunk = 1024 * 1024;
+        else if (bps < 32.0 * 1024 * 1024)
+            chunk = 2 * 1024 * 1024;
+        else
+            chunk = 4 * 1024 * 1024;
+    }
+    uint64_t cap = std::max<uint64_t>(k64, size / (uint64_t)(threads * 2));
+    chunk = clampChunk(std::min(chunk, cap));
+
+    char line[320];
+    if (bps > 0)
+        snprintf(line, sizeof(line), "[TurboGet] Probe: %s sampled at %s, chunk %s (auto)",
+                 util::FormatBytes(sample).c_str(), util::FormatSpeed(bps).c_str(),
+                 util::FormatBytes(chunk).c_str());
+    else
+        snprintf(line, sizeof(line),
+                 "[TurboGet] Probe: sample failed (%s; got=%llu, sec=%.3f), chunk %s (auto)",
+                 err.c_str(), (unsigned long long)got, sec,
+                 util::FormatBytes(chunk).c_str());
+    PrintLine(line);
+    return chunk;
+}
+
 bool WriteStateHeader(const std::wstring& path, const std::string& urlUtf8, uint64_t size,
                       uint64_t chunkSize, uint64_t chunkCount) {
     std::ofstream out(fs::path(path), std::ios::binary | std::ios::trunc);
@@ -312,7 +414,17 @@ DownloadResult Downloader::Run() {
 
     // ---- Segmented download ---------------------------------------------------
     const uint64_t size = pr.size;
-    const uint64_t chunkSize = opt_.chunkSize;
+    uint64_t chunkSize = opt_.chunkSize;
+    if (chunkSize == 0) {
+        uint64_t stChunk = 0, stCount = 0;
+        if (!opt_.force && PeekStateChunk(statePathW, opt_.urlUtf8, size, stChunk, stCount)) {
+            chunkSize = stChunk;
+            PrintLine("[TurboGet] Resume: keeping chunk " + util::FormatBytes(chunkSize));
+        } else {
+            chunkSize = ChooseAutoChunk(pr, opt_, http_, cancel_);
+        }
+    }
+    if (chunkSize == 0) chunkSize = 1024 * 1024;
     const uint64_t chunkCount = (size + chunkSize - 1) / chunkSize;
 
     StateData st = ReadState(statePathW, opt_.urlUtf8, size, chunkSize, chunkCount);

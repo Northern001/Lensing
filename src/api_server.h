@@ -10,7 +10,7 @@ struct ServeOptions {
     int port = 8765;
     std::wstring downloadDir;  // empty -> %USERPROFILE%\Downloads (fallback: cwd)
     int threads = 8;           // defaults for tasks that do not override
-    uint64_t chunkSize = 1024 * 1024;
+    uint64_t chunkSize = 0;  // 0 = auto per task
     int retries = 5;
 };
 
