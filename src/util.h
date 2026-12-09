@@ -1,0 +1,27 @@
+#pragma once
+#include <cstdint>
+#include <string>
+
+namespace util {
+
+// UTF-8 <-> UTF-16 conversions (Windows wide APIs).
+std::string W2U8(const std::wstring& w);
+std::wstring U82W(const std::string& s);
+
+// Human readable formatting.
+std::string FormatBytes(uint64_t n);          // "12.34 MB"
+std::string FormatSpeed(double bytesPerSec);  // "5.21 MB/s"
+std::string FormatEta(double seconds);        // "00:03" / "1:02:03"
+std::string FormatDuration(double seconds);   // "3.42 s"
+
+std::string ToLower(std::string s);
+bool ParseU64(const std::string& s, uint64_t& out);
+
+// Percent-decoding for URL path segments (%20 etc). '+' is kept as-is.
+std::string UrlDecode(const std::string& s);
+
+// Replace characters that are illegal in Windows file names, trim trailing
+// spaces/dots, cap length. Returns empty string if nothing usable is left.
+std::wstring SanitizeFileName(const std::wstring& name);
+
+}  // namespace util

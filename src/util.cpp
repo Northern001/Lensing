@@ -1,0 +1,127 @@
+#include "util.h"
+
+#include <windows.h>
+
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+
+namespace util {
+
+std::string W2U8(const std::wstring& w) {
+    if (w.empty()) return {};
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return {};
+    std::string s((size_t)n, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), n, nullptr, nullptr);
+    return s;
+}
+
+std::wstring U82W(const std::string& s) {
+    if (s.empty()) return {};
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    if (n <= 0) return {};
+    std::wstring w((size_t)n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
+    return w;
+}
+
+std::string FormatBytes(uint64_t n) {
+    static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
+    char buf[64];
+    double v = (double)n;
+    int u = 0;
+    while (v >= 1024.0 && u < 4) {
+        v /= 1024.0;
+        ++u;
+    }
+    if (u == 0)
+        snprintf(buf, sizeof(buf), "%llu B", (unsigned long long)n);
+    else
+        snprintf(buf, sizeof(buf), "%.2f %s", v, units[u]);
+    return buf;
+}
+
+std::string FormatSpeed(double bytesPerSec) {
+    static const char* units[] = {"B/s", "KB/s", "MB/s", "GB/s"};
+    char buf[64];
+    double v = bytesPerSec;
+    int u = 0;
+    while (v >= 1024.0 && u < 3) {
+        v /= 1024.0;
+        ++u;
+    }
+    snprintf(buf, sizeof(buf), "%.2f %s", v, units[u]);
+    return buf;
+}
+
+std::string FormatEta(double seconds) {
+    if (!(seconds >= 0.0) || !std::isfinite(seconds)) return "--:--";
+    long long s = (long long)seconds;
+    char buf[32];
+    if (s >= 3600)
+        snprintf(buf, sizeof(buf), "%lld:%02lld:%02lld", s / 3600, (s % 3600) / 60, s % 60);
+    else
+        snprintf(buf, sizeof(buf), "%02lld:%02lld", s / 60, s % 60);
+    return buf;
+}
+
+std::string FormatDuration(double seconds) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%.2f s", seconds);
+    return buf;
+}
+
+std::string ToLower(std::string s) {
+    for (char& c : s) c = (char)std::tolower((unsigned char)c);
+    return s;
+}
+
+bool ParseU64(const std::string& s, uint64_t& out) {
+    if (s.empty()) return false;
+    uint64_t v = 0;
+    for (char c : s) {
+        if (c < '0' || c > '9') return false;
+        v = v * 10 + (uint64_t)(c - '0');
+    }
+    out = v;
+    return true;
+}
+
+std::string UrlDecode(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size() && std::isxdigit((unsigned char)s[i + 1]) &&
+            std::isxdigit((unsigned char)s[i + 2])) {
+            auto hex = [](char c) -> int {
+                if (c >= '0' && c <= '9') return c - '0';
+                c = (char)std::tolower((unsigned char)c);
+                return c - 'a' + 10;
+            };
+            out.push_back((char)((hex(s[i + 1]) << 4) | hex(s[i + 2])));
+            i += 2;
+        } else {
+            out.push_back(s[i]);
+        }
+    }
+    return out;
+}
+
+std::wstring SanitizeFileName(const std::wstring& name) {
+    std::wstring out;
+    out.reserve(name.size());
+    for (wchar_t c : name) {
+        if (c < 32 || wcschr(L"<>:\"/\\|?*", c) != nullptr)
+            out.push_back(L'_');
+        else
+            out.push_back(c);
+    }
+    while (!out.empty() && (out.back() == L' ' || out.back() == L'.')) out.pop_back();
+    const size_t kMax = 120;
+    if (out.size() > kMax) out.resize(kMax);
+    if (out == L"." || out == L"..") out.clear();
+    return out;
+}
+
+}  // namespace util

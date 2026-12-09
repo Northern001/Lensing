@@ -1,0 +1,345 @@
+#include "http_client.h"
+
+#include <windows.h>
+#include <winhttp.h>
+
+#include <cstdio>
+#include <utility>
+#include <vector>
+
+#include "util.h"
+
+#ifndef WINHTTP_OPTION_REDIRECT_POLICY
+#define WINHTTP_OPTION_REDIRECT_POLICY 88
+#define WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS 2
+#endif
+
+namespace tg {
+
+namespace {
+
+std::string WinErr(const char* what) {
+    DWORD e = GetLastError();
+    char buf[96];
+    snprintf(buf, sizeof(buf), " (win32 error %lu)", (unsigned long)e);
+    return std::string(what) + buf;
+}
+
+struct UrlParts {
+    std::wstring host;
+    std::wstring object;  // path + query
+    INTERNET_PORT port = 0;
+    bool https = false;
+};
+
+bool CrackUrl(const std::wstring& url, UrlParts& out, std::string& err) {
+    URL_COMPONENTS uc{};
+    uc.dwStructSize = sizeof(uc);
+    uc.dwSchemeLength = (DWORD)-1;
+    uc.dwHostNameLength = (DWORD)-1;
+    uc.dwUrlPathLength = (DWORD)-1;
+    uc.dwExtraInfoLength = (DWORD)-1;
+    if (!WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc)) {
+        err = "invalid URL (expected http:// or https://...)";
+        return false;
+    }
+    if (uc.dwHostNameLength == 0) {
+        err = "URL has no host";
+        return false;
+    }
+    out.host.assign(uc.lpszHostName, uc.dwHostNameLength);
+    out.port = uc.nPort;
+    out.https = (uc.nScheme == INTERNET_SCHEME_HTTPS);
+    std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength);
+    std::wstring extra = uc.lpszExtraInfo ? std::wstring(uc.lpszExtraInfo, uc.dwExtraInfoLength) : L"";
+    out.object = path + extra;
+    if (out.object.empty()) out.object = L"/";
+    return true;
+}
+
+struct Request {
+    HINTERNET connect = nullptr;
+    HINTERNET request = nullptr;
+    ~Request() {
+        if (request) WinHttpCloseHandle(request);
+        if (connect) WinHttpCloseHandle(connect);
+    }
+};
+
+bool QueryHeaderStr(HINTERNET request, DWORD query, std::wstring& out) {
+    DWORD len = 0;
+    WinHttpQueryHeaders(request, query, WINHTTP_HEADER_NAME_BY_INDEX, WINHTTP_NO_OUTPUT_BUFFER, &len,
+                        WINHTTP_NO_HEADER_INDEX);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || len < sizeof(wchar_t)) return false;
+    std::wstring buf(len / sizeof(wchar_t), L'\0');
+    if (!WinHttpQueryHeaders(request, query, WINHTTP_HEADER_NAME_BY_INDEX, buf.data(), &len,
+                             WINHTTP_NO_HEADER_INDEX))
+        return false;
+    buf.resize(len / sizeof(wchar_t));
+    while (!buf.empty() && buf.back() == L'\0') buf.pop_back();
+    out = std::move(buf);
+    return true;
+}
+
+bool OpenGet(HINTERNET session, const UrlParts& u,
+             const std::vector<std::pair<std::wstring, std::wstring>>& headers, Request& r,
+             DWORD& status, std::string& err) {
+    r.connect = WinHttpConnect(session, u.host.c_str(), u.port, 0);
+    if (!r.connect) {
+        err = WinErr("WinHttpConnect failed");
+        return false;
+    }
+    r.request = WinHttpOpenRequest(r.connect, L"GET", u.object.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                   WINHTTP_DEFAULT_ACCEPT_TYPES, u.https ? WINHTTP_FLAG_SECURE : 0);
+    if (!r.request) {
+        err = WinErr("WinHttpOpenRequest failed");
+        return false;
+    }
+    DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(r.request, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy));
+
+    for (const auto& h : headers) {
+        std::wstring line = h.first + L": " + h.second;
+        if (!WinHttpAddRequestHeaders(r.request, line.c_str(), (DWORD)-1,
+                                      WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE)) {
+            err = WinErr("WinHttpAddRequestHeaders failed");
+            return false;
+        }
+    }
+    if (!WinHttpSendRequest(r.request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0,
+                            0)) {
+        err = WinErr("WinHttpSendRequest failed");
+        return false;
+    }
+    if (!WinHttpReceiveResponse(r.request, nullptr)) {
+        err = WinErr("WinHttpReceiveResponse failed");
+        return false;
+    }
+    DWORD len = sizeof(status);
+    if (!WinHttpQueryHeaders(r.request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &len, WINHTTP_NO_HEADER_INDEX)) {
+        err = WinErr("querying status code failed");
+        return false;
+    }
+    return true;
+}
+
+// Parse "bytes START-END/TOTAL" or "bytes */TOTAL". Returns false on garbage.
+bool ParseContentRange(const std::string& raw, uint64_t& start, uint64_t& end, uint64_t& total,
+                       bool& hasTotal) {
+    std::string s = raw;
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back();
+    if (s.rfind("bytes ", 0) != 0) return false;
+    s = s.substr(6);
+    size_t slash = s.find('/');
+    if (slash == std::string::npos) return false;
+    std::string range = s.substr(0, slash);
+    std::string tot = s.substr(slash + 1);
+    hasTotal = false;
+    if (tot != "*") {
+        if (!util::ParseU64(tot, total)) return false;
+        hasTotal = true;
+    }
+    if (range == "*") return true;
+    size_t dash = range.find('-');
+    if (dash == std::string::npos) return false;
+    return util::ParseU64(range.substr(0, dash), start) &&
+           util::ParseU64(range.substr(dash + 1), end);
+}
+
+// Read (and discard) a small response body so the connection is returned to
+// the pool in a clean state. Used for the 1-byte probe response.
+void DrainSmallBody(HINTERNET request, uint64_t cap) {
+    char buf[16384];
+    uint64_t total = 0;
+    while (total < cap) {
+        DWORD read = 0;
+        if (!WinHttpReadData(request, buf, (DWORD)sizeof(buf), &read) || read == 0) return;
+        total += read;
+    }
+}
+
+}  // namespace
+
+struct HttpClient::Impl {
+    HINTERNET session = nullptr;
+};
+
+HttpClient::HttpClient() : impl_(new Impl()) {}
+
+HttpClient::~HttpClient() {
+    if (impl_->session) WinHttpCloseHandle(impl_->session);
+    delete impl_;
+}
+
+bool HttpClient::Init(std::string& err) {
+    impl_->session = WinHttpOpen(L"TurboGet/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!impl_->session) {
+        err = WinErr("WinHttpOpen failed");
+        return false;
+    }
+    WinHttpSetTimeouts(impl_->session, 15000, 15000, 15000, 60000);
+    return true;
+}
+
+ProbeResult HttpClient::Probe(const std::wstring& url) {
+    ProbeResult r;
+    UrlParts u;
+    if (!CrackUrl(url, u, r.error)) return r;
+
+    Request req;
+    DWORD status = 0;
+    std::vector<std::pair<std::wstring, std::wstring>> headers = {
+        {L"Range", L"bytes=0-0"},
+        {L"Accept-Encoding", L"identity"},
+    };
+    if (!OpenGet(impl_->session, u, headers, req, status, r.error)) return r;
+    r.statusCode = (int)status;
+    if (status == 206) DrainSmallBody(req.request, 64 * 1024);
+
+    if (status == 206) {
+        std::wstring cr;
+        if (QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_RANGE, cr)) {
+            uint64_t a = 0, b = 0, total = 0;
+            bool hasTotal = false;
+            if (ParseContentRange(util::W2U8(cr), a, b, total, hasTotal) && hasTotal) {
+                r.ok = true;
+                r.rangeSupported = true;
+                r.hasSize = true;
+                r.size = total;
+                return r;
+            }
+        }
+        r.ok = true;  // weird 206 without usable Content-Range: stream fallback
+        r.rangeSupported = false;
+        r.hasSize = false;
+        return r;
+    }
+    if (status == 200) {
+        r.ok = true;
+        r.rangeSupported = false;
+        std::wstring cl;
+        uint64_t len = 0;
+        if (QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_LENGTH, cl) &&
+            util::ParseU64(util::W2U8(cl), len)) {
+            r.hasSize = true;
+            r.size = len;
+        }
+        return r;
+    }
+    if (status == 416) {
+        std::wstring cr;
+        if (QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_RANGE, cr)) {
+            uint64_t a = 0, b = 0, total = 0;
+            bool hasTotal = false;
+            if (ParseContentRange(util::W2U8(cr), a, b, total, hasTotal) && hasTotal && total == 0) {
+                r.ok = true;
+                r.rangeSupported = true;
+                r.hasSize = true;
+                r.size = 0;
+                return r;
+            }
+        }
+        r.error = "HTTP 416 (range not satisfiable)";
+        return r;
+    }
+    r.error = "HTTP " + std::to_string(status);
+    return r;
+}
+
+bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t end,
+                            const std::function<bool(const char*, size_t)>& sink,
+                            const std::atomic<bool>& cancel, std::string& err) {
+    UrlParts u;
+    if (!CrackUrl(url, u, err)) return false;
+
+    Request req;
+    DWORD status = 0;
+    std::wstring range = L"bytes=" + std::to_wstring(start) + L"-" + std::to_wstring(end);
+    std::vector<std::pair<std::wstring, std::wstring>> headers = {
+        {L"Range", range},
+        {L"Accept-Encoding", L"identity"},
+    };
+    if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
+    if (status != 206) {
+        err = "server returned HTTP " + std::to_string(status) + " instead of 206 for a range request";
+        return false;
+    }
+    std::wstring cr;
+    if (!QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_RANGE, cr)) {
+        err = "missing Content-Range in 206 response";
+        return false;
+    }
+    uint64_t a = 0, b = 0, total = 0;
+    bool hasTotal = false;
+    if (!ParseContentRange(util::W2U8(cr), a, b, total, hasTotal) || a != start || b != end) {
+        err = "unexpected Content-Range: " + util::W2U8(cr);
+        return false;
+    }
+
+    const uint64_t expected = end - start + 1;
+    uint64_t got = 0;
+    std::vector<char> buf(256 * 1024);
+    for (;;) {
+        if (cancel.load()) {
+            err = "interrupted";
+            return false;
+        }
+        DWORD read = 0;
+        if (!WinHttpReadData(req.request, buf.data(), (DWORD)buf.size(), &read)) {
+            err = WinErr("WinHttpReadData failed");
+            return false;
+        }
+        if (read == 0) break;
+        if (!sink(buf.data(), (size_t)read)) {
+            err = "local write failed";
+            return false;
+        }
+        got += read;
+    }
+    if (got != expected) {
+        err = "short read (" + std::to_string(got) + " of " + std::to_string(expected) + " bytes)";
+        return false;
+    }
+    return true;
+}
+
+bool HttpClient::FetchStream(const std::wstring& url,
+                             const std::function<bool(const char*, size_t)>& sink,
+                             const std::atomic<bool>& cancel, std::string& err) {
+    UrlParts u;
+    if (!CrackUrl(url, u, err)) return false;
+
+    Request req;
+    DWORD status = 0;
+    std::vector<std::pair<std::wstring, std::wstring>> headers = {
+        {L"Accept-Encoding", L"identity"},
+    };
+    if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
+    if (status >= 400) {
+        err = "HTTP " + std::to_string(status);
+        return false;
+    }
+
+    std::vector<char> buf(256 * 1024);
+    for (;;) {
+        if (cancel.load()) {
+            err = "interrupted";
+            return false;
+        }
+        DWORD read = 0;
+        if (!WinHttpReadData(req.request, buf.data(), (DWORD)buf.size(), &read)) {
+            err = WinErr("WinHttpReadData failed");
+            return false;
+        }
+        if (read == 0) break;
+        if (!sink(buf.data(), (size_t)read)) {
+            err = "local write failed";
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace tg

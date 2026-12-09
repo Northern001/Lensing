@@ -1,0 +1,6 @@
+*.o
+turboget.exe
+tests/_work/
+tests/_real/
+docs/screenshots/*.tmp
+__pycache__/

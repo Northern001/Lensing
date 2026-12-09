@@ -1,0 +1,345 @@
+"""End-to-end test suite for TurboGet.
+
+Scenarios covered:
+  1. basic multi-connection segmented download, SHA-256 == source
+  2. single connection correctness
+  3. interrupt + resume (kill mid-transfer, restart continues, no re-download
+     of finished chunks, torn state lines tolerated)
+  4. server without Range support -> single-stream fallback
+  5. Transfer-Encoding: chunked (unknown size) -> single-stream fallback
+  6. zero-byte file
+  7. 404 handling
+  8. output-file conflict / --force
+  9. --expect-sha256 mismatch detection
+ 10. flaky server: first attempt of some ranges is cut short -> retries recover
+ 11. filename derivation from URL (Chinese + space, percent-encoded)
+ 12. benchmark: throttled server, 1 vs 8 connections, expect real speedup
+
+Run:  py tests/run_tests.py
+"""
+import hashlib
+import os
+import random
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from http.server import ThreadingHTTPServer
+from urllib.parse import quote
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from range_server import Handler, Scenario  # noqa: E402
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXE = os.path.join(BASE, "turboget.exe")
+WORK = os.path.join(BASE, "tests", "_work")
+SRV = os.path.join(WORK, "srv")
+OUT = os.path.join(WORK, "out")
+
+BENCH = {}
+
+
+class QuietServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that swallows expected socket errors (clients are
+    killed on purpose in the resume test, which is not an error worth a
+    traceback)."""
+
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionError, OSError)):
+            return
+        super().handle_error(request, client_address)
+
+
+class ServerCtx:
+    def __init__(self, root, mode="ranges", throttle=0, faults=()):
+        self.sc = Scenario()
+        self.sc.root = root
+        self.sc.mode = mode
+        self.sc.throttle = throttle
+        self.sc.fault_ranges = set(faults)
+        self.httpd = QuietServer(("127.0.0.1", 0), Handler)
+        self.httpd.scenario = self.sc
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = "http://127.0.0.1:%d/" % self.httpd.server_address[1]
+
+    def url(self, name):
+        return self.base + quote(name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        return False
+
+
+def make_file(name, size, seed):
+    path = os.path.join(SRV, name)
+    data = random.Random(seed).randbytes(size)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path, hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def run(args, cwd=None, timeout=300):
+    return subprocess.run(
+        [EXE] + args, cwd=cwd, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=timeout)
+
+
+def check(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+
+# ---------------------------------------------------------------------------
+def test_basic_segmented():
+    _, src_hash = make_file("basic.bin", 8 << 20, 1)
+    out = os.path.join(OUT, "basic_out.bin")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("basic.bin"), "-o", out, "-t", "4", "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+    check("SHA-256: " + src_hash in r.stdout, "SHA-256 line missing")
+    check(not os.path.exists(out + ".tgstate"), "state file left behind")
+
+
+def test_single_connection():
+    _, src_hash = make_file("one.bin", 4 << 20, 2)
+    out = os.path.join(OUT, "one_out.bin")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("one.bin"), "-o", out, "-t", "1", "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+
+
+def test_resume_after_kill():
+    name = "resume.bin"
+    _, src_hash = make_file(name, 6 << 20, 3)
+    out = os.path.join(OUT, "resume_out.bin")
+    state = out + ".tgstate"
+    for p in (out, state):
+        if os.path.exists(p):
+            os.remove(p)
+
+    srv = ServerCtx(SRV, throttle=300 * 1024)  # 2 conns -> ~600 KiB/s
+    try:
+        proc = subprocess.Popen(
+            [EXE, srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace")
+        done_chunks = 0
+        deadline = time.time() + 8.0
+        while time.time() < deadline:
+            try:
+                with open(state, "r", errors="replace") as f:
+                    lines = f.read().splitlines()
+                done_chunks = sum(1 for ln in lines if len(ln) >= 3 and ln[0] == "c" and ln.endswith(";"))
+            except OSError:
+                done_chunks = 0
+            if done_chunks >= 1:
+                break
+            time.sleep(0.1)
+        proc.terminate()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+    finally:
+        srv.sc.throttle = 0
+
+    check(os.path.exists(state), "state file missing after kill")
+    check(done_chunks >= 1, "no chunk was completed before the kill")
+
+    # A torn record (no ';') must be ignored by the parser.
+    with open(state, "a", encoding="utf-8") as f:
+        f.write("c9999\n")
+
+    try:
+        r = run([srv.url(name), "-o", out, "-t", "6", "-c", "512", "-q"])
+    finally:
+        srv.__exit__()
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check("Resume:" in r.stdout, "no resume indication in output")
+    check(sha256_file(out) == src_hash, "file hash mismatch after resume")
+    check(not os.path.exists(state), "state file not cleaned up")
+
+
+def test_no_range_fallback():
+    _, src_hash = make_file("norange.bin", 2 << 20, 4)
+    out = os.path.join(OUT, "norange_out.bin")
+    with ServerCtx(SRV, mode="norange") as srv:
+        r = run([srv.url("norange.bin"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check("ranges not supported" in r.stdout, "missing range-unsupported notice")
+    check("Fallback" in r.stdout, "missing fallback notice")
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+
+
+def test_chunked_unknown_size():
+    _, src_hash = make_file("chunked.bin", 2 << 20, 5)
+    out = os.path.join(OUT, "chunked_out.bin")
+    with ServerCtx(SRV, mode="chunked") as srv:
+        r = run([srv.url("chunked.bin"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check("size unknown" in r.stdout, "missing unknown-size notice")
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+
+
+def test_zero_byte():
+    make_file("empty.bin", 0, 6)
+    out = os.path.join(OUT, "empty_out.bin")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("empty.bin"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(os.path.exists(out) and os.path.getsize(out) == 0, "empty file wrong")
+    check("Size: 0 bytes" in r.stdout, "missing size line")
+
+
+def test_404():
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("does_not_exist.bin"), "-o", os.path.join(OUT, "nope.bin"), "-q"])
+    check(r.returncode != 0, "404 should fail")
+    check("404" in (r.stdout + r.stderr), "404 not reported")
+
+
+def test_existing_output():
+    _, src_hash = make_file("exists.bin", 1 << 20, 7)
+    out = os.path.join(OUT, "exists_out.bin")
+    with ServerCtx(SRV) as srv:
+        r1 = run([srv.url("exists.bin"), "-o", out, "-q"])
+        r2 = run([srv.url("exists.bin"), "-o", out, "-q"])
+        r3 = run([srv.url("exists.bin"), "-o", out, "-q", "-f"])
+    check(r1.returncode == 0, "first run failed")
+    check(r2.returncode == 2, "second run should refuse (got %d)" % r2.returncode)
+    check("already exists" in (r2.stdout + r2.stderr), "missing conflict message")
+    check(r3.returncode == 0, "forced run failed")
+    check(sha256_file(out) == src_hash, "hash mismatch after force")
+
+
+def test_sha_guard():
+    make_file("guard.bin", 1 << 20, 8)
+    out = os.path.join(OUT, "guard_out.bin")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("guard.bin"), "-o", out, "-q",
+                 "--expect-sha256", "0" * 64])
+    check(r.returncode == 3, "hash mismatch should exit 3 (got %d)" % r.returncode)
+    check("mismatch" in (r.stdout + r.stderr).lower(), "no mismatch message")
+
+
+def test_flaky_retry():
+    _, src_hash = make_file("flaky.bin", 8 << 20, 9)
+    faults = [1 << 20, 3 << 20, 5 << 20]  # chunk starts with 1 MiB chunks
+    out = os.path.join(OUT, "flaky_out.bin")
+    with ServerCtx(SRV, faults=faults) as srv:
+        r = run([srv.url("flaky.bin"), "-o", out, "-t", "4", "-q", "--retries", "3"])
+        attempts = dict(srv.sc.attempts)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch after retries")
+    check(all(attempts.get(s, 0) >= 2 for s in faults),
+          "fault injection did not trigger retries: %s" % attempts)
+
+
+def test_url_filename():
+    name = "数据 文件.bin"
+    _, src_hash = make_file(name, 1 << 20, 10)
+    outdir = os.path.join(WORK, "out_name")
+    os.makedirs(outdir, exist_ok=True)
+    target = os.path.join(outdir, name)
+    if os.path.exists(target):
+        os.remove(target)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url(name), "-q"], cwd=outdir)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(os.path.exists(target), "derived file name wrong")
+    check(sha256_file(target) == src_hash, "file hash mismatch")
+
+
+def test_benchmark():
+    _, src_hash = make_file("bench.bin", 16 << 20, 11)
+    times = {}
+    for threads in (1, 8):
+        out = os.path.join(OUT, "bench_%d.bin" % threads)
+        with ServerCtx(SRV, throttle=2 * 1024 * 1024) as srv:
+            t0 = time.time()
+            r = run([srv.url("bench.bin"), "-o", out, "-t", str(threads), "-q", "-f"])
+            times[threads] = time.time() - t0
+        check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+        check(sha256_file(out) == src_hash, "file hash mismatch")
+    speedup = times[1] / times[8]
+    BENCH["t1"] = times[1]
+    BENCH["t8"] = times[8]
+    BENCH["speedup"] = speedup
+    BENCH["size_mb"] = 16
+    BENCH["per_conn_mbps"] = 2
+    print("    bench: 1 conn %.2fs, 8 conns %.2fs, speedup %.1fx"
+          % (times[1], times[8], speedup))
+    check(speedup >= 2.5, "speedup too small: %.2fx" % speedup)
+
+
+TESTS = [
+    ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
+    ("single connection (4 MiB)", test_single_connection),
+    ("interrupt + resume + torn state line", test_resume_after_kill),
+    ("no Range support -> fallback", test_no_range_fallback),
+    ("chunked / unknown size -> fallback", test_chunked_unknown_size),
+    ("zero-byte file", test_zero_byte),
+    ("404 handling", test_404),
+    ("existing output / --force", test_existing_output),
+    ("--expect-sha256 guard", test_sha_guard),
+    ("flaky server -> per-chunk retries", test_flaky_retry),
+    ("filename from URL (unicode)", test_url_filename),
+    ("benchmark 1 vs 8 connections", test_benchmark),
+]
+
+
+def main():
+    if not os.path.isfile(EXE):
+        print("turboget.exe not found, run make first")
+        return 2
+    shutil.rmtree(WORK, ignore_errors=True)
+    for d in (SRV, OUT):
+        os.makedirs(d, exist_ok=True)
+
+    failures = 0
+    t_all = time.time()
+    for name, fn in TESTS:
+        t0 = time.time()
+        try:
+            fn()
+            print("[PASS] %-42s %6.2fs" % (name, time.time() - t0))
+        except Exception:
+            failures += 1
+            print("[FAIL] %-42s %6.2fs" % (name, time.time() - t0))
+            traceback.print_exc()
+
+    total = time.time() - t_all
+    print("-" * 60)
+    if BENCH:
+        print("Benchmark: %d MiB, %.1f MiB/s per connection, 1 vs 8 conns"
+              % (BENCH["size_mb"], BENCH["per_conn_mbps"]))
+        print("  1 conn : %6.2f s  (%.2f MiB/s)"
+              % (BENCH["t1"], BENCH["size_mb"] / BENCH["t1"]))
+        print("  8 conns: %6.2f s  (%.2f MiB/s)"
+              % (BENCH["t8"], BENCH["size_mb"] / BENCH["t8"]))
+        print("  speedup: %.1fx" % BENCH["speedup"])
+    print("%d/%d passed in %.1fs" % (len(TESTS) - failures, len(TESTS), total))
+    return 0 if failures == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

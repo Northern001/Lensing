@@ -1,0 +1,184 @@
+"""Local HTTP test server for TurboGet.
+
+Features used by the test suite:
+  * HTTP Range requests (206 + Content-Range), like a real download host
+  * per-connection bandwidth throttling (token-bucket via sleep)
+  * one-shot fault injection: a given range start fails its first attempt
+    (sends half the bytes, then closes the socket) to exercise client retries
+  * ``norange`` mode: a server that ignores Range and always sends the full body
+  * ``chunked`` mode: Transfer-Encoding: chunked, no Content-Length
+
+Only used by tests/run_tests.py; not part of the shipped tool.
+"""
+import os
+import re
+import socket
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
+
+
+class Scenario:
+    def __init__(self):
+        self.mode = "ranges"        # ranges | norange | chunked
+        self.throttle = 0           # bytes/sec per connection, 0 = unlimited
+        self.root = "."
+        self.fault_ranges = set()   # range starts whose first attempt fails
+        self.keepalive = False      # if True, do not close after each response
+        self.lock = threading.Lock()
+        self.attempts = {}          # range start -> request count
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "TGTestServer/1.0"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        # Disable Nagle: headers + body are sent as separate small writes and
+        # Nagle + delayed ACK would otherwise add ~300 ms to every response.
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+
+    def do_HEAD(self):
+        self._serve(head=True)
+
+    def do_GET(self):
+        self._serve(head=False)
+
+    # ------------------------------------------------------------------
+    def _serve(self, head):
+        sc = self.server.scenario
+        self.close_connection = not sc.keepalive
+
+        raw_path = self.path.split("?", 1)[0]
+        name = unquote(os.path.basename(raw_path))
+        file_path = os.path.join(sc.root, name)
+        if not name or not os.path.isfile(file_path):
+            self.send_error(404, "Not Found")
+            return
+        size = os.path.getsize(file_path)
+
+        start = end = None
+        range_header = self.headers.get("Range")
+        if range_header and sc.mode == "ranges":
+            m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1) == "":
+                    n = int(m.group(2))
+                    start = max(0, size - n)
+                    end = size - 1
+                else:
+                    start = int(m.group(1))
+                    end = int(m.group(2)) if m.group(2) else size - 1
+                end = min(end, size - 1)
+                if start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */%d" % size)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+
+        if size == 0:
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            if not sc.keepalive:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            return
+
+        if start is not None and sc.mode == "ranges":
+            fault = False
+            with sc.lock:
+                if start in sc.fault_ranges:
+                    sc.attempts[start] = sc.attempts.get(start, 0) + 1
+                    if sc.attempts[start] == 1:
+                        fault = True
+            length = end - start + 1
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+            self.send_header("Content-Length", str(length))
+            self.send_header("Accept-Ranges", "bytes")
+            if not sc.keepalive:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            if head:
+                return
+            with open(file_path, "rb") as f:
+                f.seek(start)
+                self._stream(f, max(1, length // 2) if fault else length, drop=fault)
+            return
+
+        if sc.mode == "chunked":
+            self.send_response(200)
+            self.send_header("Transfer-Encoding", "chunked")
+            if not sc.keepalive:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            if head:
+                return
+            t0 = time.perf_counter()
+            sent = 0
+            with open(file_path, "rb") as f:
+                while True:
+                    data = f.read(65536)
+                    if not data:
+                        break
+                    try:
+                        self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
+                    sent += len(data)
+                    self._pace(t0, sent)
+            try:
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+
+        # Plain 200 with the whole body (norange mode or no Range header).
+        self.send_response(200)
+        self.send_header("Content-Length", str(size))
+        if not sc.keepalive:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        if head:
+            return
+        with open(file_path, "rb") as f:
+            self._stream(f, size)
+
+    def _stream(self, f, n, drop=False):
+        sc = self.server.scenario
+        t0 = time.perf_counter()
+        sent = 0
+        while sent < n:
+            chunk = f.read(min(32768, n - sent))
+            if not chunk:
+                break
+            try:
+                self.wfile.write(chunk)
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            sent += len(chunk)
+            self._pace(t0, sent)
+        # drop=True simply returns early: Connection: close makes the client
+        # observe a short body, exactly what a flaky network looks like.
+
+    def _pace(self, t0, sent):
+        """Absolute-schedule throttling: keeps the average rate accurate even
+        with the coarse (~15 ms) Windows timer granularity."""
+        sc = self.server.scenario
+        if sc.throttle > 0:
+            target = sent / sc.throttle
+            now = time.perf_counter() - t0
+            if target > now:
+                time.sleep(target - now)
