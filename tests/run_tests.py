@@ -329,7 +329,7 @@ def test_api_server():
                     break
                 time.sleep(0.1)
         check(ping is not None, "API server did not start")
-        check(ping["ok"] and ping["version"].endswith("0.3-demo"),
+        check(ping["ok"] and ping["version"].startswith("0.3"),
               "unexpected version: %s" % ping)
 
         with ServerCtx(SRV) as srv:

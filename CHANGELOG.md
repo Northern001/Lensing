@@ -2,7 +2,7 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
-## [Unreleased]
+## [0.3.1-demo] - 2026-12-09
 
 ### Fixed
 
@@ -11,6 +11,7 @@
 ### Added
 
 - `start-server.bat`：一键启动本地 API（默认 8765，可选目录参数）
+- GitHub Release 附带免安装 zip（exe + 扩展 + 启动脚本），解压即用
 
 ## [0.3-demo] - 2026-12-09
 
@@ -76,6 +77,7 @@
 - 分片大小固定；超大文件全量 SHA-256 耗时明显
 - 少数站点对 Range/HTTP2 处理异常（如 Hetzner 测速站 12152），会给出明确错误
 
+[0.3.1-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.3.1-demo
 [0.3-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.3-demo
 [0.2-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.2-demo
 [0.1-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.1-demo
