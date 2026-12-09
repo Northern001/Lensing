@@ -14,6 +14,8 @@ struct ServeOptions {
     int threads = 8;           // defaults for tasks that do not override
     uint64_t chunkSize = 0;  // 0 = auto per task
     int retries = 5;
+    int maxConcurrent = 0;       // 0 = unlimited
+    bool queueExternally = false;  // GUI drives Start() through ApiServerHandle
 };
 
 // Read-only snapshot of a task created through the local API. Used by the GUI
@@ -38,6 +40,8 @@ public:
     virtual bool Cancel(int id) = 0;
     // Resumes a cancelled/error task with its original options and output path.
     virtual bool Resume(int id) = 0;
+    // Starts a queued task (used by the GUI's unified queue).
+    virtual bool Start(int id) = 0;
     // Cancels (if needed) and removes the task from the API table.
     virtual bool Remove(int id) = 0;
 };

@@ -4,10 +4,10 @@
 
 ## 快照
 
-- 版本：**0.5.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.5.1-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`
-- 最新 Release：v0.5.0-demo（Pre-release），附带 `TurboGet-0.5.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`
+- 最新 Release：v0.5.1-demo（Pre-release），附带 `TurboGet-0.5.1-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 16 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **16/16**，基准 8 连接 **6.8x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.4**（Win11 弹窗 + 任务角标 + 同链接去重），ID `gjkcpjgebdbihimlaegegcbpekcihkic`
@@ -29,6 +29,7 @@
 - 0.4.7：去掉任务完成的托盘弹窗（连续任务打扰、通知图标被系统缓存成旧版）
 - 0.4.8：完成提示改为应用内自绘轻提示（右下角卡片、新图标、4 秒消失、点击关闭）；设置新增「任务完成后弹出通知」默认开启，本机配置关闭（notifyDone=0）；GUI 与扩展任务完成都会提示
 - 0.5.0：GUI 细节补齐——任务列表持久化到 `TurboGet.tasks`（重启保留，未完成可续传）、剩余时间列、任务详情对话框（可重试/打开/复制）、多选与全部开始/暂停/清除完成、批量链接粘贴；扩展/API 任务也可暂停与继续；输出路径经 `onOutput` 即时记录
+- 0.5.1：GUI 与扩展/API 任务共享统一并发队列（受同时任务数限制，超出显示排队，结束自动补位）；窗口位置/大小记忆；任务详情每 500ms 自动刷新
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -87,7 +88,7 @@ Python 转义成 `\t`；确认对话框时先读回文本再点 OK（消息投�
 
 0.5（可靠性 + GUI 收尾）：
 
-1. 0.5.0 已完成：任务持久化、详情/多选/队列/剩余时间/批量链接、扩展任务暂停继续。后续 0.5.x：GUI/API 统一并发队列、失败重试详情完善
+1. 0.5.0/0.5.1 已完成：任务持久化、详情/多选/队列/剩余时间/批量链接、扩展任务暂停继续、统一并发队列、窗口记忆、详情实时刷新。后续 0.5.x：失败重试分类与错误提示打磨
 2. 动态细分、连接数自适应、`--limit`、`tests/bench_report.py`（0.4 顺延）
 3. ETag/If-Range、429 退避、代理/Cookie、API token（ROADMAP 0.5）
 4. 回归 16+ 用例与基准不退化后，发 `v0.5-demo`
@@ -103,7 +104,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.5.0-demo
+VERSION         0.5.1-demo
 CHANGELOG.md    版本记录
 ```
 

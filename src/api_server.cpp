@@ -172,6 +172,7 @@ public:
     std::vector<ApiTaskSnapshot> Snapshot() override;
     bool Cancel(int id) override;
     bool Resume(int id) override;
+    bool Start(int id) override;
     bool Remove(int id) override;
 
 private:
@@ -183,6 +184,7 @@ private:
                  uint64_t chunkSize, int retries, bool force);
     bool CancelTask(int id);
     bool ResumeTask(int id);
+    void PumpQueue();
     std::shared_ptr<Task> FindTask(int id);
 
     HttpClient& http_;
@@ -441,10 +443,37 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task->headers = headers;
         tasks_.push_back(task);
     }
-    std::thread([this, task, headers, threads, chunkKiB, retries, force]() {
-        RunTask(task, headers, threads, (uint64_t)chunkKiB * 1024, retries, force);
-    }).detach();
+    if (!opt_.queueExternally) PumpQueue();
     return task->id;
+}
+
+bool ApiServerImpl::Start(int id) {
+    auto task = FindTask(id);
+    if (!task || task->state.load() != kStateQueued) return false;
+    std::thread([this, task]() {
+        RunTask(task, task->headers, task->threads, (uint64_t)task->chunkKiB * 1024,
+                task->retries, task->force);
+    }).detach();
+    return true;
+}
+
+void ApiServerImpl::PumpQueue() {
+    if (opt_.queueExternally) return;
+    std::vector<std::shared_ptr<Task>> start;
+    {
+        std::lock_guard<std::mutex> lk(tasksMutex_);
+        int running = 0;
+        for (auto& t : tasks_)
+            if (t->state.load() == kStateRunning) ++running;
+        for (auto& t : tasks_) {
+            if (opt_.maxConcurrent > 0 && running >= opt_.maxConcurrent) break;
+            if (t->state.load() == kStateQueued) {
+                start.push_back(t);
+                ++running;
+            }
+        }
+    }
+    for (auto& t : start) Start(t->id);
 }
 
 void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
@@ -509,6 +538,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     snprintf(line, sizeof(line), "[api] task %d %s: %s", task->id,
              StateName(task->state.load()).c_str(), task->url.c_str());
     PrintLine(line);
+    PumpQueue();
 }
 
 bool ApiServerImpl::CancelTask(int id) {
@@ -533,10 +563,7 @@ bool ApiServerImpl::ResumeTask(int id) {
     if (st == kStateRunning || st == kStateDone || st == kStateQueued) return false;
     task->cancelRequested.store(false);
     task->state.store(kStateQueued);
-    std::thread([this, task]() {
-        RunTask(task, task->headers, task->threads, (uint64_t)task->chunkKiB * 1024,
-                task->retries, task->force);
-    }).detach();
+    PumpQueue();
     return true;
 }
 

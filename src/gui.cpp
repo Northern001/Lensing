@@ -127,6 +127,7 @@ struct Config {
     bool clipboardWatch = false;
     bool closeToTray = true;
     bool notifyDone = true;  // completion toast; on by default, can be disabled
+    int winX = -1, winY = -1, winW = 0, winH = 0;  // last window position/size
 };
 
 int g_dpi = 96;
@@ -232,6 +233,10 @@ Config LoadConfig() {
         else if (key == "clipboardWatch") c.clipboardWatch = val == "1";
         else if (key == "closeToTray") c.closeToTray = val == "1";
         else if (key == "notifyDone") c.notifyDone = val == "1";
+        else if (key == "winX") c.winX = atoi(val.c_str());
+        else if (key == "winY") c.winY = atoi(val.c_str());
+        else if (key == "winW") c.winW = atoi(val.c_str());
+        else if (key == "winH") c.winH = atoi(val.c_str());
     }
     if (c.dir.empty()) c.dir = DefaultDownloadDir();
     return c;
@@ -248,6 +253,10 @@ void SaveConfig(const Config& c) {
     out << "clipboardWatch=" << (c.clipboardWatch ? 1 : 0) << "\n";
     out << "closeToTray=" << (c.closeToTray ? 1 : 0) << "\n";
     out << "notifyDone=" << (c.notifyDone ? 1 : 0) << "\n";
+    out << "winX=" << c.winX << "\n";
+    out << "winY=" << c.winY << "\n";
+    out << "winW=" << c.winW << "\n";
+    out << "winH=" << c.winH << "\n";
 }
 
 const wchar_t* StateText(int s) {
@@ -527,6 +536,7 @@ private:
     void PauseAll();
     void ClearDone();
     void ShowDetails(int key);
+    std::wstring DetailsText(int key);
     static LRESULT CALLBACK DetailsDlgProc(HWND, UINT, WPARAM, LPARAM);
     void PollApiTasks();
     void RefreshList();
@@ -656,6 +666,18 @@ int App::Run(HINSTANCE hInst, int show) {
     int w = S(1080), h = S(700);
     int x = wa.left + (wa.right - wa.left - w) / 2;
     int y = wa.top + (wa.bottom - wa.top - h) / 2;
+    if (cfg_.winW >= S(500) && cfg_.winH >= S(300)) {
+        w = cfg_.winW;
+        h = cfg_.winH;
+        x = cfg_.winX;
+        y = cfg_.winY;
+        if (w > wa.right - wa.left) w = wa.right - wa.left;
+        if (h > wa.bottom - wa.top) h = wa.bottom - wa.top;
+        if (x < wa.left) x = wa.left;
+        if (y < wa.top) y = wa.top;
+        if (x + w > wa.right) x = wa.right - w;
+        if (y + h > wa.bottom) y = wa.bottom - h;
+    }
     hwnd_ = CreateWindowExW(0, L"TurboGetMainWnd", L"TurboGet 下载管理器",
                             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
                             y, w, h, nullptr, nullptr, hInst, this);
@@ -884,6 +906,8 @@ void App::StartApiServer() {
     so.downloadDir = cfg_.dir;
     so.threads = cfg_.threads;
     so.chunkSize = 0;
+    so.maxConcurrent = cfg_.maxConcurrent;
+    so.queueExternally = true;
     apiHandle_ = tg::StartApiServer(apiHttp_, so);
 }
 
@@ -1059,11 +1083,24 @@ void App::PumpQueue() {
     int running = 0;
     for (auto& t : tasks_)
         if (t->state.load() == TS_RUNNING) ++running;
+    if (apiHandle_) {
+        for (auto& v : apiViews_)
+            if (v.snap.state == "running") ++running;
+    }
     for (auto& t : tasks_) {
         if (cfg_.maxConcurrent > 0 && running >= cfg_.maxConcurrent) break;
         if (t->state.load() == TS_QUEUED) {
             StartTask(t);
             ++running;
+        }
+    }
+    if (apiHandle_) {
+        for (auto& v : apiViews_) {
+            if (cfg_.maxConcurrent > 0 && running >= cfg_.maxConcurrent) break;
+            if (v.snap.state == "queued") {
+                apiHandle_->Start(v.snap.id);
+                ++running;
+            }
         }
     }
 }
@@ -1263,6 +1300,7 @@ void App::PollApiTasks() {
         RefreshList();
         UpdateButtons();
         SaveTasks();
+        PumpQueue();
     }
     if (cfg_.notifyDone) {
         for (auto& name : finished) ShowDoneToast(name);
@@ -1924,6 +1962,7 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             mk(L"BUTTON", L"复制地址", 0, 246, 344, 100, 32, 2203);
             mk(L"BUTTON", L"关闭", BS_DEFPUSHBUTTON, 420, 344, 96, 32, IDOK);
             SetWindowTextW(h, L"任务详情");
+            SetTimer(h, 1, 500, nullptr);
             return 0;
         }
         case WM_COMMAND: {
@@ -1973,19 +2012,29 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
+        case WM_TIMER:
+            if (d) {
+                std::wstring t = d->app->DetailsText(d->key);
+                if (t.empty()) {
+                    DestroyWindow(h);
+                    return 0;
+                }
+                SetWindowTextW(d->edit, t.c_str());
+            }
+            return 0;
         case WM_CLOSE:
             DestroyWindow(h);
             return 0;
         case WM_DESTROY:
+            KillTimer(h, 1);
             return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
 
-void App::ShowDetails(int key) {
-    if (!key) return;
+std::wstring App::DetailsText(int key) {
     RowData r;
-    if (!GetRow(key, r)) return;
+    if (!GetRow(key, r)) return L"";
     auto bytes = [](uint64_t n) { return util::U82W(util::FormatBytes(n)); };
     std::wostringstream w;
     w << L"地址： " << r.url << L"\r\n";
@@ -2005,7 +2054,13 @@ void App::ShowDetails(int key) {
     w << L"耗时： " << util::U82W(util::FormatDuration(r.seconds)) << L"\r\n";
     w << L"SHA-256： " << (r.sha.empty() ? L"（完成后计算）" : r.sha) << L"\r\n";
     if (!r.message.empty()) w << L"错误/备注： " << r.message << L"\r\n";
-    std::wstring text = w.str();
+    return w.str();
+}
+
+void App::ShowDetails(int key) {
+    if (!key) return;
+    std::wstring text = DetailsText(key);
+    if (text.empty()) return;
 
     static bool registered = false;
     if (!registered) {
@@ -2262,6 +2317,12 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             KillTimer(hwnd_, TIMER_CLIP);
             RemoveTray();
             SaveTasks();
+            RECT wr;
+            GetWindowRect(hwnd_, &wr);
+            cfg_.winX = wr.left;
+            cfg_.winY = wr.top;
+            cfg_.winW = wr.right - wr.left;
+            cfg_.winH = wr.bottom - wr.top;
             SaveConfig(cfg_);
             if (font_) DeleteObject(font_);
             PostQuitMessage(0);
