@@ -13,7 +13,7 @@
 | 免费 OSS 签名（SignPath Foundation） | 可拿到 CA 证书；仍需声誉积累 | 免费，需开源项目申请与审核 |
 | Microsoft Store / winget | 改变分发与安装方式，不改变 exe 自身的签名信誉 | 上架审核/清单 |
 
-对个人/学生项目的现实建议：
+对个人/学生项目的现实建议（SignPath 申请步骤见 [signpath.md](signpath.md)）：
 
 1. **不签名，但提供 SHA-256 校验和 + 解除锁定说明**（本仓库采用）；
 2. 如果要签：优先申请 [SignPath Foundation](https://signpath.org/)（开源免费），或购买 Certum 的 Open Source Code Signing 证书；

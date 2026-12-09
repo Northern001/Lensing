@@ -69,7 +69,7 @@ Unblock-File .\TurboGet-0.3.1-demo-win64.zip
 Get-FileHash .\TurboGet-0.3.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
-为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
+为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
 
 ## 浏览器接管（0.2 新增）
 
