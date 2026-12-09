@@ -4,11 +4,11 @@ CS101 课程大作业 · 2026 年秋季学期
 
 | 项目 | 内容 |
 | :--- | :--- |
-| 姓名 | ＿＿＿＿＿＿ |
-| 院系 | ＿＿＿＿＿＿ |
-| 学号 | ＿＿＿＿＿＿ |
+| 姓名 | Northern001 |
+| 院系 | （已移除） |
+| 学号 | REDACTED |
 | 项目名称 | TurboGet — 多连接分段下载器（IDM 式切片加速） |
-| GitHub 仓库 | https://github.com/＿＿＿＿/TurboGet |
+| GitHub 仓库 | https://github.com/Northern001/TurboGet |
 | 提交版本 | v0.1（main 分支，commit 见仓库 tag） |
 | 日期 | 2026-12-08 |
 
