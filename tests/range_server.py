@@ -26,6 +26,8 @@ class Scenario:
         self.root = "."
         self.fault_ranges = set()   # range starts whose first attempt fails
         self.keepalive = False      # if True, do not close after each response
+        self.disposition = ""       # Content-Disposition sent with every file
+        self.content_type = ""      # override Content-Type (optional)
         self.lock = threading.Lock()
         self.attempts = {}          # range start -> request count
 
@@ -87,6 +89,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if size == 0:
             self.send_response(200)
+            self._meta_headers(sc)
             self.send_header("Content-Length", "0")
             if not sc.keepalive:
                 self.send_header("Connection", "close")
@@ -102,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
                         fault = True
             length = end - start + 1
             self.send_response(206)
+            self._meta_headers(sc)
             self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
             self.send_header("Content-Length", str(length))
             self.send_header("Accept-Ranges", "bytes")
@@ -117,6 +121,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if sc.mode == "chunked":
             self.send_response(200)
+            self._meta_headers(sc)
             self.send_header("Transfer-Encoding", "chunked")
             if not sc.keepalive:
                 self.send_header("Connection", "close")
@@ -146,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # Plain 200 with the whole body (norange mode or no Range header).
         self.send_response(200)
+        self._meta_headers(sc)
         self.send_header("Content-Length", str(size))
         if not sc.keepalive:
             self.send_header("Connection", "close")
@@ -154,6 +160,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         with open(file_path, "rb") as f:
             self._stream(f, size)
+
+    def _meta_headers(self, sc):
+        if sc.disposition:
+            self.send_header("Content-Disposition", sc.disposition)
+        if sc.content_type:
+            self.send_header("Content-Type", sc.content_type)
 
     def _stream(self, f, n, drop=False):
         sc = self.server.scenario

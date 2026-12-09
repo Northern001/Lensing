@@ -1,6 +1,6 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.2-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.3-demo（演示版）** · 2026-12-09。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 一个用 C++17 写的命令行下载工具：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载。
 
@@ -25,6 +25,7 @@
 | 未知长度（chunked）响应回退 | ✅ |
 | HTTPS（Windows SChannel）与重定向 | ✅ |
 | 中文/空格文件名（URL 百分号解码） | ✅ |
+| 文件名解析（0.3）：Content-Disposition / RFC 5987 / 最终 URL / Content-Type | ✅ |
 | 实时进度、速度、ETA | ✅ |
 | 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
@@ -89,6 +90,18 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
 
 扩展的安装与限制见 [browser-extension/README.md](browser-extension/README.md)。
+
+## 文件名解析（0.3 新增）
+
+下载器按以下优先级确定本地文件名，显式 `-o` 永远最高：
+
+1. `Content-Disposition` 的 `filename*`（RFC 5987，如 `UTF-8''%E4%B8%AD...`）
+2. `Content-Disposition` 的 `filename`
+3. 重定向后的**最终 URL** 最后一段
+4. 原始 URL 最后一段
+5. `download` + 由 `Content-Type` 推测的扩展名
+
+`filename` 还处理了真实世界常见的坑：部分服务器直接发送 UTF-8 字节，WinHTTP 会按系统 ANSI（中文 Windows 上是 GBK）或 Latin-1 解码成乱码；解析器会尝试 ANSI/Latin-1 → UTF-8 回转，能无损还原就采用。serve 模式下同名文件自动追加 ` (1)`、` (2)`。
 
 ## 核心设计
 
@@ -164,7 +177,7 @@ make            # 生成 turboget.exe（静态链接，可直接拷贝运行）
 py tests/run_tests.py
 ```
 
-**13/13 通过（2026-12-09，Windows 11，g++ 16.2.0）：**
+**15/15 通过（2026-12-09，Windows 11，g++ 16.2.0）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -179,6 +192,8 @@ py tests/run_tests.py
 | --expect-sha256 guard | 哈希不符时退出码 3 |
 | flaky server -> per-chunk retries | 注入「每段首次只发一半就断开」，重试后哈希一致 |
 | filename from URL (unicode) | 中文+空格文件名百分号解码正确 |
+| Content-Disposition UTF-8 name | 服务器发送原始 UTF-8 文件名（GBK/Latin-1 乱码回转）正确还原 |
+| Content-Disposition RFC 5987 | `filename*=UTF-8''...` 百分号编码正确解码；`-o` 优先 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接带来真实加速 |
 | browser API: download + cancel | `serve` 模式经 HTTP 触发下载、哈希一致；运行中任务可取消 |
 
@@ -200,9 +215,9 @@ py tests/run_tests.py
 | 版本 | 方向 |
 | :--- | :--- |
 | 0.2（已完成） | 浏览器接管：本地 API + Edge/Chrome 扩展、下载接管、自定义请求头、任务取消 |
-| 0.3 | 自适应分片（先小片探测再放大）、连接数自动调节、限速参数 |
-| 0.4 | 状态文件压缩、校验可选（超大文件跳过全量 SHA-256）、失败分片重排 |
-| 0.5 | 桌面 GUI/托盘、拖拽 URL、配置持久化、Cookie 转发 |
+| 0.3（已完成） | 文件名解析：Content-Disposition / RFC 5987 / 最终 URL / Content-Type，乱码回转 |
+| 0.4 | 自适应分片（先小片探测再放大）、连接数自动调节、限速参数 |
+| 0.5 | 状态文件压缩、校验可选、失败分片重排；桌面 GUI/托盘、Cookie 转发 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
@@ -223,6 +238,7 @@ TurboGet/
 │   ├── main.cpp          # CLI 解析、serve 子命令、结果汇总
 │   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
+│   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
 │   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理
 │   ├── progress.cpp/h    # 终端进度条（TTY 单行刷新 / 重定向周期行）
 │   ├── sha256.cpp/h      # SHA-256 实现与文件哈希
@@ -230,13 +246,13 @@ TurboGet/
 ├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
 ├── tests/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked）
-│   └── run_tests.py      # 13 个端到端用例 + 基准（含 API 下载/取消）
+│   └── run_tests.py      # 15 个端到端用例 + 基准（含 API 下载/取消）
 ├── docs/
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.2-demo）
+├── VERSION               # 版本号单一来源（0.3-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile
 ├── README.md

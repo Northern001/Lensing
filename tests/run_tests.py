@@ -329,7 +329,7 @@ def test_api_server():
                     break
                 time.sleep(0.1)
         check(ping is not None, "API server did not start")
-        check(ping["ok"] and ping["version"].endswith("0.2-demo"),
+        check(ping["ok"] and ping["version"].endswith("0.3-demo"),
               "unexpected version: %s" % ping)
 
         with ServerCtx(SRV) as srv:
@@ -353,6 +353,21 @@ def test_api_server():
             raise AssertionError("missing url should return 400")
         except urllib.error.HTTPError as e:
             check(e.code == 400, "missing url returned %d" % e.code)
+
+        with ServerCtx(SRV) as srv_cd:
+            srv_cd.sc.disposition = 'attachment; filename="api-cd-name.bin"'
+            qs = urllib.parse.urlencode({"url": srv_cd.url(name), "threads": 2, "chunk": 512})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = None
+            for _ in range(150):
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    task = json.load(r)["task"]
+                if task["state"] in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.1)
+            check(task["state"] == "done", task)
+            check(task["output"].endswith("api-cd-name.bin"), task["output"])
 
         with ServerCtx(SRV, throttle=256 * 1024) as slow:
             qs = urllib.parse.urlencode({"url": slow.url(big), "threads": 2, "chunk": 1024})
@@ -386,6 +401,41 @@ def test_api_server():
         proc.stderr.close()
 
 
+def test_content_disposition_utf8():
+    name = "cd_utf8.bin"
+    _, src_hash = make_file(name, 2 << 20, 21)
+    outdir = os.path.join(WORK, "out_cd_utf8")
+    os.makedirs(outdir, exist_ok=True)
+    expected = "报告 2026.bin"
+    # Raw UTF-8 bytes in a header, exactly what many servers emit.
+    cd = 'attachment; filename="' + expected.encode("utf-8").decode("latin-1") + '"'
+    with ServerCtx(SRV) as srv:
+        srv.sc.disposition = cd
+        r = run([srv.url(name), "-q"], cwd=outdir)
+        r2 = run([srv.url(name), "-q", "-o", os.path.join(outdir, "explicit.bin")], cwd=outdir)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    target = os.path.join(outdir, expected)
+    check(os.path.exists(target), "Content-Disposition name not used")
+    check(sha256_file(target) == src_hash, "hash mismatch")
+    check(r2.returncode == 0, "explicit -o failed")
+    check(sha256_file(os.path.join(outdir, "explicit.bin")) == src_hash, "-o should win")
+
+
+def test_content_disposition_rfc5987():
+    name = "cd_rfc.bin"
+    _, src_hash = make_file(name, 2 << 20, 22)
+    outdir = os.path.join(WORK, "out_cd_rfc")
+    os.makedirs(outdir, exist_ok=True)
+    expected = "测试 data.bin"
+    with ServerCtx(SRV) as srv:
+        srv.sc.disposition = "attachment; filename*=UTF-8''%E6%B5%8B%E8%AF%95%20data.bin"
+        r = run([srv.url(name), "-q"], cwd=outdir)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    target = os.path.join(outdir, expected)
+    check(os.path.exists(target), "RFC 5987 name not used")
+    check(sha256_file(target) == src_hash, "hash mismatch")
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -398,6 +448,8 @@ TESTS = [
     ("--expect-sha256 guard", test_sha_guard),
     ("flaky server -> per-chunk retries", test_flaky_retry),
     ("filename from URL (unicode)", test_url_filename),
+    ("Content-Disposition UTF-8 name", test_content_disposition_utf8),
+    ("Content-Disposition RFC 5987", test_content_disposition_rfc5987),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]

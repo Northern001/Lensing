@@ -12,7 +12,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <set>
+
 #include <sstream>
 #include <string>
 #include <thread>
@@ -116,7 +116,8 @@ bool Truthy(const std::string& v) {
 struct Task {
     int id = 0;
     std::string url;
-    std::string output;  // full UTF-8 path
+    std::wstring requestedPath;  // explicit output= (absolute), empty -> derive
+    std::string output;          // resolved full UTF-8 path (after the run)
     std::atomic<int> state{kStateQueued};
     std::atomic<uint64_t> done{0};
     std::atomic<uint64_t> total{0};
@@ -172,7 +173,6 @@ private:
     void RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
                  uint64_t chunkSize, int retries, bool force);
     bool CancelTask(int id);
-    std::wstring UniqueOutputLocked(const std::wstring& desired, bool force);
     std::shared_ptr<Task> FindTask(int id);
 
     HttpClient& http_;
@@ -180,7 +180,6 @@ private:
     std::wstring dir_;
     std::mutex tasksMutex_;
     std::vector<std::shared_ptr<Task>> tasks_;
-    std::set<std::wstring> reserved_;
     int nextId_ = 1;
 };
 
@@ -318,34 +317,6 @@ std::shared_ptr<Task> ApiServerImpl::FindTask(int id) {
     return nullptr;
 }
 
-std::wstring ApiServerImpl::UniqueOutputLocked(const std::wstring& desired, bool force) {
-    const fs::path dir(dir_);
-    std::wstring base = desired.empty() ? L"download.bin" : desired;
-    if (force) {
-        reserved_.insert(base);
-        return (dir / base).wstring();
-    }
-    size_t dot = base.find_last_of(L'.');
-    std::wstring stem = base;
-    std::wstring ext;
-    if (dot != std::wstring::npos && dot != 0) {
-        stem = base.substr(0, dot);
-        ext = base.substr(dot);
-    }
-    std::wstring candidate = base;
-    for (int i = 1; i < 1000; ++i) {
-        fs::path p = dir / candidate;
-        std::error_code ec;
-        if (!fs::exists(p, ec) && reserved_.find(candidate) == reserved_.end()) {
-            reserved_.insert(candidate);
-            return p.wstring();
-        }
-        candidate = stem + L" (" + std::to_wstring(i) + L")" + ext;
-    }
-    reserved_.insert(base);
-    return (dir / base).wstring();
-}
-
 int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     int threads = opt_.threads;
     int chunkKiB = (int)(opt_.chunkSize / 1024);
@@ -358,13 +329,12 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     if (!GetParam(q, "retries").empty())
         retries = std::max(0, std::min(20, atoi(GetParam(q, "retries").c_str())));
 
-    std::wstring desired;
+    std::wstring requestedPath;
     std::string outputParam = GetParam(q, "output");
     if (!outputParam.empty()) {
         std::wstring w = util::SanitizeFileName(fs::path(util::U82W(outputParam)).filename().wstring());
-        if (!w.empty()) desired = w;
+        if (!w.empty()) requestedPath = (fs::path(dir_) / w).wstring();
     }
-    if (desired.empty()) desired = util::FileNameFromUrl(util::U82W(url));
 
     HeaderList headers;
     auto hit = q.find("header");
@@ -397,7 +367,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task = std::make_shared<Task>();
         task->id = nextId_++;
         task->url = url;
-        task->output = util::W2U8(UniqueOutputLocked(desired, force));
+        task->requestedPath = requestedPath;
         tasks_.push_back(task);
     }
     std::thread([this, task, headers, threads, chunkKiB, retries, force]() {
@@ -411,7 +381,9 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     DownloadOptions o;
     o.url = util::U82W(task->url);
     o.urlUtf8 = task->url;
-    o.outputPath = util::U82W(task->output);
+    o.outputPath = task->requestedPath;
+    o.outputDir = dir_;
+    o.autoRename = true;
     o.threads = threads;
     o.chunkSize = chunkSize;
     o.retries = retries;
@@ -450,6 +422,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
         task->sha256 = r.sha256Hex;
         task->seconds = r.seconds;
         if (r.size > 0) task->total.store(r.size);
+        if (!r.outputPath.empty()) task->output = util::W2U8(r.outputPath);
     }
 
     char line[512];

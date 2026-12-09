@@ -16,6 +16,9 @@ struct ProbeResult {
     bool hasSize = false;         // Content-Length / Content-Range total known
     uint64_t size = 0;
     int statusCode = 0;
+    std::wstring finalUrl;        // URL after redirects
+    std::wstring contentDisposition;
+    std::wstring contentType;
     std::string error;
 };
 

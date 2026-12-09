@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "progress.h"
+#include "filename.h"
 #include "sha256.h"
 #include "util.h"
 
@@ -67,6 +68,24 @@ struct StateData {
 };
 
 std::wstring StatePathOf(const std::wstring& out) { return out + L".tgstate"; }
+
+// Append " (n)" before the extension until neither the file nor its resume
+// state exists (serve mode uses this to avoid clobbering earlier downloads).
+fs::path UniquePath(const fs::path& desired) {
+    std::error_code ec;
+    auto taken = [&](const fs::path& p) {
+        return fs::exists(p, ec) || fs::exists(fs::path(p.wstring() + L".tgstate"), ec);
+    };
+    if (!taken(desired)) return desired;
+    fs::path dir = desired.parent_path();
+    std::wstring stem = desired.stem().wstring();
+    std::wstring ext = desired.extension().wstring();
+    for (int i = 1; i < 1000; ++i) {
+        fs::path candidate = dir / (stem + L" (" + std::to_wstring(i) + L")" + ext);
+        if (!taken(candidate)) return candidate;
+    }
+    return desired;
+}
 
 StateData ReadState(const std::wstring& path, const std::string& urlUtf8, uint64_t size,
                     uint64_t chunkSize, uint64_t chunkCount) {
@@ -170,8 +189,21 @@ DownloadResult Downloader::Run() {
         PrintLine(line);
     }
 
-    fs::path outPath(opt_.outputPath);
-    const std::wstring statePathW = StatePathOf(opt_.outputPath);
+    // Resolve the output name: explicit -o wins, otherwise derive from the
+    // response (Content-Disposition > final URL > original URL > Content-Type).
+    std::wstring resolvedPath = opt_.outputPath;
+    if (resolvedPath.empty()) {
+        std::wstring name =
+            filename::Choose(opt_.url, pr.finalUrl, pr.contentDisposition, pr.contentType);
+        fs::path p = opt_.outputDir.empty() ? fs::path(name) : fs::path(opt_.outputDir) / name;
+        if (opt_.autoRename) p = UniquePath(p);
+        resolvedPath = p.wstring();
+        PrintLine("[TurboGet] File: " + util::W2U8(resolvedPath));
+    }
+    res.outputPath = resolvedPath;
+
+    fs::path outPath(resolvedPath);
+    const std::wstring statePathW = StatePathOf(resolvedPath);
     std::error_code ec;
     const bool outExists = fs::exists(outPath, ec);
 
@@ -193,7 +225,7 @@ DownloadResult Downloader::Run() {
         f.close();
         fs::remove(fs::path(statePathW), ec);
         std::string hashErr;
-        res.sha256Hex = Sha256OfFile(opt_.outputPath, hashErr);
+        res.sha256Hex = Sha256OfFile(resolvedPath, hashErr);
         res.ok = true;
         res.size = 0;
         stamp();
@@ -271,7 +303,7 @@ DownloadResult Downloader::Run() {
             return res;
         }
         std::string hashErr;
-        res.sha256Hex = Sha256OfFile(opt_.outputPath, hashErr);
+        res.sha256Hex = Sha256OfFile(resolvedPath, hashErr);
         res.ok = true;
         res.size = written.load();
         stamp();
@@ -545,7 +577,7 @@ DownloadResult Downloader::Run() {
     fs::remove(fs::path(statePathW), ec);
 
     std::string hashErr;
-    res.sha256Hex = Sha256OfFile(opt_.outputPath, hashErr);
+    res.sha256Hex = Sha256OfFile(resolvedPath, hashErr);
     if (res.sha256Hex.empty()) PrintLine("[TurboGet] Warning: SHA-256 unavailable: " + hashErr);
     res.ok = true;
     res.size = size;

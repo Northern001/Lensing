@@ -125,23 +125,24 @@ std::wstring SanitizeFileName(const std::wstring& name) {
     return out;
 }
 
-std::wstring FileNameFromUrl(const std::wstring& url) {
-    std::wstring name = L"download.bin";
+std::wstring UrlLastSegment(const std::wstring& url) {
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof(uc);
     uc.dwSchemeLength = (DWORD)-1;
     uc.dwHostNameLength = (DWORD)-1;
     uc.dwUrlPathLength = (DWORD)-1;
     uc.dwExtraInfoLength = (DWORD)-1;
-    if (WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc) && uc.lpszUrlPath) {
-        std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength);
-        size_t pos = path.find_last_of(L'/');
-        std::wstring last = (pos == std::wstring::npos) ? path : path.substr(pos + 1);
-        std::string decoded = UrlDecode(W2U8(last));
-        std::wstring cleaned = SanitizeFileName(U82W(decoded));
-        if (!cleaned.empty()) name = cleaned;
-    }
-    return name;
+    if (!WinHttpCrackUrl(url.c_str(), (DWORD)url.size(), 0, &uc) || !uc.lpszUrlPath) return L"";
+    std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength);
+    size_t pos = path.find_last_of(L'/');
+    std::wstring last = (pos == std::wstring::npos) ? path : path.substr(pos + 1);
+    std::string decoded = UrlDecode(W2U8(last));
+    return SanitizeFileName(U82W(decoded));
+}
+
+std::wstring FileNameFromUrl(const std::wstring& url) {
+    std::wstring name = UrlLastSegment(url);
+    return name.empty() ? L"download.bin" : name;
 }
 
 }  // namespace util

@@ -9,7 +9,7 @@ CS101 课程大作业 · 2026 年秋季学期
 | 学号 | REDACTED |
 | 项目名称 | TurboGet — 多连接分段下载器（IDM 式切片加速） |
 | GitHub 仓库 | https://github.com/Northern001/TurboGet |
-| 提交版本 | v0.2-demo（演示版，main 分支，commit 见仓库 tag） |
+| 提交版本 | v0.3-demo（演示版，main 分支，commit 见仓库 tag） |
 | 日期 | 2026-12-09 |
 
 ## 一、项目背景与目标
@@ -30,6 +30,7 @@ CS101 课程大作业 · 2026 年秋季学期
 | 自动回退 | 服务器不支持 Range 或长度未知（chunked）时改单连接 |
 | HTTPS / 重定向 | WinHTTP + SChannel，跟随 301/302 |
 | 中文文件名 | URL 百分号解码 + Windows 非法字符清洗 |
+| 文件名解析（0.3） | Content-Disposition（RFC 5987/UTF-8 乱码回转）> 最终 URL > Content-Type |
 | 实时进度 | 进度条、瞬时/平滑速率、ETA；重定向输出时改为周期行 |
 | 浏览器接管（0.2） | 本地 serve API + Edge/Chrome 扩展：右键/弹窗提交、下载接管 |
 | 自定义请求头（0.2） | --header / API header=，可带 Referer、User-Agent 等 |
@@ -119,7 +120,7 @@ serve 控制台（API 触发下载并完成）：
 
 ## 七、测试与结果
 
-测试服务器 `tests/range_server.py` 支持 Range、按连接限速、故障注入（某分片首次只发一半就断开）、无 Range、chunked 五种模式；`tests/run_tests.py` 含 13 个端到端用例，一条命令运行。
+测试服务器 `tests/range_server.py` 支持 Range、按连接限速、故障注入（某分片首次只发一半就断开）、无 Range、chunked 五种模式；`tests/run_tests.py` 含 15 个端到端用例，一条命令运行。
 
 ```bash
 py tests/run_tests.py
@@ -140,6 +141,8 @@ py tests/run_tests.py
 | --expect-sha256 guard | 哈希不符时退出码 3 |
 | flaky server -> per-chunk retries | 注入半段断连，重试后哈希一致 |
 | filename from URL (unicode) | 中文+空格文件名正确解码 |
+| Content-Disposition UTF-8 name | 原始 UTF-8 文件名（GBK/Latin-1 乱码回转）正确还原 |
+| Content-Disposition RFC 5987 | filename* 百分号编码正确解码；-o 优先 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接真实提速 |
 | browser API: download + cancel | serve 模式经 HTTP 下载哈希一致；运行中任务可取消 |
 
@@ -173,7 +176,7 @@ py tests/run_tests.py
           〔提交前按实际填写：选题与功能范围、验收标准、代码审查与修改、
             亲自运行的测试与基准、对分片调度/续传状态/哈希的解释〕
 验证方法及结果：
-          py tests/run_tests.py 全量 13 用例通过；16 MiB 限速基准 1 vs 8 连接
+          py tests/run_tests.py 全量 15 用例通过；16 MiB 限速基准 1 vs 8 连接
           加速约 5.0–7.4x；外网 HTTPS 实测（OVH 10 MB）成功。
 代表性协作案例或记录位置（如有）：
           docs/benchmark.md 记录了基准数据与「单连接掉速」问题的定位过程。

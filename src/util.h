@@ -25,6 +25,10 @@ std::string UrlDecode(const std::string& s);
 std::wstring SanitizeFileName(const std::wstring& name);
 
 // Derive a safe local file name from the last path segment of a URL.
+// Returns an empty string when the URL has no usable last segment.
+std::wstring UrlLastSegment(const std::wstring& url);
+
+// UrlLastSegment with "download.bin" as the fallback.
 std::wstring FileNameFromUrl(const std::wstring& url);
 
 }  // namespace util

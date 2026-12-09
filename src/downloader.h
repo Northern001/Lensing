@@ -13,12 +13,14 @@ namespace tg {
 struct DownloadOptions {
     std::wstring url;
     std::string urlUtf8;
-    std::wstring outputPath;
+    std::wstring outputPath;   // empty -> derive from the response (CD/URL/CT)
+    std::wstring outputDir;    // directory used when deriving a name
     int threads = 8;
     uint64_t chunkSize = 1024 * 1024;  // bytes
     int retries = 5;
     bool force = false;
     bool quiet = false;
+    bool autoRename = false;   // on collision append " (n)" instead of failing
     HeaderList extraHeaders;
     // Optional live feedback (background API mode). Called from worker threads.
     std::function<void(uint64_t done, uint64_t total)> onProgress;
@@ -32,6 +34,7 @@ struct DownloadResult {
     uint64_t size = 0;
     double seconds = 0.0;
     std::string sha256Hex;
+    std::wstring outputPath;  // resolved path (when known)
 };
 
 // Core engine: chunk scheduling, worker threads, resume state, verification.

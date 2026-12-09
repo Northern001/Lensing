@@ -2,6 +2,23 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [0.3-demo] - 2026-12-09
+
+文件名与 HTTP 元数据解析。
+
+### Added
+
+- 文件名优先级：`Content-Disposition` 的 `filename*` > `filename` > 最终 URL > 原始 URL > `Content-Type` 推测的扩展名
+- RFC 6266 / RFC 5987 解析：quoted-string、`filename*=charset'lang'percent`，UTF-8 与 Latin-1
+- 原始 UTF-8 头字节被 WinHTTP 按 GBK/Latin-1 解码时的乱码回转修复
+- 探针新增采集：重定向后的最终 URL、`Content-Disposition`、`Content-Type`（206/200/回退路径通用）
+- serve 模式同名文件自动追加 ` (1)`、` (2)`；显式 `-o` 仍然优先
+- 测试新增 `Content-Disposition UTF-8 name` 与 `Content-Disposition RFC 5987`（15/15 通过）
+
+### Changed
+
+- 输出文件名解析收进下载核心（`src/filename.cpp`），CLI 与 serve 共用；`DownloadResult` 返回解析后的路径
+
 ## [0.2-demo] - 2026-12-09
 
 **浏览器接管（browser takeover）**：本地控制 API + Edge/Chrome 扩展。
@@ -49,5 +66,6 @@
 - 分片大小固定；超大文件全量 SHA-256 耗时明显
 - 少数站点对 Range/HTTP2 处理异常（如 Hetzner 测速站 12152），会给出明确错误
 
+[0.3-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.3-demo
 [0.2-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.2-demo
 [0.1-demo]: https://github.com/Northern001/TurboGet/releases/tag/v0.1-demo

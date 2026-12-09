@@ -218,10 +218,8 @@ int RunMain(int argc, wchar_t** argv) {
         return 1;
     }
 
-    if (output.empty()) output = util::FileNameFromUrl(url);
-
     std::wstring outDir = std::filesystem::path(output).parent_path().wstring();
-    if (!outDir.empty()) {
+    if (!output.empty() && !outDir.empty()) {
         std::error_code ec;
         if (!std::filesystem::exists(outDir, ec)) {
             std::cerr << "[TurboGet] ERROR: output directory does not exist: " << util::W2U8(outDir)
@@ -244,6 +242,7 @@ int RunMain(int argc, wchar_t** argv) {
     opt.url = url;
     opt.urlUtf8 = util::W2U8(url);
     opt.outputPath = output;
+    opt.outputDir = std::filesystem::current_path().wstring();
     opt.threads = threads;
     opt.chunkSize = (uint64_t)chunkKiB * 1024;
     opt.retries = retries;
@@ -259,7 +258,7 @@ int RunMain(int argc, wchar_t** argv) {
         return result.exitCode;
     }
 
-    tg::PrintLine("[TurboGet] Saved: " + util::W2U8(output));
+    tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath));
     {
         char buf[256];
         snprintf(buf, sizeof(buf), "[TurboGet] Size: %llu bytes (%s)",

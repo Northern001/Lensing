@@ -214,6 +214,22 @@ ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) 
     r.statusCode = (int)status;
     if (status == 206) DrainSmallBody(req.request, 64 * 1024);
 
+    // Metadata used for naming the output file.
+    {
+        DWORD len = 0;
+        WinHttpQueryOption(req.request, WINHTTP_OPTION_URL, nullptr, &len);
+        if (GetLastError() == ERROR_INSUFFICIENT_BUFFER && len > sizeof(wchar_t)) {
+            std::wstring finalUrl(len / sizeof(wchar_t), L'\0');
+            if (WinHttpQueryOption(req.request, WINHTTP_OPTION_URL, finalUrl.data(), &len)) {
+                finalUrl.resize(len / sizeof(wchar_t));
+                while (!finalUrl.empty() && finalUrl.back() == L'\0') finalUrl.pop_back();
+                r.finalUrl = std::move(finalUrl);
+            }
+        }
+    }
+    QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_DISPOSITION, r.contentDisposition);
+    QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_TYPE, r.contentType);
+
     if (status == 206) {
         std::wstring cr;
         if (QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_RANGE, cr)) {
