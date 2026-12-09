@@ -9,7 +9,7 @@ CS101 课程大作业 · 2026 年秋季学期
 | 学号 | ＿＿＿＿＿＿ |
 | 项目名称 | TurboGet — 多连接分段下载器（IDM 式切片加速） |
 | GitHub 仓库 | https://github.com/＿＿＿＿/TurboGet |
-| 提交版本 | v1.0（main 分支，commit 见仓库 tag） |
+| 提交版本 | v0.1（main 分支，commit 见仓库 tag） |
 | 日期 | 2026-12-08 |
 
 ## 一、项目背景与目标

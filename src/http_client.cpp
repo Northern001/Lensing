@@ -173,7 +173,7 @@ HttpClient::~HttpClient() {
 }
 
 bool HttpClient::Init(std::string& err) {
-    impl_->session = WinHttpOpen(L"TurboGet/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    impl_->session = WinHttpOpen(L"TurboGet/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!impl_->session) {
         err = WinErr("WinHttpOpen failed");
