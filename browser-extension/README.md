@@ -41,6 +41,13 @@ turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet
 | 接管后浏览器仍下载 | 该链接可能是 blob:/data:，或下载由其它扩展发起 |
 | 需要登录的站点 403 | 扩展暂不转发 Cookie；可在 CLI 用 `--header "Cookie: ..."` 手动带 |
 
+## 与 IDM 共存
+
+TurboGet 接管和 IDM 的浏览器接管是同类机制，两个同时开着会互相抢下载（谁先取消由时序决定）。需要测试 TurboGet 接管时：
+
+- 在 IDM 选项里关闭 Edge 的“高级浏览器集成”，或在 Edge 扩展页停用 “IDM Integration Module”；或者
+- 关闭 TurboGet 的「接管浏览器下载」，只用右键/弹窗提交（两者可以并存）
+
 ## 限制
 
 - 仅本机回环，无鉴权（服务只绑 127.0.0.1，默认安全边界是「能在这台机器上运行程序的人」）。

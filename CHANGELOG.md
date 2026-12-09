@@ -2,6 +2,16 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [Unreleased]
+
+### Fixed
+
+- 浏览器接管在本地 serve 未启动时会先取消原下载，然后才报 “Failed to fetch”，导致下载丢失；现在先 ping 探活，离线时保留浏览器下载，交接失败时用 `chrome.downloads.download` 恢复（扩展 0.3.1）
+
+### Added
+
+- `start-server.bat`：一键启动本地 API（默认 8765，可选目录参数）
+
 ## [0.3-demo] - 2026-12-09
 
 文件名与 HTTP 元数据解析。

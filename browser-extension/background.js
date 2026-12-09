@@ -13,6 +13,21 @@ async function apiBase() {
   return `http://127.0.0.1:${s.port}`;
 }
 
+async function serverOnline(timeoutMs = 1500) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(`${await apiBase()}/api/ping`, {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    return res.ok;
+  } catch (e) {
+    return false;
+  }
+}
+
 function notify(title, message) {
   try {
     chrome.notifications.create("", {
@@ -73,12 +88,25 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
 });
 
 // IDM-style takeover: cancel the browser download and re-route it.
+let lastOfflineNotice = 0;
+
 chrome.downloads.onCreated.addListener(async (item) => {
   const s = await getSettings();
   if (!s.takeover) return;
   const url = item.finalUrl || item.url;
   if (!/^https?:/i.test(url)) return;
   if (item.byExtensionId && item.byExtensionId === chrome.runtime.id) return;
+
+  // Never cancel a download we cannot hand off: probe the local API first.
+  if (!(await serverOnline())) {
+    const now = Date.now();
+    if (now - lastOfflineNotice > 5 * 60 * 1000) {
+      lastOfflineNotice = now;
+      notify("TurboGet 未连接", "本地 serve 未启动，已保留浏览器下载。");
+    }
+    return;
+  }
+
   try {
     await chrome.downloads.cancel(item.id);
     await chrome.downloads.erase({ id: item.id });
@@ -88,7 +116,14 @@ chrome.downloads.onCreated.addListener(async (item) => {
   try {
     await sendDownload(url, { referer: item.referrer });
   } catch (e) {
-    notify("TurboGet 未连接", `接管失败：${e.message}`);
+    let restored = false;
+    try {
+      await chrome.downloads.download({ url });
+      restored = true;
+    } catch (e2) {
+      // give up; the notification explains what happened
+    }
+    notify("接管失败", restored ? `已恢复浏览器下载：${e.message}` : `下载未能恢复：${e.message}`);
   }
 });
 
