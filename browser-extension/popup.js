@@ -82,9 +82,10 @@ function renderTasks(tasks) {
           : t.total
             ? `${fmtBytes(t.done)} / ${fmtBytes(t.total)}`
             : `${fmtBytes(t.done)}`;
+      const display = fileName(t.output || t.url);
       return `<div class="task ${t.state}">
         <div class="task-head">
-          <span class="task-name" title="${escapeHtml(t.url)}">${escapeHtml(fileName(t.output))}</span>
+          <span class="task-name" title="${escapeHtml(t.url)}">${escapeHtml(display)}</span>
           <span class="state ${t.state}">${stateText(t.state)}</span>${cancel}
         </div>
         <div class="bar"><i style="width:${pct}%"></i></div>

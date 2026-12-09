@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
   <title>TurboGet</title>
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -42,7 +43,11 @@
 
   <label class="switch">
     <input type="checkbox" id="takeover">
-    <span>接管浏览器下载</span>
+    <span class="track" aria-hidden="true"><span class="knob"></span></span>
+    <span class="switch-text">
+      <span class="switch-title">接管浏览器下载</span>
+      <span class="switch-sub">新建的 http(s) 下载自动转给 TurboGet</span>
+    </span>
   </label>
 
   <section>
@@ -55,7 +60,7 @@
 
   <footer>
     <label class="port">API 端口 <input id="port" type="number" min="1" max="65535"></label>
-    <span class="muted">127.0.0.1 only</span>
+    <span class="muted">仅限本机</span>
   </footer>
 
   <script src="popup.js"></script>
