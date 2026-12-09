@@ -6,11 +6,13 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cwctype>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -71,18 +73,46 @@ std::wstring StatePathOf(const std::wstring& out) { return out + L".tgstate"; }
 
 // Append " (n)" before the extension until neither the file nor its resume
 // state exists (serve mode uses this to avoid clobbering earlier downloads).
-fs::path UniquePath(const fs::path& desired) {
+// Names are also reserved in-process until the owning Downloader is destroyed,
+// so concurrent tasks that resolve names before creating their files cannot
+// pick the same slot (unlimited concurrency made this race easy to hit).
+std::mutex g_nameMutex;
+std::set<std::wstring> g_reservedNames;
+
+std::wstring NameKey(const fs::path& p) {
+    std::wstring s = p.wstring();
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](wchar_t c) { return (wchar_t)std::towlower(c); });
+    return s;
+}
+
+void ReleaseReservedName(const std::wstring& key) {
+    if (key.empty()) return;
+    std::lock_guard<std::mutex> lk(g_nameMutex);
+    g_reservedNames.erase(key);
+}
+
+fs::path UniquePath(const fs::path& desired, std::wstring* reservedKey) {
     std::error_code ec;
-    auto taken = [&](const fs::path& p) {
+    auto onDisk = [&](const fs::path& p) {
         return fs::exists(p, ec) || fs::exists(fs::path(p.wstring() + L".tgstate"), ec);
     };
-    if (!taken(desired)) return desired;
+    std::lock_guard<std::mutex> lk(g_nameMutex);
+    auto tryPath = [&](const fs::path& p) {
+        if (onDisk(p)) return false;
+        std::wstring key = NameKey(p);
+        if (g_reservedNames.count(key)) return false;
+        g_reservedNames.insert(key);
+        if (reservedKey) *reservedKey = key;
+        return true;
+    };
+    if (tryPath(desired)) return desired;
     fs::path dir = desired.parent_path();
     std::wstring stem = desired.stem().wstring();
     std::wstring ext = desired.extension().wstring();
     for (int i = 1; i < 1000; ++i) {
         fs::path candidate = dir / (stem + L" (" + std::to_wstring(i) + L")" + ext);
-        if (!taken(candidate)) return candidate;
+        if (tryPath(candidate)) return candidate;
     }
     return desired;
 }
@@ -263,10 +293,16 @@ bool WriteStateHeader(const std::wstring& path, const std::string& urlUtf8, uint
 Downloader::Downloader(HttpClient& http, DownloadOptions opt)
     : http_(http), opt_(std::move(opt)) {}
 
+Downloader::~Downloader() {
+    ReleaseReservedName(nameReservation_);
+}
+
 DownloadResult Downloader::Run() {
     DownloadResult res;
     EnsureCtrlHandler();
     cancel_.store(false);
+    ReleaseReservedName(nameReservation_);
+    nameReservation_.clear();
     std::atomic<bool>& abortFlag = cancel_;
     const auto t0 = std::chrono::steady_clock::now();
     auto stamp = [&]() {
@@ -298,7 +334,7 @@ DownloadResult Downloader::Run() {
         std::wstring name =
             filename::Choose(opt_.url, pr.finalUrl, pr.contentDisposition, pr.contentType);
         fs::path p = opt_.outputDir.empty() ? fs::path(name) : fs::path(opt_.outputDir) / name;
-        if (opt_.autoRename) p = UniquePath(p);
+        if (opt_.autoRename) p = UniquePath(p, &nameReservation_);
         resolvedPath = p.wstring();
         PrintLine("[TurboGet] File: " + util::W2U8(resolvedPath));
     }

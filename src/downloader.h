@@ -41,6 +41,7 @@ struct DownloadResult {
 class Downloader {
 public:
     Downloader(HttpClient& http, DownloadOptions opt);
+    ~Downloader();
     DownloadResult Run();
 
     // Ask an in-flight Run() to stop (used by the serve-mode cancel endpoint).
@@ -50,6 +51,7 @@ private:
     HttpClient& http_;
     DownloadOptions opt_;
     std::atomic<bool> cancel_{false};
+    std::wstring nameReservation_;  // auto-rename slot held while this task runs
 };
 
 void PrintLine(const std::string& line);  // line to stdout, flushed

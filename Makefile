@@ -5,11 +5,12 @@ LDLIBS = -lwinhttp -lshell32 -lws2_32
 WINDRES ?= windres
 
 VERSION := $(strip $(shell cat VERSION))
-CXXFLAGS += -DTG_VERSION=\"$(VERSION)\" -DUNICODE -D_UNICODE
+CXXFLAGS += -DTG_VERSION=\"$(VERSION)\" -DUNICODE -D_UNICODE -MMD -MP
 
 COMMON_SRCS = src/downloader.cpp src/http_client.cpp src/api_server.cpp src/filename.cpp \
               src/sha256.cpp src/progress.cpp src/util.cpp
 COMMON_OBJS = $(COMMON_SRCS:.cpp=.o)
+DEPS = $(COMMON_OBJS:.o=.d) src/main.d src/gui.d
 RES = src/turboget.res
 
 all: turboget.exe turboget-gui.exe
@@ -28,6 +29,8 @@ $(RES): src/turboget.rc src/app.ico src/turboget.manifest
 	$(CXX) $(CXXFLAGS) -pthread -c $< -o $@
 
 clean:
-	rm -f $(COMMON_OBJS) src/main.o src/gui.o $(RES) turboget.exe turboget-gui.exe
+	rm -f $(COMMON_OBJS) src/main.o src/gui.o $(RES) turboget.exe turboget-gui.exe $(DEPS)
+
+-include $(DEPS)
 
 .PHONY: all clean

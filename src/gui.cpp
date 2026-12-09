@@ -201,7 +201,7 @@ Config LoadConfig() {
         std::string val = line.substr(eq + 1);
         if (key == "dir") c.dir = util::U82W(val);
         else if (key == "threads") c.threads = std::max(1, std::min(32, atoi(val.c_str())));
-        else if (key == "maxConcurrent") c.maxConcurrent = std::max(1, std::min(10, atoi(val.c_str())));
+        else if (key == "maxConcurrent") c.maxConcurrent = std::max(0, std::min(10, atoi(val.c_str())));
         else if (key == "apiEnabled") c.apiEnabled = val == "1";
         else if (key == "port") c.port = std::max(1, std::min(65535, atoi(val.c_str())));
         else if (key == "clipboardWatch") c.clipboardWatch = val == "1";
@@ -871,7 +871,7 @@ void App::PumpQueue() {
     for (auto& t : tasks_)
         if (t->state.load() == TS_RUNNING) ++running;
     for (auto& t : tasks_) {
-        if (running >= cfg_.maxConcurrent) break;
+        if (cfg_.maxConcurrent > 0 && running >= cfg_.maxConcurrent) break;
         if (t->state.load() == TS_QUEUED) {
             StartTask(t);
             ++running;
@@ -1995,7 +1995,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             label(L"同时下载任务数", 136, 86, 120);
             d->cMax = CreateWindowExW(0, L"COMBOBOX", L"",
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-                                      S(136), S(110), S(100), S(200), h, (HMENU)2104, inst,
+                                      S(136), S(110), S(100), S(260), h, (HMENU)2104, inst,
                                       nullptr);
             SendMessageW(d->cMax, WM_SETFONT, (WPARAM)d->font, TRUE);
             for (int i = 1; i <= 10; ++i) {
@@ -2003,7 +2003,9 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 swprintf(s, 8, L"%d", i);
                 SendMessageW(d->cMax, CB_ADDSTRING, 0, (LPARAM)s);
             }
-            SendMessageW(d->cMax, CB_SETCURSEL, d->cfg.maxConcurrent - 1, 0);
+            SendMessageW(d->cMax, CB_ADDSTRING, 0, (LPARAM)L"不限制");
+            int maxSel = d->cfg.maxConcurrent <= 0 ? 10 : std::min(9, d->cfg.maxConcurrent - 1);
+            SendMessageW(d->cMax, CB_SETCURSEL, maxSel, 0);
 
             d->chkApi = CreateWindowExW(0, L"BUTTON", L"启用本地 API（浏览器扩展）",
                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
@@ -2058,7 +2060,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 const int tvals[] = {1, 2, 4, 8, 16, 32};
                 d->cfg.threads = (ti >= 0 && ti < 6) ? tvals[ti] : 8;
                 int mi = (int)SendMessageW(d->cMax, CB_GETCURSEL, 0, 0);
-                d->cfg.maxConcurrent = (mi >= 0 && mi < 10) ? mi + 1 : 3;
+                d->cfg.maxConcurrent = (mi == 10) ? 0 : (mi >= 0 && mi < 10 ? mi + 1 : 3);
                 d->cfg.apiEnabled =
                     SendMessageW(d->chkApi, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 GetWindowTextW(d->ePort, buf, 2048);
