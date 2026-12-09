@@ -113,6 +113,7 @@ struct Config {
     int port = 8765;
     bool clipboardWatch = false;
     bool closeToTray = true;
+    bool notifyDone = true;  // completion toast; on by default, can be disabled
 };
 
 int g_dpi = 96;
@@ -206,6 +207,7 @@ Config LoadConfig() {
         else if (key == "port") c.port = std::max(1, std::min(65535, atoi(val.c_str())));
         else if (key == "clipboardWatch") c.clipboardWatch = val == "1";
         else if (key == "closeToTray") c.closeToTray = val == "1";
+        else if (key == "notifyDone") c.notifyDone = val == "1";
     }
     if (c.dir.empty()) c.dir = DefaultDownloadDir();
     return c;
@@ -221,6 +223,7 @@ void SaveConfig(const Config& c) {
     out << "port=" << c.port << "\n";
     out << "clipboardWatch=" << (c.clipboardWatch ? 1 : 0) << "\n";
     out << "closeToTray=" << (c.closeToTray ? 1 : 0) << "\n";
+    out << "notifyDone=" << (c.notifyDone ? 1 : 0) << "\n";
 }
 
 const wchar_t* StateText(int s) {
@@ -501,6 +504,8 @@ private:
     void AddTray();
     void RemoveTray();
     void ShowTrayMenu();
+    void ShowDoneToast(const std::wstring& name);
+    static LRESULT CALLBACK ToastProc(HWND, UINT, WPARAM, LPARAM);
     bool ConfirmExit();
     std::shared_ptr<GuiTask> FindTask(int id);
     void DrawTaskItem(const DRAWITEMSTRUCT* dis);
@@ -526,6 +531,8 @@ private:
     tg::HttpClient apiHttp_;
     NOTIFYICONDATAW nid_{};
     bool trayAdded_ = false;
+    HWND toast_ = nullptr;
+    std::wstring toastName_;
     bool exiting_ = false;
     bool modal_ = false;
     std::wstring lastClipboard_;
@@ -600,6 +607,15 @@ int App::Run(HINSTANCE hInst, int show) {
         GuiLog(m);
         return 1;
     }
+
+    WNDCLASSEXW tc{};
+    tc.cbSize = sizeof(tc);
+    tc.lpfnWndProc = ToastProc;
+    tc.hInstance = hInst;
+    tc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    tc.lpszClassName = L"TurboGetToast";
+    RegisterClassExW(&tc);
+
     GuiLog(L"class registered");
 
     RECT wa;
@@ -1009,6 +1025,7 @@ void App::PollApiTasks() {
     auto now = std::chrono::steady_clock::now();
     std::vector<ApiView> next;
     next.reserve(snap.size());
+    std::vector<std::wstring> finished;
     bool changed = snap.size() != apiViews_.size();
     for (auto& s : snap) {
         ApiView v;
@@ -1020,6 +1037,12 @@ void App::PollApiTasks() {
             v.lastDone = it->lastDone;
             v.lastTime = it->lastTime;
             if (it->snap.state != s.state || it->snap.output != s.output) changed = true;
+            if (s.state == "done" && it->snap.state != "done") {
+                std::wstring name =
+                    s.output.empty() ? util::FileNameFromUrl(util::U82W(s.url))
+                                     : fs::path(util::U82W(s.output)).filename().wstring();
+                finished.push_back(name);
+            }
         } else {
             changed = true;
         }
@@ -1045,6 +1068,9 @@ void App::PollApiTasks() {
     if (changed) {
         RefreshList();
         UpdateButtons();
+    }
+    if (cfg_.notifyDone) {
+        for (auto& name : finished) ShowDoneToast(name);
     }
 }
 
@@ -1313,6 +1339,85 @@ void App::ShowTrayMenu() {
         exiting_ = true;
         PostMessageW(hwnd_, WM_CLOSE, 0, 0);
     }
+}
+
+void App::ShowDoneToast(const std::wstring& name) {
+    toastName_ = name;
+    if (toast_) {
+        InvalidateRect(toast_, nullptr, FALSE);
+        SetTimer(toast_, 1, 4200, nullptr);
+        return;
+    }
+    RECT wa;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int w = S(360), h = S(88);
+    int x = wa.right - w - S(18);
+    int y = wa.bottom - h - S(18);
+    toast_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                             L"TurboGetToast", L"", WS_POPUP, x, y, w, h, nullptr, nullptr,
+                             hInst_, this);
+    if (!toast_) return;
+    HRGN rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, S(12), S(12));
+    SetWindowRgn(toast_, rgn, TRUE);
+    ShowWindow(toast_, SW_SHOWNOACTIVATE);
+    SetTimer(toast_, 1, 4200, nullptr);
+    InvalidateRect(toast_, nullptr, FALSE);
+}
+
+LRESULT CALLBACK App::ToastProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* app = (App*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = (CREATESTRUCTW*)lp;
+            SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+            return TRUE;
+        }
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_PAINT: {
+            if (!app) break;
+            PAINTSTRUCT ps;
+            HDC dc = BeginPaint(h, &ps);
+            RECT rc;
+            GetClientRect(h, &rc);
+            HDC mem = CreateCompatibleDC(dc);
+            HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+            HGDIOBJ old = SelectObject(mem, bmp);
+            FillRounded(mem, rc, S(12), kWinCard, kWinBorder, 1);
+            int pad = S(16), isz = S(32);
+            DrawIconEx(mem, pad, (rc.bottom - isz) / 2, app->icon_, isz, isz, 0, nullptr,
+                       DI_NORMAL);
+            SetBkMode(mem, TRANSPARENT);
+            int tx = pad + isz + S(12);
+            RECT tr{tx, S(14), rc.right - pad, S(42)};
+            HGDIOBJ of = SelectObject(mem, app->font_);
+            SetTextColor(mem, kWinText);
+            DrawTextW(mem, L"下载完成", -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            RECT sr{tx, S(42), rc.right - pad, S(68)};
+            SelectObject(mem, app->smallFont_);
+            SetTextColor(mem, kWinSub);
+            DrawTextW(mem, app->toastName_.c_str(), -1, &sr,
+                      DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+            SelectObject(mem, of);
+            BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+            SelectObject(mem, old);
+            DeleteObject(bmp);
+            DeleteDC(mem);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        case WM_TIMER:
+            KillTimer(h, 1);
+            DestroyWindow(h);
+            return 0;
+        case WM_LBUTTONUP:
+            DestroyWindow(h);
+            return 0;
+        case WM_DESTROY:
+            if (app && app->toast_ == h) app->toast_ = nullptr;
+            return 0;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
 }
 
 bool App::ConfirmExit() {
@@ -1661,10 +1766,20 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_APP_TASK_FINISHED: {
+            auto t = FindTask((int)wp);
             PumpQueue();
             RefreshList();
             UpdateButtons();
             UpdateStatus();
+            if (cfg_.notifyDone && t && t->state.load() == TS_DONE) {
+                std::wstring name;
+                {
+                    std::lock_guard<std::mutex> lk(t->mtx);
+                    name = t->output.empty() ? t->name
+                                             : fs::path(t->output).filename().wstring();
+                }
+                ShowDoneToast(name);
+            }
             return 0;
         }
         case WM_APP_TRAY:
@@ -1921,6 +2036,7 @@ struct SettingsDlgData {
     Config cfg;
     HWND hwnd = nullptr, eDir = nullptr, ePort = nullptr;
     HWND cThreads = nullptr, cMax = nullptr, chkApi = nullptr, chkClip = nullptr, chkTray = nullptr;
+    HWND chkNotify = nullptr;
     HFONT font = nullptr;
 };
 
@@ -2013,14 +2129,22 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(d->chkTray, BM_SETCHECK, d->cfg.closeToTray ? BST_CHECKED : BST_UNCHECKED,
                          0);
 
-            label(L"修改 API 端口/开关后需重启程序生效", 16, 272, 400);
+            d->chkNotify = CreateWindowExW(0, L"BUTTON", L"任务完成后弹出通知",
+                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                                           S(16), S(270), S(300), S(24), h, (HMENU)2109, inst,
+                                           nullptr);
+            SendMessageW(d->chkNotify, WM_SETFONT, (WPARAM)d->font, TRUE);
+            SendMessageW(d->chkNotify, BM_SETCHECK, d->cfg.notifyDone ? BST_CHECKED : BST_UNCHECKED,
+                         0);
+
+            label(L"修改 API 端口/开关后需重启程序生效", 16, 310, 400);
 
             HWND ok = CreateWindowExW(0, L"BUTTON", L"确定",
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                      S(340), S(310), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      S(340), S(348), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
             HWND cancel = CreateWindowExW(0, L"BUTTON", L"取消",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(310),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(348),
                                           S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
             return 0;
@@ -2051,6 +2175,8 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     SendMessageW(d->chkClip, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 d->cfg.closeToTray =
                     SendMessageW(d->chkTray, BM_GETCHECK, 0, 0) == BST_CHECKED;
+                d->cfg.notifyDone =
+                    SendMessageW(d->chkNotify, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 d->ok = true;
                 DestroyWindow(h);
                 return 0;
@@ -2103,7 +2229,7 @@ bool ShowSettingsDialog(App& app) {
     d.cfg = app.Cfg();
     RECT pr;
     GetWindowRect(app.Hwnd(), &pr);
-    int w = S(560), h = S(400);
+    int w = S(560), h = S(440);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetSettingsDlg",
@@ -2131,6 +2257,7 @@ void App::ApplySettings(const Config& c) {
     bool apiChanged = c.apiEnabled != cfg_.apiEnabled || c.port != cfg_.port;
     cfg_ = c;
     SaveConfig(cfg_);
+    if (!cfg_.notifyDone && toast_) DestroyWindow(toast_);
     UpdateStatus();
     if (apiChanged && cfg_.apiEnabled)
         MessageBoxW(hwnd_, L"本地 API 的开关或端口已修改，重启程序后生效。", L"TurboGet",
