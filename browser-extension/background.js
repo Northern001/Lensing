@@ -28,6 +28,45 @@ async function serverOnline(timeoutMs = 1500) {
   }
 }
 
+// ---- Task visibility: toolbar badge + duplicate takeover guard -----------
+const BADGE_ALARM = "tg-badge";
+
+async function listActiveTasks() {
+  try {
+    const res = await fetch(`${await apiBase()}/api/tasks`, { cache: "no-store" });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.tasks || []).filter((t) => t.state === "running" || t.state === "queued");
+  } catch (e) {
+    return [];
+  }
+}
+
+async function updateBadge() {
+  const active = await listActiveTasks();
+  try {
+    await chrome.action.setBadgeBackgroundColor({ color: "#0067C0" });
+    await chrome.action.setBadgeText({ text: active.length ? String(active.length) : "" });
+    if (active.length) await chrome.alarms.create(BADGE_ALARM, { periodInMinutes: 0.5 });
+    else await chrome.alarms.clear(BADGE_ALARM);
+  } catch (e) {
+    // badge is best-effort
+  }
+  return active.length;
+}
+
+async function findActiveTask(url) {
+  const active = await listActiveTasks();
+  return active.find((t) => t.url === url) || null;
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === BADGE_ALARM) updateBadge();
+});
+
+chrome.runtime.onStartup.addListener(() => updateBadge());
+updateBadge();
+
 function notify(title, message) {
   try {
     chrome.notifications.create("", {
@@ -53,7 +92,8 @@ async function sendDownload(url, options = {}) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || "API error");
-  notify("已交给 TurboGet", url);
+  updateBadge();
+  notify("已交给 TurboGet", `任务 #${data.id} · 进度见工具栏图标角标`);
   return data;
 }
 
@@ -104,6 +144,20 @@ chrome.downloads.onCreated.addListener(async (item) => {
       lastOfflineNotice = now;
       notify("TurboGet 未连接", "本地 serve 未启动，已保留浏览器下载。");
     }
+    return;
+  }
+
+  // Same URL already in flight: keep one task instead of stacking duplicates.
+  const existing = await findActiveTask(url);
+  if (existing) {
+    try {
+      await chrome.downloads.cancel(item.id);
+      await chrome.downloads.erase({ id: item.id });
+    } catch (e) {
+      // the download may already be gone
+    }
+    notify("TurboGet 已在下载", `同一链接由任务 #${existing.id} 处理，未重复创建。`);
+    updateBadge();
     return;
   }
 

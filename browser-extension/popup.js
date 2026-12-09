@@ -60,7 +60,17 @@ async function ping() {
   }
 }
 
+function syncBadge(tasks) {
+  if (!hasChrome || !chrome.action || !chrome.action.setBadgeText) return;
+  const active = tasks.filter((t) => t.state === "running" || t.state === "queued").length;
+  chrome.action.setBadgeBackgroundColor?.({ color: "#0067C0" });
+  chrome.action.setBadgeText({ text: active ? String(active) : "" });
+  if (active) chrome.alarms?.create("tg-badge", { periodInMinutes: 0.5 });
+  else chrome.alarms?.clear("tg-badge");
+}
+
 function renderTasks(tasks) {
+  syncBadge(tasks);
   const box = $("tasks");
   if (!tasks.length) {
     box.innerHTML = '<p class="muted">暂无任务</p>';

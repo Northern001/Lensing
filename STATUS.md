@@ -4,13 +4,13 @@
 
 ## 快照
 
-- 版本：**0.4.3-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.4.4-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`
-- 最新 Release：v0.4.3-demo（Pre-release），附带 `TurboGet-0.4.3-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`
+- 最新 Release：v0.4.4-demo（Pre-release），附带 `TurboGet-0.4.4-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 16 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **16/16**，基准 8 连接 **6.8x**
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.3**（弹窗与 GUI 统一为 Win11 浅色风格），ID `gjkcpjgebdbihimlaegegcbpekcihkic`
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.4.4**（Win11 弹窗 + 任务角标 + 同链接去重），ID `gjkcpjgebdbihimlaegegcbpekcihkic`
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
@@ -23,6 +23,7 @@
 - 0.4.1：程序图标改为透明底、淡金四束光汇聚成下载箭头（白热芯 + 光晕，无背景色块）
 - 0.4.2：GUI 按 Windows 11 重做（圆角卡片、Fluent 图标工具条、快速地址栏、圆角进度、自适应列宽）；闪烁/空闲重绘优化
 - 0.4.3：扩展弹窗同步 GUI 外观（Win11 浅色卡片、Fluent 开关、同款淡金图标）；功能与 API 不变
+- 0.4.4：接管可见性——工具栏角标显示活动任务数（运行/排队，30 秒刷新）；同一链接重复点击不重复建任务，浏览器下载取消并提示已有任务编号
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -98,7 +99,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.4.3-demo
+VERSION         0.4.4-demo
 CHANGELOG.md    版本记录
 ```
 
