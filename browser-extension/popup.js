@@ -348,62 +348,69 @@ async function scanPage(auto = false) {
   if (!tabInfo?.id || !hasChrome || !chrome.scripting) return;
   const box = $("media");
   if (!auto) box.innerHTML = '<p class="muted">检测中…</p>';
-  try {
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tabInfo.id, allFrames: true },
-      func: () => {
-        const out = new Map();
-        const pathOf = (u) => {
-          try {
-            return new URL(u).pathname.toLowerCase();
-          } catch (e) {
-            return String(u).split(/[?#]/)[0].toLowerCase();
-          }
-        };
-        const add = (u, meta) => {
-          if (!/^https?:/i.test(u || "")) return;
-          const old = out.get(u) || { url: u };
-          out.set(u, { ...old, ...(meta || {}) });
-        };
-        // Only the URL path counts: analytics URLs embed media URLs in their query.
-        try {
-          for (const e of performance.getEntriesByType("resource")) {
-            if (/\.(m3u8|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
-          }
-        } catch (e) {
-          // ignore
-        }
-        document.querySelectorAll("video, audio, source").forEach((el) => {
-          const u = el.currentSrc || el.src;
-          if (u) add(u, {});
-          el.querySelectorAll("source").forEach((s) => {
-            if (s.src) add(s.src, {});
-          });
-        });
-        // Bilibili keeps every quality (URL + width/height) in __playinfo__;
-        // use it for quality labels and to prefer the best stream.
-        try {
-          const pi = window.__playinfo__ && window.__playinfo__.data;
-          if (pi && pi.dash) {
-            for (const x of pi.dash.video || [])
-              if (x.baseUrl)
-                add(x.baseUrl, {
-                  kind: "video",
-                  width: x.width,
-                  height: x.height,
-                  bandwidth: x.bandwidth,
-                  quality: x.id,
-                });
-            for (const x of pi.dash.audio || [])
-              if (x.baseUrl)
-                add(x.baseUrl, { kind: "audio", bandwidth: x.bandwidth, quality: x.id });
-          }
-        } catch (e) {
-          // no playinfo on this page
-        }
-        return [...out.values()].slice(0, 60);
-      },
+  // Run in the page's MAIN world so we can see window.__playinfo__, including
+  // overrides installed by userscripts (e.g. Bilibili 1080p unlock scripts).
+  const scanFn = () => {
+    const out = new Map();
+    const pathOf = (u) => {
+      try {
+        return new URL(u).pathname.toLowerCase();
+      } catch (e) {
+        return String(u).split(/[?#]/)[0].toLowerCase();
+      }
+    };
+    const add = (u, meta) => {
+      if (!/^https?:/i.test(u || "")) return;
+      const old = out.get(u) || { url: u };
+      out.set(u, { ...old, ...(meta || {}) });
+    };
+    // Only the URL path counts: analytics URLs embed media URLs in their query.
+    try {
+      for (const e of performance.getEntriesByType("resource")) {
+        if (/\.(m3u8|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
+      }
+    } catch (e) {
+      // ignore
+    }
+    document.querySelectorAll("video, audio, source").forEach((el) => {
+      const u = el.currentSrc || el.src;
+      if (u) add(u, {});
+      el.querySelectorAll("source").forEach((s) => {
+        if (s.src) add(s.src, {});
+      });
     });
+    // Bilibili keeps every quality (URL + width/height) in __playinfo__;
+    // use it for quality labels and to prefer the best stream.
+    try {
+      const pi = window.__playinfo__ && window.__playinfo__.data;
+      if (pi && pi.dash) {
+        for (const x of pi.dash.video || [])
+          if (x.baseUrl)
+            add(x.baseUrl, {
+              kind: "video",
+              width: x.width,
+              height: x.height,
+              bandwidth: x.bandwidth,
+              quality: x.id,
+            });
+        for (const x of pi.dash.audio || [])
+          if (x.baseUrl)
+            add(x.baseUrl, { kind: "audio", bandwidth: x.bandwidth, quality: x.id });
+      }
+    } catch (e) {
+      // no playinfo on this page
+    }
+    return [...out.values()].slice(0, 60);
+  };
+  try {
+    const target = { tabId: tabInfo.id, allFrames: true };
+    let results;
+    try {
+      results = await chrome.scripting.executeScript({ target, world: "MAIN", func: scanFn });
+    } catch (e) {
+      // Fallback for browsers without MAIN-world injection.
+      results = await chrome.scripting.executeScript({ target, func: scanFn });
+    }
     const found = [];
     for (const r of results || []) for (const e of r?.result || []) found.push(e);
     const map = new Map(scanEntries.map((e) => [e.url, e]));
