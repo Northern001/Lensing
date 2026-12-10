@@ -263,7 +263,7 @@ function renderMedia(list) {
     const q = qualityText(pair.video);
     const low =
       pair.video.height && pair.video.height <= 480
-        ? ` · <span class="warn">当前只抓到 ${q}；登录 B 站并在播放器选 1080P 后重新播放</span>`
+        ? ` · <span class="warn">当前只抓到 ${q}；登录站点并在播放器选 1080P 后重新播放</span>`
         : "";
     html += `<div class="task pair">
       <div class="task-head">

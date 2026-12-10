@@ -1,8 +1,8 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.7.3-demo（演示版）** · 2026-12-10。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.7.4-demo（演示版）** · 2026-12-10。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）；0.6 起支持 HLS/m3u8 视频流下载；0.7 起扩展会像「猫抓」一样自动嗅探网页媒体，B 站这类音视频分轨的站点可配对下载并调用 ffmpeg 合并为 MP4。
+一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）；0.6 起支持 HLS/m3u8 视频流下载；0.7 起扩展会像「猫抓」一样自动嗅探网页媒体，支持 HLS/DASH 等分离音视频流的网页配对下载，并可调用 ffmpeg 合并为 MP4。
 
 ![progress](docs/screenshots/progress.png)
 
@@ -32,12 +32,12 @@
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
 | 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测，0.7.0 网页媒体嗅探） | ✅ 0.2 |
 | HLS/m3u8 视频下载（0.6.0）：master/media 播放列表、AES-128、fMP4、byte-range | ✅ |
-| 网页媒体嗅探（0.7.0–0.7.3）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；B 站视频+音频 `.m4s` 配对、显示画质（1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容 B 站 1080P 油猴脚本；B 站页面会主动请求 qn=120 探测 4K/高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
+| 网页媒体嗅探（0.7.0–0.7.4）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 桌面 GUI（0.4；0.4.2 起 Win11 风格重做；0.4.5 起显示扩展任务；0.5.0 持久化/详情/多选/批量/剩余时间）：工具条 + 快速地址栏、圆角卡片/进度、托盘、内置 API | ✅ |
 
 ## 安装与运行
 
-**环境：** Windows 10/11，MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。B 站等音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `TURBOGET_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
+**环境：** Windows 10/11，MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `TURBOGET_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
 
 ```bash
 # 构建（在项目根目录）
@@ -100,9 +100,9 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.7.3-demo-win64.zip
+Unblock-File .\TurboGet-0.7.4-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.7.3-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.7.4-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -212,7 +212,7 @@ Get-FileHash .\TurboGet-0.7.3-demo-win64.zip -Algorithm SHA256   # 与 Release �
 
 ![tests](docs/screenshots/tests.png)
 
-浏览器接管（0.2）：扩展弹窗（Win11 风格；0.7.1 起自动嗅探页面媒体、显示 1080P/480P 画质，B 站视频+音频可配对合并下载；另有 `serve` 控制台截图）：
+浏览器接管（0.2）：扩展弹窗（Win11 风格；0.7.1 起自动嗅探页面媒体、显示画质，分离音视频可配对合并下载；另有 `serve` 控制台截图）：
 
 ![extension](docs/screenshots/extension.png)
 
@@ -287,10 +287,11 @@ py tests/run_tests.py
 | 0.5.3（已完成） | 进度条丝滑化：下载中约 30 fps、缓动插值与亚像素宽度 |
 | 0.5.4（已完成） | 单实例：重复启动只激活已有窗口，完成提示不再叠加 |
 | 0.6.0（已完成） | HLS/m3u8 视频下载（AES-128/fMP4/byte-range）＋扩展页面媒体检测 |
-| 0.7.0（已完成） | 扩展 webRequest 网页媒体嗅探（Referer/UA/Cookie）；B 站 `.m4s` 音视频配对，ffmpeg 合并 MP4 |
+| 0.7.0（已完成） | 扩展 webRequest 网页媒体嗅探（Referer/UA/Cookie）；分离音视频 `.m4s` 配对，ffmpeg 合并 MP4 |
 | 0.7.1（已完成） | 修复统计 URL 被当视频（2 字节 `ok`）；按 URL 路径判定媒体；显示 1080P/480P 并优先高分辨率；异常响应直接报错 |
 | 0.7.2（已完成） | 扫描改到页面主世界（MAIN world），读取油猴脚本改写后的 `__playinfo__`；不支持时回退 |
-| 0.7.3（已完成） | B 站 4K/高画质探测：playurl `qn=120`，页面只播 1080P 也能列出账号可用的最高画质 |
+| 0.7.3（已完成） | 高画质/4K 探测：playurl `qn=120`，页面只播 1080P 也能列出账号可用的最高画质 |
+| 0.7.4（已完成） | 文档与介绍措辞通用化：突出「网页媒体嗅探 / HLS/DASH / 音视频合并」定位 |
 | 0.5 | 可靠性：ETag/If-Range、代理/Cookie、API token；动态细分、限速、bench_report |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -298,7 +299,7 @@ py tests/run_tests.py
 
 - **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
 - **GUI 任务不持久：** 任务列表只在内存中，重启后清空；但已写入磁盘的 `.tgstate` 允许用 CLI 或重新添加同一 URL 续传（后续版本会把任务列表存盘）。
-- **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此 B 站等防盗链站点可直接下载；命令行仍可用 `--header` 手动指定。
+- **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；命令行仍可用 `--header` 手动指定。
 - **代理：** 走 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的规则。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
@@ -330,7 +331,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.7.3-demo）
+├── VERSION               # 版本号单一来源（0.7.4-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
