@@ -482,6 +482,102 @@ void TGButtonPaint(HWND h, TGButtonData* d, HDC hdc) {
     }
 }
 
+// Owner-drawn dialog buttons (OK/Cancel/Paste/Browse). Keeps standard button
+// behavior (Enter/Esc, focus, disabled) while matching the flat rounded look
+// of the main window instead of the classic 3D Win32 buttons.
+void DrawOwnerButton(const DRAWITEMSTRUCT* dis, HFONT font, int px) {
+    if (!dis || dis->CtlType != ODT_BUTTON) return;
+    const bool primary = dis->CtlID == IDOK;
+    const bool disabled = (dis->itemState & ODS_DISABLED) != 0;
+    const bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+    const bool focus = (dis->itemState & ODS_FOCUS) != 0;
+    const bool hover = GetPropW(dis->hwndItem, L"tgHover") != nullptr;
+    RECT rc;
+    if (!GetClientRect(dis->hwndItem, &rc)) return;
+    const int radius = S(7);
+    const COLORREF fill =
+        primary ? (disabled ? RGB(205, 205, 205)
+                             : pressed ? kWinAccentPress
+                             : hover ? kWinAccentHover : kWinAccent)
+                : (disabled ? RGB(248, 248, 248)
+                            : pressed ? kWinPress
+                            : hover ? kWinHover : kWinCard);
+    const COLORREF border = primary ? fill : (disabled ? RGB(232, 232, 232) : kWinBorder);
+    const COLORREF fg = disabled ? kWinDisabled : (primary ? RGB(255, 255, 255) : kWinText);
+    wchar_t text[256] = {0};
+    GetWindowTextW(dis->hwndItem, text, 256);
+    if (d2d::Begin(dis->hDC, rc.right, rc.bottom)) {
+        d2d::FillRect(rc, kWinBg);
+        d2d::FillRound(rc, radius, fill);
+        d2d::StrokeRound(rc, radius, border, 1.0f);
+        d2d::Text(text, rc, fg, px, false, 1, 1, true);
+        if (focus) {
+            RECT fr = rc;
+            InflateRect(&fr, -S(3), -S(3));
+            d2d::StrokeRound(fr, radius - 2, primary ? RGB(255, 255, 255) : kWinAccent, 1.0f);
+        }
+        d2d::End();
+        return;
+    }
+    HBRUSH bg = CreateSolidBrush(kWinBg);
+    FillRect(dis->hDC, &rc, bg);
+    DeleteObject(bg);
+    FillRounded(dis->hDC, rc, radius, fill, border, 1);
+    SetBkMode(dis->hDC, TRANSPARENT);
+    SetTextColor(dis->hDC, fg);
+    HGDIOBJ old = SelectObject(dis->hDC, font);
+    DrawTextW(dis->hDC, text, -1, &rc,
+              DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    SelectObject(dis->hDC, old);
+    if (focus) {
+        RECT fr = rc;
+        InflateRect(&fr, -S(3), -S(3));
+        StrokeRounded(dis->hDC, fr, radius - 2, primary ? RGB(255, 255, 255) : kWinAccent, 1);
+    }
+}
+
+constexpr int kDialogFontPx = 17;
+
+HBRUSH DialogBgBrush() {
+    static HBRUSH brush = CreateSolidBrush(kWinBg);
+    return brush;
+}
+
+LRESULT CALLBACK DialogBtnSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR,
+                                   DWORD_PTR) {
+    if (msg == WM_MOUSEMOVE) {
+        if (!GetPropW(h, L"tgHover")) {
+            SetPropW(h, L"tgHover", (HANDLE)1);
+            TRACKMOUSEEVENT tme{};
+            tme.cbSize = sizeof(tme);
+            tme.dwFlags = TME_LEAVE;
+            tme.hwndTrack = h;
+            TrackMouseEvent(&tme);
+            InvalidateRect(h, nullptr, TRUE);
+        }
+    } else if (msg == WM_MOUSELEAVE) {
+        RemovePropW(h, L"tgHover");
+        InvalidateRect(h, nullptr, TRUE);
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
+void TrackDialogButton(HWND h) {
+    if (h) SetWindowSubclass(h, DialogBtnSubclass, 1, 0);
+}
+
+// Owner-drawn default buttons are not recognized by IsDialogMessage, so the
+// dialog edits route Enter to IDOK explicitly.
+LRESULT CALLBACK DialogEditReturnSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR,
+                                          DWORD_PTR) {
+    if (msg == WM_KEYDOWN && wp == VK_RETURN) {
+        SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), 0);
+        return 0;
+    }
+    if (msg == WM_CHAR && (wp == L'\r' || wp == L'\n')) return 0;
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
 void TGButtonFire(HWND h, TGButtonData* d) {
     if (d) SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(d->id, BN_CLICKED), (LPARAM)h);
 }
@@ -2416,6 +2512,7 @@ struct DetailsDlgData {
     int key = 0;
     std::wstring text;
     HWND edit = nullptr;
+    HFONT font = nullptr;
 };
 
 LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
@@ -2429,7 +2526,10 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CREATE: {
             d = (DetailsDlgData*)GetWindowLongPtrW(h, GWLP_USERDATA);
             HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
-            HFONT f = d->app->Font();
+            d->font = CreateFontW(-kDialogFontPx, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                  DEFAULT_PITCH, L"Microsoft YaHei UI");
+            HFONT f = d->font ? d->font : d->app->Font();
             auto mk = [&](const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y,
                           int w, int hh, int id) {
                 HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y),
@@ -2440,17 +2540,31 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             mk(L"STATIC", T(L"任务详情"), SS_LEFT, 16, 12, 200, 24, 0);
             d->edit = mk(L"EDIT", d->text.c_str(),
                          ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_BORDER, 16, 48, 500, 280, 0);
-            HWND retry = mk(L"BUTTON", T(L"继续 / 重试"), 0, 16, 344, 110, 32, 2201);
+            HWND retry = mk(L"BUTTON", T(L"继续 / 重试"),
+                            WS_TABSTOP | BS_OWNERDRAW, 16, 344, 110, 32, 2201);
+            TrackDialogButton(retry);
             RowData r;
             d->app->GetRow(d->key, r);
             EnableWindow(retry, (d->key > 0 && (r.state == TS_PAUSED || r.state == TS_ERROR)) ||
                                     (d->key < 0 && (r.state == TS_CANCELLED || r.state == TS_ERROR)));
-            mk(L"BUTTON", T(L"打开文件"), 0, 136, 344, 100, 32, 2202);
-            mk(L"BUTTON", T(L"复制地址"), 0, 246, 344, 100, 32, 2203);
-            mk(L"BUTTON", T(L"关闭"), BS_DEFPUSHBUTTON, 420, 344, 96, 32, IDOK);
+            TrackDialogButton(mk(L"BUTTON", T(L"打开文件"),
+                                 WS_TABSTOP | BS_OWNERDRAW, 136, 344, 100, 32, 2202));
+            TrackDialogButton(mk(L"BUTTON", T(L"复制地址"),
+                                 WS_TABSTOP | BS_OWNERDRAW, 246, 344, 100, 32, 2203));
+            TrackDialogButton(mk(L"BUTTON", T(L"关闭"),
+                                 WS_TABSTOP | BS_DEFPUSHBUTTON | BS_OWNERDRAW, 420, 344, 96,
+                                 32, IDOK));
             SetWindowTextW(h, T(L"任务详情"));
             SetTimer(h, 1, 500, nullptr);
             return 0;
+        }
+        case WM_CTLCOLORSTATIC:
+            SetBkColor((HDC)wp, kWinBg);
+            return (LRESULT)DialogBgBrush();
+        case WM_DRAWITEM: {
+            auto* dis = (DRAWITEMSTRUCT*)lp;
+            DrawOwnerButton(dis, d->font, kDialogFontPx);
+            return TRUE;
         }
         case WM_COMMAND: {
             int id = LOWORD(wp);
@@ -2938,7 +3052,7 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             d->hwnd = h;
             SetWindowTextW(h, T(L"新建下载"));
             HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
-            d->font = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+            d->font = CreateFontW(-kDialogFontPx, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                   DEFAULT_PITCH, L"Microsoft YaHei UI");
             auto label = [&](const wchar_t* text, int x, int y, int w, int hgt = 22) {
@@ -2952,20 +3066,25 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                                          S(x), S(y), S(w), S(30), h, (HMENU)(INT_PTR)id, inst,
                                          nullptr);
                 SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
+                SetWindowSubclass(c, DialogEditReturnSubclass, 2, 0);
                 return c;
             };
             label(T(L"下载地址"), 16, 16, 300);
             d->eUrl = edit(2001, 16, 40, 486, d->url);
-            HWND paste = CreateWindowExW(0, L"BUTTON", T(L"粘贴"), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+            HWND paste = CreateWindowExW(0, L"BUTTON", T(L"粘贴"),
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
                                          S(512), S(40), S(108), S(30), h, (HMENU)2002, inst, nullptr);
             SendMessageW(paste, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(paste);
 
             label(T(L"保存到"), 16, 82, 300);
             d->eDir = edit(2003, 16, 106, 486, d->dir);
             HWND browse = CreateWindowExW(0, L"BUTTON", T(L"浏览..."),
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(512), S(106), S(108),
-                                          S(30), h, (HMENU)2004, inst, nullptr);
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                          S(512), S(106), S(108), S(30), h, (HMENU)2004, inst,
+                                          nullptr);
             SendMessageW(browse, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(browse);
 
             label(T(L"连接数"), 16, 148, 110);
             d->cThreads = CreateWindowExW(0, L"COMBOBOX", L"",
@@ -2996,17 +3115,30 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             d->eRef = edit(2007, 322, 172, 278, d->referer);
 
             HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
-                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                      S(420), S(250), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON |
+                                          BS_OWNERDRAW,
+                                      S(430), S(250), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(ok);
             HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(520), S(250),
-                                          S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                          S(530), S(250), S(90), S(32), h, (HMENU)IDCANCEL, inst,
+                                          nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(cancel);
 
             SetFocus(d->eUrl);
             SendMessageW(d->eUrl, EM_SETSEL, 0, -1);
             return 0;
+        }
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+            SetBkColor((HDC)wp, kWinBg);
+            return (LRESULT)DialogBgBrush();
+        case WM_DRAWITEM: {
+            auto* dis = (DRAWITEMSTRUCT*)lp;
+            DrawOwnerButton(dis, d->font, kDialogFontPx);
+            return TRUE;
         }
         case WM_COMMAND: {
             int id = LOWORD(wp);
@@ -3150,7 +3282,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             d->hwnd = h;
             SetWindowTextW(h, T(L"设置"));
             HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
-            d->font = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+            d->font = CreateFontW(-kDialogFontPx, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                   DEFAULT_PITCH, L"Microsoft YaHei UI");
             auto label = [&](const wchar_t* text, int x, int y, int w, int hgt = 22) {
@@ -3164,14 +3296,17 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                                          S(x), S(y), S(w), S(30), h, (HMENU)(INT_PTR)id, inst,
                                          nullptr);
                 SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
+                SetWindowSubclass(c, DialogEditReturnSubclass, 2, 0);
                 return c;
             };
             label(T(L"默认下载目录"), 16, 16, 600);
             d->eDir = edit(2101, 16, 40, 470, d->cfg.dir);
             HWND browse = CreateWindowExW(0, L"BUTTON", T(L"浏览..."),
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(496), S(40), S(125),
-                                          S(30), h, (HMENU)2102, inst, nullptr);
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                          S(496), S(40), S(125), S(30), h, (HMENU)2102, inst,
+                                          nullptr);
             SendMessageW(browse, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(browse);
 
             label(T(L"默认连接数"), 16, 86, 230);
             d->cThreads = CreateWindowExW(0, L"COMBOBOX", L"",
@@ -3292,14 +3427,27 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
-                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                      S(440), S(532), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON |
+                                          BS_OWNERDRAW,
+                                      S(430), S(532), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(ok);
             HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(540), S(532),
-                                          S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                          S(530), S(532), S(90), S(32), h, (HMENU)IDCANCEL, inst,
+                                          nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(cancel);
             return 0;
+        }
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+            SetBkColor((HDC)wp, kWinBg);
+            return (LRESULT)DialogBgBrush();
+        case WM_DRAWITEM: {
+            auto* dis = (DRAWITEMSTRUCT*)lp;
+            DrawOwnerButton(dis, d->font, kDialogFontPx);
+            return TRUE;
         }
         case WM_COMMAND: {
             int id = LOWORD(wp);
