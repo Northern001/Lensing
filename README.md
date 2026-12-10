@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.10.1-demo** · Windows 10/11 · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.10.2-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -49,7 +49,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 ## 安装与运行
 
-**环境：** Windows 10/11，MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `TURBOGET_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
+**环境：** Windows 10/11 x64（win64；构建目标 x86_64-w64-mingw32，Makefile 带 64 位守卫，不支持 32 位 Windows），MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `TURBOGET_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
 
 ```bash
 # 构建（在项目根目录）
@@ -124,9 +124,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.10.1-demo-win64.zip
+Unblock-File .\TurboGet-0.10.2-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.10.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.10.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -333,12 +333,13 @@ py tests/run_tests.py
 | 0.9.0（已完成） | 可靠性：ETag/If-Range 安全续传、代理/Cookie、API 令牌；调度：限速、动态细分、bench_report |
 | 0.10.0（已完成） | 体验：网页悬浮浮条、页面链接批量、通配符批量、完成动作；协议：HTTP/2+IPv6、站点登录认证 |
 | 0.10.1（已完成） | 修复浮条在桌面程序未运行时只报 Failed to fetch：扩展经 native messaging 自动拉起 GUI 并重试 |
+| 0.10.2（已完成） | 平台表述全面统一为 Windows x64（win64）：README/About/CLI help/关于对话框；Makefile 增加 64 位构建守卫 |
 | 0.5 | HLS 分片并发/续传、DASH MPD、连接数自适应（threads-min/max）、跨进程文件名预留、安全测试、Site Grabber |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
 
-- **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
+- **仅 Windows x64（win64）：** 发布包只有 64 位构建（x86_64-w64-mingw32），32 位 Windows 无法运行；网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
 - **HLS 任务不可续传：** 中断后从头开始；普通文件任务支持断点续传（0.9.0 起带 ETag/If-Range 校验）。
 - **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；命令行仍可用 `--header` 手动指定。
 - **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` 或 GUI 设置显式指定（注意 WinHTTP 对纯回环地址会自动绕过代理）。
@@ -377,7 +378,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.10.1-demo）
+├── VERSION               # 版本号单一来源（0.10.2-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

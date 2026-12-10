@@ -4,6 +4,11 @@ LDFLAGS ?= -static -static-libgcc -static-libstdc++
 LDLIBS = -lwinhttp -lshell32 -lws2_32 -lbcrypt
 WINDRES ?= windres
 
+# TurboGet is 64-bit Windows only (win64).
+ifneq ($(findstring x86_64,$(shell $(CXX) -dumpmachine 2>/dev/null)),x86_64)
+$(error TurboGet targets 64-bit Windows only: use x86_64-w64-mingw32-g++)
+endif
+
 VERSION := $(strip $(shell cat VERSION))
 CXXFLAGS += -DTG_VERSION=\"$(VERSION)\" -DUNICODE -D_UNICODE -MMD -MP
 

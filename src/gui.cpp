@@ -2454,7 +2454,8 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 case CMD_ABOUT: {
                     std::wstring text = L"TurboGet 下载管理器\n版本 " +
                                         util::U82W(tg::kVersion) +
-                                        L"\n\n多连接分段下载 · 断点续传 · 浏览器接管";
+                                        L"\n\n多连接分段下载 · 断点续传 · 浏览器接管" +
+                                        L"\n平台：Windows 10/11 x64（win64）";
                     MessageBoxW(hwnd_, text.c_str(), L"关于 TurboGet", MB_OK | MB_ICONINFORMATION);
                     break;
                 }

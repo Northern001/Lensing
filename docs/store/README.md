@@ -19,7 +19,7 @@
 **详细描述**：
 
 ```text
-TurboGet 下载助手是桌面下载器 TurboGet 的浏览器桥接扩展，需要先在本机运行 TurboGet（Windows）。
+TurboGet 下载助手是桌面下载器 TurboGet 的浏览器桥接扩展，需要先在本机运行 TurboGet（Windows x64 / win64）。
 
 功能：
 • 接管浏览器下载：浏览器新建的 http(s) 下载自动转交给本机 TurboGet，多连接分段加速。

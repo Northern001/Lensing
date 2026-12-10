@@ -20,6 +20,7 @@ void PrintUsage() {
     std::string u =
         "TurboGet " + std::string(tg::kVersion) +
         " - multi-connection segmented downloader\n"
+        "Platform: Windows 10/11 x64 (win64)\n"
         "\n"
         "Usage:\n"
         "  turboget <url> [options]\n"

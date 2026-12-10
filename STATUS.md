@@ -4,10 +4,11 @@
 
 ## 快照
 
-- 版本：**0.10.1-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.10.2-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`
-- 最新 Release：v0.10.1-demo（Pre-release），附带 `TurboGet-0.10.1-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`
+- 最新 Release：v0.10.2-demo（Pre-release），附带 `TurboGet-0.10.2-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 31 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **31/31**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.10.1**（浮条自动拉起 + 页面链接批量 + 令牌输入 + nativeMessaging），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条
@@ -40,6 +41,7 @@
 - 0.7.3：B 站 4K 探测——主世界读 `__INITIAL_STATE__` 的 bvid/cid，带页面 cookie 请求 playurl `qn=120&fnval=4048&fourk=1&platform=pc&high_quality=1`，把返回的全部画质加入列表；页面只播 1080P 也能选 4K（需账号权限）。4K 仍走 m4s 分段+ffmpeg；平台/UP 水印属源内容
 - 0.7.4：README/扩展 manifest 描述/扩展 README/弹窗提示去掉 B 站专属表述，统一为「网页媒体嗅探 / HLS/DASH / 分离音视频配对合并」；功能不变
 - 0.8.1：全仓库去 IDM 措辞：README/仓库描述/扩展 README/CHANGELOG/quickstart/STATUS/SUBMISSION/CLI help；内部菜单 IDM_*→CMD_*；功能不变，22/22
+- 0.10.2：平台表述全面统一为 Windows x64（win64）——README 顶部/环境/局限、GUI「关于」、CLI help、商店说明；Makefile 增加 64 位构建守卫（非 x86_64 直接报错）。测试 31/31
 - 0.10.1：修复浮条 “Failed to fetch”——扩展经 native messaging（com.turboget.host）自动拉起 gui 并重试；GUI 启动时写 manifest+HKCU 注册（Edge/Chrome），并识别 Edge 传入的 `chrome-extension://…` 首参为 host 模式（manifest 不能自定义参数）；sendDownload/接管/弹窗提交同一路径重试一次；令牌 401 与启动失败有明确文案。扩展 0.10.1（nativeMessaging 权限）。测试 31/31（此链路人工实测：关掉 GUI 点浮条 → GUI 自启 → 任务完成）
 - 0.10.0：体验与协议补齐——①网页悬浮浮条（floating.js，跟随最大 video，后台选最佳流并投递）；②弹窗「页面链接」批量扫描/勾选/提交；③通配符批量 `[001-200]`（CLI/GUI，上限 1000，--output 互斥）；④完成动作 `--on-complete shutdown|sleep|run:<cmd>` 与 GUI「全部完成后」（命令等执行完）；⑤所有请求协商 HTTP/2（探测行回显），IPv6 `::1` 实测；⑥`--user user:pass` 401 挑战后按方案重放（Basic/Digest/NTLM/Negotiate）。测试 31/31（新增通配符/认证/IPv6/完成动作）
 - 0.9.0：可靠性 + 调度收尾——①ETag/Last-Modified 写入 `.tgstate`，续传前比对、分片带 `If-Range`，资源变化拒绝续传（退出码 2，提示 --force）；②`--limit`（CLI/GUI/API/serve 默认值）共享排程限速，多连接合计严格不超限，HLS 分段同样受限；③`--proxy`（会话级 WinHTTP 代理，注意回环地址会被 WinHTTP 绕过）与 `--cookie`/`cookie=`；④API 令牌 `--token`（所有调用需 `token=`，否则 401；扩展弹窗新增令牌输入）；⑤动态细分：队列见底时大区间折半给空闲连接，chunk 可由多个子区间拼完；⑥`tests/bench_report.py` 矩阵报告。27/27（新增 5 例：ETag 变更拒绝、限速、令牌、细分、代理转发）
