@@ -30,7 +30,7 @@ TurboGet {{VERSION}} 免安装包（Windows x64）
 
 注意
    - 仅 Windows 10/11 x64；程序为静态链接，无需安装运行时
-   - 与 IDM 的浏览器接管二选一，避免互相抢下载
+   - 与其它浏览器接管扩展二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
    - GUI 任务列表只在内存中（重启不保留）；浏览器扩展的任务暂不显示在 GUI 列表
    - 详细说明见 README.md 与 browser-extension/README.md

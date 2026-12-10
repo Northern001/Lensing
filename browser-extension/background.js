@@ -127,7 +127,7 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
   }
 });
 
-// IDM-style takeover: cancel the browser download and re-route it.
+// Browser download takeover: cancel the browser download and re-route it.
 let lastOfflineNotice = 0;
 
 chrome.downloads.onCreated.addListener(async (item) => {

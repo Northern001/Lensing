@@ -18,7 +18,7 @@ namespace {
 void PrintUsage() {
     std::string u =
         "TurboGet " + std::string(tg::kVersion) +
-        " - multi-connection segmented downloader (IDM-style)\n"
+        " - multi-connection segmented downloader\n"
         "\n"
         "Usage:\n"
         "  turboget <url> [options]\n"

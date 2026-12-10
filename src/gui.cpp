@@ -56,19 +56,19 @@ enum ControlId {
     IDC_STATUS = 1101,
     IDC_QUICKEDIT = 1102,
     IDC_QUICKGO = 1103,
-    IDM_ABOUT = 1200,
-    IDM_CHECK_UPDATE,
-    IDM_EXIT,
-    IDM_TASK_STARTALL = 1210,
-    IDM_TASK_PAUSEALL,
-    IDM_TASK_CLEARDONE,
-    IDM_CTX_OPEN = 1300,
-    IDM_CTX_DIR,
-    IDM_CTX_COPY,
-    IDM_CTX_DETAILS,
-    IDM_CTX_REDL,
-    IDM_CTX_DEL,
-    IDM_CTX_DELFILE,
+    CMD_ABOUT = 1200,
+    CMD_CHECK_UPDATE,
+    CMD_EXIT,
+    CMD_TASK_STARTALL = 1210,
+    CMD_TASK_PAUSEALL,
+    CMD_TASK_CLEARDONE,
+    CMD_CTX_OPEN = 1300,
+    CMD_CTX_DIR,
+    CMD_CTX_COPY,
+    CMD_CTX_DETAILS,
+    CMD_CTX_REDL,
+    CMD_CTX_DEL,
+    CMD_CTX_DELFILE,
 };
 
 enum TaskState { TS_QUEUED = 0, TS_RUNNING, TS_PAUSED, TS_DONE, TS_ERROR, TS_CANCELLED };
@@ -864,21 +864,21 @@ void App::CreateMenuBar() {
     HMENU menu = CreateMenu();
     HMENU task = CreatePopupMenu();
     AppendMenuW(task, MF_STRING, IDC_ADD, L"新建下载(&N)");
-    AppendMenuW(task, MF_STRING, IDM_TASK_STARTALL, L"全部开始(&S)");
-    AppendMenuW(task, MF_STRING, IDM_TASK_PAUSEALL, L"全部暂停(&A)");
+    AppendMenuW(task, MF_STRING, CMD_TASK_STARTALL, L"全部开始(&S)");
+    AppendMenuW(task, MF_STRING, CMD_TASK_PAUSEALL, L"全部暂停(&A)");
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(task, MF_STRING, IDC_RESUME, L"继续(&R)");
     AppendMenuW(task, MF_STRING, IDC_PAUSE, L"暂停(&P)");
-    AppendMenuW(task, MF_STRING, IDM_CTX_DETAILS, L"任务详情(&I)");
+    AppendMenuW(task, MF_STRING, CMD_CTX_DETAILS, L"任务详情(&I)");
     AppendMenuW(task, MF_STRING, IDC_REMOVE, L"删除任务(&D)");
-    AppendMenuW(task, MF_STRING, IDM_TASK_CLEARDONE, L"清除已完成任务(&C)");
+    AppendMenuW(task, MF_STRING, CMD_TASK_CLEARDONE, L"清除已完成任务(&C)");
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(task, MF_STRING, IDM_EXIT, L"退出(&X)");
+    AppendMenuW(task, MF_STRING, CMD_EXIT, L"退出(&X)");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)task, L"任务(&T)");
 
     HMENU help = CreatePopupMenu();
-    AppendMenuW(help, MF_STRING, IDM_CHECK_UPDATE, L"检查更新(&U)");
-    AppendMenuW(help, MF_STRING, IDM_ABOUT, L"关于 TurboGet(&A)");
+    AppendMenuW(help, MF_STRING, CMD_CHECK_UPDATE, L"检查更新(&U)");
+    AppendMenuW(help, MF_STRING, CMD_ABOUT, L"关于 TurboGet(&A)");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, L"帮助(&H)");
     SetMenu(hwnd_, menu);
 }
@@ -1801,20 +1801,20 @@ void App::RemoveTray() {
 void App::ShowTrayMenu() {
     if (!trayAdded_) return;
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, IDM_CTX_OPEN, L"显示主窗口");
-    AppendMenuW(m, MF_STRING, IDM_CHECK_UPDATE, L"检查更新");
+    AppendMenuW(m, MF_STRING, CMD_CTX_OPEN, L"显示主窗口");
+    AppendMenuW(m, MF_STRING, CMD_CHECK_UPDATE, L"检查更新");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, IDM_EXIT, L"退出");
+    AppendMenuW(m, MF_STRING, CMD_EXIT, L"退出");
     POINT pt;
     GetCursorPos(&pt);
     SetForegroundWindow(hwnd_);
     int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd_, nullptr);
     DestroyMenu(m);
-    if (cmd == IDM_CTX_OPEN) {
+    if (cmd == CMD_CTX_OPEN) {
         ShowWindow(hwnd_, SW_SHOW);
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
-    } else if (cmd == IDM_EXIT) {
+    } else if (cmd == CMD_EXIT) {
         exiting_ = true;
         PostMessageW(hwnd_, WM_CLOSE, 0, 0);
     }
@@ -2276,25 +2276,25 @@ void App::ShowContextMenu(int x, int y) {
     RowData r;
     if (!GetRow(SelectedKey(), r)) return;
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, IDM_CTX_OPEN, L"打开文件");
-    AppendMenuW(m, MF_STRING, IDM_CTX_DIR, L"打开所在目录");
-    AppendMenuW(m, MF_STRING, IDM_CTX_COPY, L"复制下载地址");
-    AppendMenuW(m, MF_STRING, IDM_CTX_DETAILS, L"任务详情");
+    AppendMenuW(m, MF_STRING, CMD_CTX_OPEN, L"打开文件");
+    AppendMenuW(m, MF_STRING, CMD_CTX_DIR, L"打开所在目录");
+    AppendMenuW(m, MF_STRING, CMD_CTX_COPY, L"复制下载地址");
+    AppendMenuW(m, MF_STRING, CMD_CTX_DETAILS, L"任务详情");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING | ((!r.api && r.state != TS_DONE) ? 0 : MF_GRAYED), IDM_CTX_REDL,
+    AppendMenuW(m, MF_STRING | ((!r.api && r.state != TS_DONE) ? 0 : MF_GRAYED), CMD_CTX_REDL,
                 L"重新下载");
-    AppendMenuW(m, MF_STRING, IDM_CTX_DEL, L"删除任务");
-    AppendMenuW(m, MF_STRING, IDM_CTX_DELFILE, L"删除任务和文件");
+    AppendMenuW(m, MF_STRING, CMD_CTX_DEL, L"删除任务");
+    AppendMenuW(m, MF_STRING, CMD_CTX_DELFILE, L"删除任务和文件");
     int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     switch (cmd) {
-        case IDM_CTX_OPEN: OpenSelected(false); break;
-        case IDM_CTX_DIR: OpenSelected(true); break;
-        case IDM_CTX_COPY: CopySelectedUrl(); break;
-        case IDM_CTX_DETAILS: ShowDetails(SelectedKey()); break;
-        case IDM_CTX_REDL: RedownloadSelected(); break;
-        case IDM_CTX_DEL: RemoveSelected(false); break;
-        case IDM_CTX_DELFILE: {
+        case CMD_CTX_OPEN: OpenSelected(false); break;
+        case CMD_CTX_DIR: OpenSelected(true); break;
+        case CMD_CTX_COPY: CopySelectedUrl(); break;
+        case CMD_CTX_DETAILS: ShowDetails(SelectedKey()); break;
+        case CMD_CTX_REDL: RedownloadSelected(); break;
+        case CMD_CTX_DEL: RemoveSelected(false); break;
+        case CMD_CTX_DELFILE: {
             if (MessageBoxW(hwnd_, L"同时删除已下载的文件和续传状态？", L"TurboGet",
                             MB_YESNO | MB_ICONWARNING) == IDYES)
                 RemoveSelected(true);
@@ -2341,10 +2341,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 case IDC_REMOVE: RemoveSelected(false); break;
                 case IDC_OPENFILE: OpenSelected(false); break;
                 case IDC_OPENDIR: OpenSelected(true); break;
-                case IDM_TASK_STARTALL: StartAll(); break;
-                case IDM_TASK_PAUSEALL: PauseAll(); break;
-                case IDM_TASK_CLEARDONE: ClearDone(); break;
-                case IDM_CTX_DETAILS: ShowDetails(SelectedKey()); break;
+                case CMD_TASK_STARTALL: StartAll(); break;
+                case CMD_TASK_PAUSEALL: PauseAll(); break;
+                case CMD_TASK_CLEARDONE: ClearDone(); break;
+                case CMD_CTX_DETAILS: ShowDetails(SelectedKey()); break;
                 case IDC_SETTINGS: {
                     ShowSettingsDialog(*this);
                     break;
@@ -2365,11 +2365,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     SetFocus(list_);
                     break;
                 }
-                case IDM_EXIT:
+                case CMD_EXIT:
                     exiting_ = true;
                     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
                     break;
-                case IDM_ABOUT: {
+                case CMD_ABOUT: {
                     std::wstring text = L"TurboGet 下载管理器\n版本 " +
                                         util::U82W(tg::kVersion) +
                                         L"\n\n多连接分段下载 · 断点续传 · 浏览器接管";
