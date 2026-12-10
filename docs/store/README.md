@@ -6,7 +6,8 @@
 
 - `privacy.md` — 隐私政策（商店必填，公开 URL 可用 GitHub 页面）
 - `screenshots/` — 商店截图（1280×800）
-- `icon300.png` — 商店图标（300×300，由 128px 图标放大）
+- `icon300.png` — 商店图标（300×300，从 1024px 母版缩放，黑色圆角底，清晰版；推荐）
+- `icon300_transparent.png` — 透明底备选（从 256px 图标缩放）
 - `../dist/TurboGet-extension-<版本>.zip` — 商店上传包（只含运行文件）
 
 ## 商店信息（可直接复制）
