@@ -128,7 +128,15 @@ async function refreshTasks() {
 
 let tabInfo = null;
 let captured = [];
-let scanUrls = [];
+let scanEntries = [];
+
+function urlPath(u) {
+  try {
+    return new URL(u).pathname.toLowerCase();
+  } catch (e) {
+    return String(u).split(/[?#]/)[0].toLowerCase();
+  }
+}
 
 function mediaName(u) {
   try {
@@ -139,16 +147,26 @@ function mediaName(u) {
   }
 }
 
-function guessKind(u) {
-  const path = String(u).split(/[?#]/)[0].toLowerCase();
+function guessKind(u, explicit) {
+  if (explicit) return explicit;
+  const path = urlPath(u);
   if (/\.m3u8$/.test(path)) return "hls";
   if (/\.(m4a|mp3|aac)$/.test(path)) return "audio";
-  if (/\.m4s$/.test(path) && /(^|[\/_\-])audio([\/_\-.]|$)|302\d{2}/i.test(u)) return "audio";
+  if (/\.m4s$/.test(path) && /(^|[\/_\-])audio([\/_\-.]|$)|302\d{2}/i.test(path)) return "audio";
   return "video";
 }
 
-function kindText(kind) {
-  return kind === "hls" ? "HLS" : kind === "audio" ? "音频" : "视频";
+function qualityText(e) {
+  if (e.kind === "hls") return "HLS";
+  if (e.kind === "audio") return "音频";
+  const h = e.height || 0;
+  if (h >= 2160) return "4K";
+  if (h >= 1440) return "2K";
+  if (h >= 1080) return "1080P";
+  if (h >= 720) return "720P";
+  if (h >= 480) return "480P";
+  if (h > 0) return h + "P";
+  return "视频";
 }
 
 function cleanTitle(s) {
@@ -172,20 +190,47 @@ function addHeaders(p, src, pageUrl) {
 }
 
 function mergedEntries() {
-  const map = new Map(captured.map((e) => [e.url, e]));
-  for (const u of scanUrls) if (!map.has(u)) map.set(u, { url: u, kind: guessKind(u), size: 0 });
+  const map = new Map(captured.map((e) => [e.url, { ...e }]));
+  for (const e of scanEntries) {
+    const old = map.get(e.url);
+    if (!old) {
+      map.set(e.url, { ...e, kind: e.kind || guessKind(e.url) });
+      continue;
+    }
+    map.set(e.url, {
+      ...old,
+      kind: old.kind || e.kind,
+      width: old.width || e.width,
+      height: old.height || e.height,
+      bandwidth: old.bandwidth || e.bandwidth,
+      quality: old.quality || e.quality,
+    });
+  }
   const order = { video: 0, audio: 1, hls: 2 };
   return [...map.values()].sort(
-    (a, b) => (order[a.kind] ?? 3) - (order[b.kind] ?? 3) || (b.size || 0) - (a.size || 0)
+    (a, b) =>
+      (order[a.kind] ?? 3) - (order[b.kind] ?? 3) ||
+      (b.height || 0) - (a.height || 0) ||
+      (b.size || 0) - (a.size || 0)
   );
 }
 
 function pickPair(list) {
-  const vids = list.filter((e) => e.kind === "video" && /\.m4s(\?|#|$)/i.test(e.url));
-  const auds = list.filter((e) => e.kind === "audio" && /\.m4s(\?|#|$)/i.test(e.url));
+  const vids = list.filter(
+    (e) => e.kind === "video" && /\.m4s$/.test(urlPath(e.url)) && ((e.size || 0) > 4 || e.height)
+  );
+  const auds = list.filter((e) => e.kind === "audio" && /\.m4s$/.test(urlPath(e.url)));
   if (!vids.length || !auds.length) return null;
-  const biggest = (arr) => arr.slice().sort((a, b) => (b.size || 0) - (a.size || 0))[0];
-  return { video: biggest(vids), audio: biggest(auds) };
+  const best = (arr) =>
+    arr
+      .slice()
+      .sort(
+        (a, b) =>
+          (b.height || 0) - (a.height || 0) ||
+          (b.bandwidth || 0) - (a.bandwidth || 0) ||
+          (b.size || 0) - (a.size || 0)
+      )[0];
+  return { video: best(vids), audio: best(auds) };
 }
 
 function baseTitle() {
@@ -214,12 +259,17 @@ function renderMedia(list) {
   let html = "";
   if (pair) {
     const total = (pair.video.size || 0) + (pair.audio.size || 0);
+    const q = qualityText(pair.video);
+    const low =
+      pair.video.height && pair.video.height <= 480
+        ? ` · <span class="warn">当前只抓到 ${q}；登录 B 站并在播放器选 1080P 后重新播放</span>`
+        : "";
     html += `<div class="task pair">
       <div class="task-head">
         <span class="task-name">视频 + 音频合并下载</span>
-        <span class="state running">合并</span>
+        <span class="state running">${q}</span>
       </div>
-      <div class="task-meta">${total ? fmtBytes(total) + " · " : ""}<a href="#" class="send-pair">下载并合并为 MP4</a></div>
+      <div class="task-meta">${total ? fmtBytes(total) + " · " : ""}<a href="#" class="send-pair">下载并合并为 MP4</a>${low}</div>
     </div>`;
   }
   html += list
@@ -227,7 +277,7 @@ function renderMedia(list) {
       (e) => `<div class="task">
       <div class="task-head">
         <span class="task-name" title="${escapeHtml(e.url)}">${escapeHtml(mediaName(e.url))}</span>
-        <span class="state">${kindText(e.kind)}</span>
+        <span class="state">${qualityText(e)}</span>
       </div>
       <div class="task-meta">${e.size ? fmtBytes(e.size) + " · " : ""}<a href="#" class="send-media" data-url="${escapeHtml(e.url)}">交给 TurboGet</a></div>
     </div>`
@@ -265,7 +315,7 @@ function renderMedia(list) {
         p.set("url", entry.url);
         p.set("threads", $("threads").value);
         p.set("chunk", $("chunk").value);
-        if (/\.m4s(\?|#|$)/i.test(entry.url))
+        if (/\.m4s$/.test(urlPath(entry.url)))
           p.set("output", `${baseTitle()}.${entry.kind === "audio" ? "audio" : "video"}.m4s`);
         addHeaders(p, entry, tabInfo?.url);
         await submitDownload(p, "已加入队列");
@@ -302,27 +352,70 @@ async function scanPage(auto = false) {
     const results = await chrome.scripting.executeScript({
       target: { tabId: tabInfo.id, allFrames: true },
       func: () => {
-        const out = new Set();
+        const out = new Map();
+        const pathOf = (u) => {
+          try {
+            return new URL(u).pathname.toLowerCase();
+          } catch (e) {
+            return String(u).split(/[?#]/)[0].toLowerCase();
+          }
+        };
+        const add = (u, meta) => {
+          if (!/^https?:/i.test(u || "")) return;
+          const old = out.get(u) || { url: u };
+          out.set(u, { ...old, ...(meta || {}) });
+        };
+        // Only the URL path counts: analytics URLs embed media URLs in their query.
         try {
           for (const e of performance.getEntriesByType("resource")) {
-            if (/\.(m3u8|mp4|m4s|m4a|webm|flv)(\?|#|$)/i.test(e.name)) out.add(e.name);
+            if (/\.(m3u8|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
           }
         } catch (e) {
           // ignore
         }
         document.querySelectorAll("video, audio, source").forEach((el) => {
           const u = el.currentSrc || el.src;
-          if (u) out.add(u);
+          if (u) add(u, {});
           el.querySelectorAll("source").forEach((s) => {
-            if (s.src) out.add(s.src);
+            if (s.src) add(s.src, {});
           });
         });
-        return [...out].filter((u) => /^https?:/i.test(u)).slice(0, 30);
+        // Bilibili keeps every quality (URL + width/height) in __playinfo__;
+        // use it for quality labels and to prefer the best stream.
+        try {
+          const pi = window.__playinfo__ && window.__playinfo__.data;
+          if (pi && pi.dash) {
+            for (const x of pi.dash.video || [])
+              if (x.baseUrl)
+                add(x.baseUrl, {
+                  kind: "video",
+                  width: x.width,
+                  height: x.height,
+                  bandwidth: x.bandwidth,
+                  quality: x.id,
+                });
+            for (const x of pi.dash.audio || [])
+              if (x.baseUrl)
+                add(x.baseUrl, { kind: "audio", bandwidth: x.bandwidth, quality: x.id });
+          }
+        } catch (e) {
+          // no playinfo on this page
+        }
+        return [...out.values()].slice(0, 60);
       },
     });
     const found = [];
-    for (const r of results || []) for (const u of r?.result || []) found.push(u);
-    scanUrls = [...new Set([...scanUrls, ...found])].slice(0, 40);
+    for (const r of results || []) for (const e of r?.result || []) found.push(e);
+    const map = new Map(scanEntries.map((e) => [e.url, e]));
+    for (const e of found) {
+      const old = map.get(e.url);
+      map.set(e.url, {
+        ...(old || {}),
+        ...e,
+        kind: e.kind || old?.kind || guessKind(e.url),
+      });
+    }
+    scanEntries = [...map.values()].slice(0, 60);
     renderMediaFromState();
   } catch (e) {
     if (!auto) box.innerHTML = '<p class="muted">无法检测此页面（受限页面或没有权限）</p>';
@@ -331,7 +424,7 @@ async function scanPage(auto = false) {
 
 async function clearMedia() {
   captured = [];
-  scanUrls = [];
+  scanEntries = [];
   try {
     await chrome.runtime.sendMessage({ type: "clear-captures", tabId: tabInfo?.id });
   } catch (e) {

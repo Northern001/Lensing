@@ -271,6 +271,7 @@ h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
 .send-media:hover { text-decoration: underline; }
 .send-pair { color: var(--accent); text-decoration: none; font-weight: 600; }
 .send-pair:hover { text-decoration: underline; }
+.warn { color: var(--amber); }
 .task.pair { border-color: #bcd8f0; background: #f7fbff; }
 
 .muted { color: var(--sub); }

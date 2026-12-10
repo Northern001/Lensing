@@ -589,6 +589,36 @@ def test_api_merge_audio():
         _stop_api(proc)
 
 
+def test_api_pair_rejects_tiny_video():
+    """A 2-byte "ok" analytics response must fail, not become the video."""
+    with open(os.path.join(SRV, "tiny_ok.bin"), "wb") as f:
+        f.write(b"ok")
+    make_file("tiny_audio.m4s", 16 << 10, 71)
+    apidir = os.path.join(WORK, "api_tiny")
+    os.makedirs(apidir, exist_ok=True)
+    proc, base = _start_api(apidir)
+    try:
+        with ServerCtx(SRV) as srv:
+            qs = urllib.parse.urlencode({
+                "url": srv.url("tiny_ok.bin"),
+                "audio": srv.url("tiny_audio.m4s"),
+                "output": "bad_pair.mp4",
+                "threads": 2,
+                "chunk": 512,
+            }, quote_via=quote)
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = _poll_task(base, tid)
+        check(task["state"] == "error", task)
+        check("异常" in task["message"], "unexpected message: %r" % task["message"])
+        check(not os.path.exists(os.path.join(apidir, "bad_pair.mp4")),
+              "a junk output file was created")
+        leftovers = [n for n in os.listdir(apidir) if ".part" in n or n.endswith(".tgstate")]
+        check(not leftovers, "temp files left behind: %r" % leftovers)
+    finally:
+        _stop_api(proc)
+
+
 def test_api_merge_without_ffmpeg():
     """Without ffmpeg the video is kept and the audio is saved beside it."""
     if not _ffmpeg_available():
@@ -641,6 +671,7 @@ TESTS = [
     ("HLS master playlist", test_hls_master_plain),
     ("HLS AES-128 playlist", test_hls_aes128),
     ("API: merge video+audio (ffmpeg)", test_api_merge_audio),
+    ("API: reject 2-byte fake video", test_api_pair_rejects_tiny_video),
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),

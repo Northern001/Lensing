@@ -677,6 +677,25 @@ void ApiServerImpl::RunPairTask(std::shared_ptr<Task> task, HeaderList headers, 
     if (pa.ok && pa.hasSize) aSize = pa.size;
     if (vSize && aSize) task->total.store(vSize + aSize);
 
+    // A "video" that is a few bytes / text is almost always an analytics or
+    // error endpoint caught by mistake (Bilibili's data.bilibili.com answers
+    // 2-byte "ok"), or an expired link. Fail loudly instead of saving junk.
+    const std::string vct = util::ToLower(util::W2U8(pv.contentType));
+    const bool badType = vct.find("text/") != std::string::npos ||
+                         vct.find("json") != std::string::npos ||
+                         vct.find("html") != std::string::npos;
+    if ((pv.hasSize && pv.size < 4096) || badType) {
+        ReleasePairOutput(finalPath);
+        removeTemps();
+        std::string msg = "视频地址异常：返回 ";
+        if (pv.hasSize) msg += std::to_string(pv.size) + " 字节";
+        else msg += "非视频内容";
+        if (!vct.empty()) msg += "（" + vct + "）";
+        msg += "，可能抓到了统计/日志地址或链接已过期；请在页面重新播放后再试";
+        finish(kStateError, msg, L"", 0, "");
+        return;
+    }
+
     if (task->cancelRequested.load()) {
         ReleasePairOutput(finalPath);
         removeTemps();
@@ -741,10 +760,17 @@ void ApiServerImpl::RunPairTask(std::shared_ptr<Task> task, HeaderList headers, 
         cancelled = true;
         ok = false;
     } else {
-        setMessage("正在下载音频…");
-        uint64_t audioBytes = aSize;
-        ok = runOne(task->audioUrl, atmp, videoBytes, aSize, audioBytes, fail);
-        if (!ok) cancelled = (fail == "cancelled") || task->cancelRequested.load();
+        std::error_code vec;
+        const uint64_t vsz = fs::file_size(vtmp, vec);
+        if (vec || vsz < 4096) {
+            ok = false;
+            fail = "视频数据异常：只下载到 " + std::to_string(vsz) + " 字节，请刷新页面后重试";
+        } else {
+            setMessage("正在下载音频…");
+            uint64_t audioBytes = aSize;
+            ok = runOne(task->audioUrl, atmp, videoBytes, aSize, audioBytes, fail);
+            if (!ok) cancelled = (fail == "cancelled") || task->cancelRequested.load();
+        }
     }
 
     if (!ok) {

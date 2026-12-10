@@ -186,7 +186,6 @@ chrome.downloads.onCreated.addListener(async (item) => {
 // webm / flv) plus the headers needed to fetch them again (Referer, UA, Cookie).
 // Bilibili serves DASH video and audio as two separate .m4s tracks; the popup
 // pairs them and TurboGet remuxes them with ffmpeg.
-const MEDIA_EXT_RE = /\.(m3u8|mp4|m4s|m4a|webm|flv)(\?|#|$)/i;
 const MEDIA_CT_RE =
   /(application\/(vnd\.apple\.mpegurl|x-mpegurl)|video\/(mp4|webm|x-flv)|audio\/(mp4|mpeg))/i;
 const tabMedia = new Map();    // tabId -> Map(url -> entry)
@@ -240,20 +239,32 @@ function saveMediaStore() {
   }, 400);
 }
 
+function urlPath(url) {
+  try {
+    return new URL(url).pathname.toLowerCase();
+  } catch (e) {
+    return String(url).split(/[?#]/)[0].toLowerCase();
+  }
+}
+
 function mediaKind(url, contentType) {
-  const path = String(url).split(/[?#]/)[0].toLowerCase();
+  const path = urlPath(url);
   const ct = String(contentType || "").toLowerCase();
   if (/\.m3u8$/.test(path) || ct.includes("mpegurl")) return "hls";
   if (ct.startsWith("audio/") || /\.(m4a|mp3|aac)$/.test(path)) return "audio";
-  if (/\.m4s$/.test(path) && (/(^|[\/_\-])audio([\/_\-.]|$)/i.test(url) || /302\d{2}/.test(url)))
+  if (/\.m4s$/.test(path) && (/(^|[\/_\-])audio([\/_\-.]|$)/i.test(path) || /302\d{2}/.test(path)))
     return "audio";
   return "video";
 }
 
 function isMediaResponse(url, contentType) {
   if (!/^https?:/i.test(url)) return false;
-  if (/\.ts(\?|#|$)/i.test(url)) return false;  // HLS segments: the playlist is enough
-  return MEDIA_EXT_RE.test(url) || MEDIA_CT_RE.test(contentType || "");
+  const path = urlPath(url);
+  if (/\.ts$/.test(path)) return false;  // HLS segments: the playlist is enough
+  // Match the URL *path*, never the query: Bilibili analytics requests embed media
+  // URLs in their query string and answer with a 2-byte "ok".
+  if (/\.(m3u8|mp4|m4s|m4a|webm|flv)$/.test(path)) return true;
+  return MEDIA_CT_RE.test(contentType || "");
 }
 
 function addCapture(tabId, entry) {

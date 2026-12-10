@@ -4,13 +4,13 @@
 
 ## 快照
 
-- 版本：**0.7.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.7.1-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`
-- 最新 Release：v0.7.0-demo（Pre-release），附带 `TurboGet-0.7.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
-- CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 20 用例 + 打包）；注意 workflow 仍按旧版流程构建
-- 测试：`py tests/run_tests.py` → **20/20**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **6.8x**
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.7.0**（webRequest 媒体嗅探 + `*://*/*` 主机权限 + scripting），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；更新权限后需在扩展页重新加载并接受
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`
+- 最新 Release：v0.7.1-demo（Pre-release），附带 `TurboGet-0.7.1-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 21 用例 + 打包）；注意 workflow 仍按旧版流程构建
+- 测试：`py tests/run_tests.py` → **21/21**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **7.2x**
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.7.1**（webRequest 媒体嗅探 + 画质标签/高分辨率优先），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；更新权限后需在扩展页重新加载并接受
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
@@ -35,6 +35,7 @@
 - 0.5.4：新增 `TurboGetGUI` 互斥体实现单实例，重复启动只激活已有窗口，避免多实例叠出多个完成提示
 - 0.6.0：HLS/m3u8 视频下载——master/media 播放列表、相对地址、AES-128（BCrypt）、fMP4（EXT-X-MAP）、EXT-X-BYTERANGE；CLI/API/GUI 直接可用；扩展「页面媒体」检测 m3u8/mp4/webm；测试 18/18
 - 0.7.0：扩展网页媒体嗅探（参考猫抓）——`webRequest` 记录每标签页的 m3u8/mp4/m4s/webm/flv 与 Referer/UA/Origin/Cookie；弹窗实时列表 + 清空；B 站 `.m4s` 视频/音频配对，API `audio=` 任务用 ffmpeg `-c copy` 合并 MP4（无 ffmpeg 时保留视频、音频另存并备注）；页面扫描支持 iframe 与 m4s；测试 20/20（合并成功/无 ffmpeg 回退）
+- 0.7.1：修复 B 站 `data.bilibili.com/log/web?...` 统计 URL 因查询串含 `.m4s` 被当视频（返回 2 字节 `ok`，导致 2 字节 mp4+完整音频）：媒体判定改为只看 URL 路径；API 拒绝 <4KB 或 text/html/json 的视频响应并在下载后再验大小；扩展读 `__playinfo__` 显示 1080P/480P、配对优先最高分辨率、480P 时提示登录切画质；测试 21/21
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -42,7 +43,7 @@
 ```powershell
 cd D:\Downloads\Qoderfile\TurboGet
 make                          # MinGW-w64 g++ 16.2；-static，一次生成 turboget.exe + turboget-gui.exe
-py tests/run_tests.py         # 20 个端到端用例 + 基准
+py tests/run_tests.py         # 21 个端到端用例 + 基准
 py scripts/build_portable.py  # dist\TurboGet-<VERSION>-win64.zip + SHA256SUMS.txt
 .\turboget.exe serve --port 8765 --dir D:\Downloads
 .\turboget-gui.exe            # 桌面 GUI（内置 API，配置文件 TurboGet.ini）
@@ -109,7 +110,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.7.0-demo
+VERSION         0.7.1-demo
 CHANGELOG.md    版本记录
 ```
 
