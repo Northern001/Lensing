@@ -93,6 +93,10 @@ async function sendDownload(url, options = {}) {
   params.push(["threads", String(options.threads ?? s.threads)]);
   params.push(["chunk", String(options.chunkKiB ?? s.chunkKiB)]);
   if (options.referer) params.push(["header", "Referer: " + options.referer]);
+  if (options.audio) params.push(["audio", options.audio]);
+  if (Array.isArray(options.headers)) {
+    for (const [k, v] of options.headers) params.push(["header", `${k}: ${v}`]);
+  }
   if (options.force) params.push(["force", "1"]);
   const res = await fetch(await apiUrl("/api/download", params));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -359,7 +363,69 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
   }
 });
 
+// Best-effort pick for the floating pill: prefer an m4s video+audio pair
+// (remuxed by TurboGet), then the largest single stream (mp4/hls/...).
+function pickBestMedia(entries) {
+  const m4s = (e) => /\.m4s$/.test(urlPath(e.url));
+  const score = (a, b) =>
+    (b.height || 0) - (a.height || 0) ||
+    (b.bandwidth || 0) - (a.bandwidth || 0) ||
+    (b.size || 0) - (a.size || 0);
+  const vids = entries
+    .filter((e) => e.kind === "video" && m4s(e) && ((e.size || 0) > 4 || e.height))
+    .sort(score);
+  const auds = entries.filter((e) => e.kind === "audio" && m4s(e)).sort(score);
+  if (vids.length && auds.length) return { video: vids[0], audio: auds[0] };
+  const single = entries
+    .filter((e) => e.kind !== "audio" && (!m4s(e) || (e.size || 0) > 4))
+    .sort(score);
+  if (single.length) return { single: single[0] };
+  return null;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "tg-has-media") {
+    const tabId = sender && sender.tab ? sender.tab.id : -1;
+    mediaReady.then(() => {
+      const m = tabMedia.get(tabId);
+      const has = m ? [...m.values()].some((e) => e.kind !== "audio") : false;
+      sendResponse({ ok: true, has });
+    });
+    return true;
+  }
+  if (msg && msg.type === "tg-panel") {
+    const tabId = sender && sender.tab ? sender.tab.id : -1;
+    mediaReady
+      .then(async () => {
+        const m = tabMedia.get(tabId);
+        const best = m ? pickBestMedia([...m.values()]) : null;
+        if (!best) {
+          sendResponse({ ok: false, error: "还没抓到可下载的媒体，先播放一下视频再点" });
+          return;
+        }
+        const src = best.video || best.single;
+        const headers = [];
+        const add = (k, v) => {
+          const s = String(v || "").replace(/[\r\n]+/g, " ").trim();
+          if (s) headers.push([k, s]);
+        };
+        add("Referer", src.referer || (sender.tab && sender.tab.url));
+        add("User-Agent", src.userAgent);
+        add("Origin", src.origin);
+        add("Cookie", src.cookie);
+        try {
+          const data = await sendDownload(src.url, {
+            audio: best.audio ? best.audio.url : "",
+            headers,
+          });
+          sendResponse({ ok: true, id: data.id });
+        } catch (e) {
+          sendResponse({ ok: false, error: `提交失败：${e.message}（serve 是否在运行？）` });
+        }
+      })
+      .catch((e) => sendResponse({ ok: false, error: e.message }));
+    return true;
+  }
   if (msg && msg.type === "get-captures") {
     mediaReady
       .then(() => {

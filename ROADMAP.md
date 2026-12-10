@@ -94,7 +94,7 @@
 - [x] Cookie：`--cookie` 与 API `cookie=`（0.9.0）；扩展 `chrome.cookies` 转发未做
 - [x] 本地 API 安全：启动 token（`--token`，扩展面板可配，0.9.0）；CORS 收紧到扩展来源仍待做（token 走查询参数以免预检）
 - [ ] 安全测试：`output=../` 路径穿越、header 注入、超长 URL、任务 ID 越权
-- [ ] HTTP/2 与 IPv6 实测；chunked（未知长度）不可续传的文档化
+- [x] HTTP/2 与 IPv6 实测（0.10.0：请求协商 HTTP/2，探测行回显；`::1` 回环用例）
 - [x] 验收：新增「下载中资源被替换」「限速」「token 拒绝」「动态细分」「代理转发」用例（0.9.0，27/27）
 
 ## 0.6.0 视频抓取（已完成，v0.6.0-demo）
@@ -128,10 +128,21 @@
 
 - [x] GUI 技术选型：原生 Win32（单窗口、静态链接、零依赖），不做第二套 Web UI
 - [x] 托盘、剪贴板监听、配置文件（INI）、关闭到托盘
-- [ ] 拖拽 URL 到窗口、开机自启、任务完成气泡通知
+- [x] 网页悬浮浮条与页面链接批量（0.10.0）
+- [ ] 拖拽 URL 到窗口、开机自启
 - [ ] 扩展：任务详情、失败重试、自动重连、i18n、下载目录设置（API 传 `dir`）
 - [ ] 日志：`--verbose`、日志文件、错误码表（docs/errors.md）
 - [ ] 验收：无 CLI 也能完成「粘贴 URL → 选择目录 → 下载 → 查看进度 → 打开文件」（已手动通过）
+
+## 0.10 体验与协议（已完成，v0.10.0-demo）
+
+- [x] 网页悬浮浮条（floating.js）：跟随最大 video，后台选最佳流（音视频配对+嗅探头）一键投递
+- [x] 弹窗「页面链接」：扫描全页 http(s) 链接、文件类默认勾选、批量提交（≤50/次）
+- [x] 通配符批量 `[001-200]`：CLI/GUI 批量粘贴；零填充、上限 1000、`--output` 互斥
+- [x] 完成动作：CLI `--on-complete shutdown|sleep|run:<cmd>`、GUI「全部完成后」；命令等待执行完毕
+- [x] HTTP/2 协商（WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL）与 IPv6 回环实测
+- [x] `--user user:pass`：401 时按 WWW-Authenticate 选择 Basic/Digest/NTLM/Negotiate 重放一次
+- [x] 测试 31/31（新增通配符、认证、IPv6、完成动作）
 
 ## 0.8 跨平台
 

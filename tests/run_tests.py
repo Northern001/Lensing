@@ -63,17 +63,20 @@ class QuietServer(ThreadingHTTPServer):
 
 
 class ServerCtx:
-    def __init__(self, root, mode="ranges", throttle=0, faults=()):
+    def __init__(self, root, mode="ranges", throttle=0, faults=(), host="127.0.0.1",
+                 server_cls=None):
         self.sc = Scenario()
         self.sc.root = root
         self.sc.mode = mode
         self.sc.throttle = throttle
         self.sc.fault_ranges = set(faults)
-        self.httpd = QuietServer(("127.0.0.1", 0), Handler)
+        cls = server_cls or QuietServer
+        self.httpd = cls((host, 0), Handler)
         self.httpd.scenario = self.sc
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
-        self.base = "http://127.0.0.1:%d/" % self.httpd.server_address[1]
+        shown = "[%s]" % host if ":" in host else host
+        self.base = "http://%s:%d/" % (shown, self.httpd.server_address[1])
 
     def url(self, name):
         return self.base + quote(name)
@@ -835,6 +838,87 @@ def test_dynamic_split():
     check("Dynamic split" in r.stdout, "no range was split dynamically")
 
 
+def test_wildcard_batch():
+    hashes = {}
+    for i in (1, 2, 3):
+        fname = "wd_%03d.bin" % i
+        _, h = make_file(fname, 1 << 20, 40 + i)
+        hashes[fname] = h
+    outdir = os.path.join(OUT, "wild")
+    os.makedirs(outdir, exist_ok=True)
+    for entry in os.listdir(outdir):
+        os.remove(os.path.join(outdir, entry))
+    with ServerCtx(SRV) as srv:
+        url = srv.base + "wd_[001-003].bin"
+        r = run([url, "-t", "2", "-q"], cwd=outdir)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check("Batch done: 3/3 ok" in r.stdout, r.stdout[-400:])
+    for fname, h in hashes.items():
+        path = os.path.join(outdir, fname)
+        check(os.path.exists(path), "missing %s" % fname)
+        check(sha256_file(path) == h, "hash mismatch %s" % fname)
+
+
+def test_basic_auth():
+    name = "auth.bin"
+    _, src_hash = make_file(name, 2 << 20, 44)
+    out = os.path.join(OUT, "auth_out.bin")
+    with ServerCtx(SRV) as srv:
+        srv.sc.auth = ("alice", "secret")
+        r = run([srv.url(name), "-o", out, "-q", "-f"])
+        check(r.returncode == 5, "401 without credentials should fail, got %d" % r.returncode)
+        check("401" in (r.stdout + r.stderr), "missing 401 notice: %s" % r.stderr)
+
+        r = run([srv.url(name), "-o", out, "-q", "-f", "--user", "alice:wrong"])
+        check(r.returncode == 5, "wrong password should fail, got %d" % r.returncode)
+
+        r = run([srv.url(name), "-o", out, "-q", "-f", "--user", "alice:secret"])
+    check(r.returncode == 0, "auth download failed: %s" % r.stderr)
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+
+
+def test_ipv6_loopback():
+    try:
+        probe = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        probe.close()
+    except OSError:
+        print("    (IPv6 unavailable, skipped)")
+        return
+
+    class QuietServer6(QuietServer):
+        address_family = socket.AF_INET6
+
+    name = "v6.bin"
+    _, src_hash = make_file(name, 2 << 20, 45)
+    out = os.path.join(OUT, "v6_out.bin")
+    try:
+        srv = ServerCtx(SRV, host="::1", server_cls=QuietServer6)
+    except OSError:
+        print("    (cannot bind ::1, skipped)")
+        return
+    with srv:
+        r = run([srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q", "-f"])
+    check(r.returncode == 0, "IPv6 download failed: %s" % r.stderr)
+    check(sha256_file(out) == src_hash, "file hash mismatch over IPv6")
+
+
+def test_on_complete_run():
+    name = "oc.bin"
+    _, src_hash = make_file(name, 1 << 20, 46)
+    out = os.path.join(OUT, "oc_out.bin")
+    marker = os.path.join(OUT, "oc_marker.txt")
+    if os.path.exists(marker):
+        os.remove(marker)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url(name), "-o", out, "-q", "-f",
+                 "--on-complete", "run:echo ok>" + marker])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+    check(os.path.exists(marker), "on-complete command did not run")
+    with open(marker, encoding="utf-8", errors="replace") as f:
+        check(f.read().strip() == "ok", "unexpected marker content")
+
+
 def test_http_proxy():
     name = "proxy.bin"
     _, src_hash = make_file(name, 2 << 20, 36)
@@ -879,6 +963,10 @@ TESTS = [
     ("API token required", test_api_token),
     ("dynamic range splitting", test_dynamic_split),
     ("HTTP proxy forwarding", test_http_proxy),
+    ("wildcard batch [001-003]", test_wildcard_batch),
+    ("Basic auth (401 -> --user)", test_basic_auth),
+    ("IPv6 loopback download", test_ipv6_loopback),
+    ("on-complete run:<cmd>", test_on_complete_run),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]

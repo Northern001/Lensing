@@ -32,10 +32,14 @@ TurboGet {{VERSION}} 免安装包（Windows x64）
 4) 命令行（可选）
    turboget.exe <url> [-o 文件] [-t 连接数] [-c 分片KiB] [--header "K: V"]
                     [--limit KiB/s] [--proxy host:port] [--cookie "a=b"]
+                    [--user 用户:密码] [--on-complete shutdown|sleep|run:命令]
+   通配符批量：turboget.exe "https://x/img_[001-200].png"
 
 注意
    - 仅 Windows 10/11 x64；程序为静态链接，无需安装运行时
    - 与其它浏览器接管扩展二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
    - GUI 任务列表会保存到 TurboGet.tasks，重启后保留；扩展任务也显示在同一列表
+   - 网页里的视频角上会出现 TurboGet 浮条，点一下即可下载该标签页抓到的媒体
+   - 扩展弹窗可「列出链接」批量下载本页文件；GUI 设置支持「全部完成后」关机/睡眠/运行命令
    - 详细说明见 README.md 与 browser-extension/README.md

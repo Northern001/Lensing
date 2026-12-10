@@ -140,6 +140,8 @@ struct Config {
     std::wstring proxy;       // empty = system proxy; "host:port" otherwise
     int limitKiB = 0;         // global speed cap; 0 = unlimited
     std::string apiToken;     // when set, local API calls need token=<value>
+    // When the queue drains: "" | "shutdown" | "sleep" | "run:<command>"
+    std::wstring onComplete;
     int winX = -1, winY = -1, winW = 0, winH = 0;  // last window position/size
 };
 
@@ -271,6 +273,7 @@ Config LoadConfig() {
         else if (key == "proxy") c.proxy = util::U82W(val);
         else if (key == "limit") c.limitKiB = std::max(0, std::min(1024 * 1024, atoi(val.c_str())));
         else if (key == "apiToken") c.apiToken = val;
+        else if (key == "onComplete") c.onComplete = util::U82W(val);
         else if (key == "winX") c.winX = atoi(val.c_str());
         else if (key == "winY") c.winY = atoi(val.c_str());
         else if (key == "winW") c.winW = atoi(val.c_str());
@@ -294,6 +297,7 @@ void SaveConfig(const Config& c) {
     out << "proxy=" << util::W2U8(c.proxy) << "\n";
     out << "limit=" << c.limitKiB << "\n";
     out << "apiToken=" << c.apiToken << "\n";
+    out << "onComplete=" << util::W2U8(c.onComplete) << "\n";
     out << "winX=" << c.winX << "\n";
     out << "winY=" << c.winY << "\n";
     out << "winW=" << c.winW << "\n";
@@ -588,6 +592,8 @@ private:
     void ShowTrayMenu();
     void ShowDoneToast(const std::wstring& name);
     void ShowFailToast(const std::wstring& name);
+    void MaybeRunOnComplete();
+    void RunOnCompleteAction();
     void ShowToast(const std::wstring& title, const std::wstring& name, bool error);
     static LRESULT CALLBACK ToastProc(HWND, UINT, WPARAM, LPARAM);
     bool ConfirmExit();
@@ -634,6 +640,7 @@ private:
     std::wstring updateStatus_;
     tg::UpdateInfo pendingUpdate_;
     std::wstring pendingZip_;
+    bool onCompleteFired_ = false;
 };
 
 struct UpdateCheckMsg {
@@ -1025,6 +1032,14 @@ int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int
     int added = 0;
     while (iss >> url) {
         if (!IsHttpUrlW(url)) continue;
+        std::vector<std::wstring> expanded = util::ExpandUrlPattern(url);
+        if (!expanded.empty()) {
+            for (auto& u : expanded) {
+                AddTaskFromDialog(u, dir, threads, chunk, referer);
+                ++added;
+            }
+            continue;
+        }
         AddTaskFromDialog(url, dir, threads, chunk, referer);
         ++added;
     }
@@ -1158,11 +1173,13 @@ void App::PumpQueue() {
         for (auto& v : apiViews_)
             if (v.snap.state == "running") ++running;
     }
+    bool started = false;
     for (auto& t : tasks_) {
         if (cfg_.maxConcurrent > 0 && running >= cfg_.maxConcurrent) break;
         if (t->state.load() == TS_QUEUED) {
             StartTask(t);
             ++running;
+            started = true;
         }
     }
     if (apiHandle_) {
@@ -1171,9 +1188,11 @@ void App::PumpQueue() {
             if (v.snap.state == "queued") {
                 apiHandle_->Start(v.snap.id);
                 ++running;
+                started = true;
             }
         }
     }
+    if (started) onCompleteFired_ = false;  // new work re-arms the completion action
 }
 
 void App::StartTask(std::shared_ptr<GuiTask> t) {
@@ -1395,6 +1414,7 @@ void App::PollApiTasks() {
         for (auto& name : finished) ShowDoneToast(name);
         for (auto& name : failed) ShowFailToast(name);
     }
+    MaybeRunOnComplete();
 }
 
 void App::PauseSelected() {
@@ -1830,6 +1850,55 @@ void App::ShowTrayMenu() {
         exiting_ = true;
         PostMessageW(hwnd_, WM_CLOSE, 0, 0);
     }
+}
+
+void App::RunOnCompleteAction() {
+    std::wstring cmd;
+    std::wstring note;
+    if (cfg_.onComplete == L"shutdown") {
+        cmd = L"shutdown.exe /s /t 60";
+        note = L"系统将在 60 秒后关机（shutdown /a 取消）";
+    } else if (cfg_.onComplete == L"sleep") {
+        cmd = L"rundll32.exe powrprof.dll,SetSuspendState 0,1,0";
+        note = L"系统即将进入睡眠";
+    } else if (cfg_.onComplete.rfind(L"run:", 0) == 0 && cfg_.onComplete.size() > 4) {
+        cmd = L"cmd.exe /c " + cfg_.onComplete.substr(4);
+        note = L"已执行完成动作命令";
+    } else {
+        return;
+    }
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+    buf.push_back(L'\0');
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                       nullptr, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        ShowToast(L"全部任务完成", note, false);
+    } else {
+        ShowToast(L"全部任务完成", L"完成动作启动失败", true);
+    }
+}
+
+void App::MaybeRunOnComplete() {
+    if (cfg_.onComplete.empty() || onCompleteFired_) return;
+    bool anyActive = false, anyDone = false;
+    for (auto& t : tasks_) {
+        int s = t->state.load();
+        if (s == TS_RUNNING || s == TS_QUEUED || s == TS_PAUSED) anyActive = true;
+        if (s == TS_DONE) anyDone = true;
+    }
+    if (apiHandle_) {
+        for (auto& v : apiViews_) {
+            if (v.snap.state == "running" || v.snap.state == "queued") anyActive = true;
+            if (v.snap.state == "done") anyDone = true;
+        }
+    }
+    if (anyActive || !anyDone) return;
+    onCompleteFired_ = true;
+    RunOnCompleteAction();
 }
 
 void App::ShowDoneToast(const std::wstring& name) { ShowToast(L"下载完成", name, false); }
@@ -2481,6 +2550,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             RefreshList();
             UpdateButtons();
             UpdateStatus();
+            MaybeRunOnComplete();
             if (cfg_.notifyDone && t) {
                 int st = t->state.load();
                 if (st == TS_DONE || st == TS_ERROR) {
@@ -2821,6 +2891,7 @@ struct SettingsDlgData {
     HWND cThreads = nullptr, cMax = nullptr, chkApi = nullptr, chkClip = nullptr, chkTray = nullptr;
     HWND chkNotify = nullptr;
     HWND eProxy = nullptr, eLimit = nullptr, eToken = nullptr;
+    HWND cOnComplete = nullptr, eOnComplete = nullptr;
     HFONT font = nullptr;
 };
 
@@ -2932,15 +3003,38 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             d->eToken = edit(2112, 92, 384, 200, util::U82W(d->cfg.apiToken));
             label(L"扩展/脚本填相同值；留空=不校验", 302, 388, 250);
 
-            label(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效", 16, 424,
+            label(L"全部完成后", 16, 428, 80);
+            d->cOnComplete = CreateWindowExW(0, L"COMBOBOX", L"",
+                                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+                                             S(100), S(424), S(120), S(200), h, (HMENU)2113, inst,
+                                             nullptr);
+            SendMessageW(d->cOnComplete, WM_SETFONT, (WPARAM)d->font, TRUE);
+            const wchar_t* acts[] = {L"不执行", L"关机", L"睡眠", L"运行命令"};
+            for (auto* a : acts) SendMessageW(d->cOnComplete, CB_ADDSTRING, 0, (LPARAM)a);
+            {
+                int sel = 0;
+                std::wstring runCmd;
+                if (d->cfg.onComplete == L"shutdown") {
+                    sel = 1;
+                } else if (d->cfg.onComplete == L"sleep") {
+                    sel = 2;
+                } else if (d->cfg.onComplete.rfind(L"run:", 0) == 0) {
+                    sel = 3;
+                    runCmd = d->cfg.onComplete.substr(4);
+                }
+                SendMessageW(d->cOnComplete, CB_SETCURSEL, sel, 0);
+                d->eOnComplete = edit(2114, 228, 424, 312, runCmd);
+            }
+
+            label(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效", 16, 462,
                   520);
 
             HWND ok = CreateWindowExW(0, L"BUTTON", L"确定",
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                      S(340), S(452), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      S(340), S(490), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
             HWND cancel = CreateWindowExW(0, L"BUTTON", L"取消",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(452),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(490),
                                           S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
             return 0;
@@ -2979,6 +3073,18 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 d->cfg.limitKiB = std::max(0, std::min(1024 * 1024, _wtoi(buf)));
                 GetWindowTextW(d->eToken, buf, 2048);
                 d->cfg.apiToken = util::W2U8(TrimW(buf));
+                {
+                    int ai = (int)SendMessageW(d->cOnComplete, CB_GETCURSEL, 0, 0);
+                    std::wstring act;
+                    if (ai == 1) act = L"shutdown";
+                    else if (ai == 2) act = L"sleep";
+                    else if (ai == 3) {
+                        GetWindowTextW(d->eOnComplete, buf, 2048);
+                        std::wstring cmd = TrimW(buf);
+                        if (!cmd.empty()) act = L"run:" + cmd;
+                    }
+                    d->cfg.onComplete = act;
+                }
                 d->ok = true;
                 DestroyWindow(h);
                 return 0;
@@ -3031,7 +3137,7 @@ bool ShowSettingsDialog(App& app) {
     d.cfg = app.Cfg();
     RECT pr;
     GetWindowRect(app.Hwnd(), &pr);
-    int w = S(560), h = S(498);
+    int w = S(560), h = S(574);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetSettingsDlg",

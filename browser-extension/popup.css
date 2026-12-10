@@ -299,3 +299,22 @@ footer {
   font-size: 11.5px;
 }
 .port input { width: 68px; margin-left: 4px; padding: 3px 7px; }
+
+/* Page links (0.10.0) */
+.linkrow { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; }
+.linkrow + .linkrow { border-top: 1px dashed var(--border); }
+.linkrow input { margin-top: 3px; flex: none; }
+.linkrow .lmeta { min-width: 0; flex: 1; }
+.linkrow .lname {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.linkrow .lurl {
+  color: var(--sub);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

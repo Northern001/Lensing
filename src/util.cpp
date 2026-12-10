@@ -6,6 +6,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace util {
 
@@ -143,6 +144,39 @@ std::wstring UrlLastSegment(const std::wstring& url) {
 std::wstring FileNameFromUrl(const std::wstring& url) {
     std::wstring name = UrlLastSegment(url);
     return name.empty() ? L"download.bin" : name;
+}
+
+std::vector<std::wstring> ExpandUrlPattern(const std::wstring& url) {
+    std::vector<std::wstring> out;
+    auto allDigits = [](const std::wstring& s) {
+        if (s.empty() || s.size() > 9) return false;
+        for (wchar_t c : s)
+            if (c < L'0' || c > L'9') return false;
+        return true;
+    };
+    for (size_t i = 0; i + 4 < url.size(); ++i) {
+        if (url[i] != L'[') continue;
+        size_t dash = url.find(L'-', i + 1);
+        if (dash == std::wstring::npos) continue;
+        size_t close = url.find(L']', dash + 1);
+        if (close == std::wstring::npos) continue;
+        std::wstring a = url.substr(i + 1, dash - i - 1);
+        std::wstring b = url.substr(dash + 1, close - dash - 1);
+        if (!allDigits(a) || !allDigits(b)) continue;
+        uint64_t start = _wcstoui64(a.c_str(), nullptr, 10);
+        uint64_t end = _wcstoui64(b.c_str(), nullptr, 10);
+        if (start > end || end - start + 1 > 1000) continue;
+        std::wstring prefix = url.substr(0, i);
+        std::wstring suffix = url.substr(close + 1);
+        size_t width = a.size();
+        for (uint64_t n = start; n <= end; ++n) {
+            std::wstring num = std::to_wstring(n);
+            while (num.size() < width) num.insert(num.begin(), L'0');
+            out.push_back(prefix + num + suffix);
+        }
+        return out;
+    }
+    return out;
 }
 
 }  // namespace util

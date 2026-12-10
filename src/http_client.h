@@ -22,6 +22,7 @@ struct ProbeResult {
     // Validators used to make resuming safe (If-Range / change detection).
     std::wstring etag;          // raw ETag header, empty when absent
     std::wstring lastModified;  // raw Last-Modified header
+    std::wstring httpProtocol;  // "HTTP/2" or "HTTP/1.1" (negotiated)
     std::string error;
 };
 
@@ -38,6 +39,10 @@ public:
     // proxy: empty = WinHTTP default (system proxy). Otherwise "host:port",
     // optionally with a scheme prefix ("http://host:port").
     bool Init(std::string& err, const std::wstring& proxy = L"");
+
+    // Basic/Digest/NTLM credentials, applied when a server answers 401.
+    // The scheme is picked from the WWW-Authenticate challenge (one retry).
+    void SetAuth(const std::wstring& user, const std::wstring& pass);
 
     // Determine range support and total size without downloading the body.
     ProbeResult Probe(const std::wstring& url, const HeaderList& extra = {});

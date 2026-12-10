@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace util {
 
@@ -30,5 +31,10 @@ std::wstring UrlLastSegment(const std::wstring& url);
 
 // UrlLastSegment with "download.bin" as the fallback.
 std::wstring FileNameFromUrl(const std::wstring& url);
+
+// Expand a wildcard URL such as "https://x/img_[001-200].png" into the
+// numbered list (zero padding follows the width of the first number).
+// Returns an empty vector when the string has no valid pattern.
+std::vector<std::wstring> ExpandUrlPattern(const std::wstring& url);
 
 }  // namespace util

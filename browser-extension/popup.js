@@ -648,6 +648,121 @@ async function submit() {
   }
 }
 
+// ---- Page links: batch download every http(s) link on the page -----------
+let pageLinks = [];
+
+function downloadish(url) {
+  return /\.(zip|7z|rar|pdf|iso|img|exe|msi|apk|dmg|tar|gz|xz|bz2|bin|mp4|m4s|m3u8|mkv|webm|flv|avi|mp3|flac|wav|m4a|docx?|xlsx?|pptx?|epub|txt|csv)$/i.test(
+    urlPath(url)
+  );
+}
+
+async function scanLinks() {
+  if (!tabInfo?.id || !hasChrome || !chrome.scripting) return;
+  const box = $("pagelinks");
+  box.innerHTML = '<p class="muted">扫描中…</p>';
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tabInfo.id, allFrames: true },
+      func: () => {
+        const out = new Map();
+        for (const a of document.links) {
+          const href = a.href || "";
+          if (!/^https?:/i.test(href)) continue;
+          if (!out.has(href)) {
+            out.set(href, String(a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80));
+          }
+          if (out.size >= 300) break;
+        }
+        return [...out.entries()].map(([url, text]) => ({ url, text }));
+      },
+    });
+    const seen = new Set();
+    pageLinks = [];
+    for (const r of results || []) {
+      for (const l of r?.result || []) {
+        if (seen.has(l.url)) continue;
+        seen.add(l.url);
+        pageLinks.push({ url: l.url, text: l.text, file: downloadish(l.url) });
+        if (pageLinks.length >= 200) break;
+      }
+    }
+    renderLinks();
+  } catch (e) {
+    box.innerHTML = '<p class="muted">无法扫描此页面（受限页面或没有权限）</p>';
+  }
+}
+
+function renderLinks() {
+  const box = $("pagelinks");
+  if (!pageLinks.length) {
+    box.innerHTML = '<p class="muted">没有找到 http(s) 链接</p>';
+    updateLinkButton();
+    return;
+  }
+  box.innerHTML =
+    '<div class="task">' +
+    pageLinks
+      .map(
+        (l, i) => `<div class="linkrow">
+        <input type="checkbox" data-i="${i}" ${l.file ? "checked" : ""}>
+        <div class="lmeta">
+          <div class="lname" title="${escapeHtml(l.url)}">${escapeHtml(l.text || mediaName(l.url))}</div>
+          <div class="lurl" title="${escapeHtml(l.url)}">${escapeHtml(l.url)}</div>
+        </div>
+      </div>`
+      )
+      .join("") +
+    "</div>";
+  updateLinkButton();
+}
+
+function checkedLinks() {
+  const box = $("pagelinks");
+  const out = [];
+  for (const c of box.querySelectorAll("input[type=checkbox]")) {
+    if (c.checked) {
+      const l = pageLinks[Number(c.dataset.i)];
+      if (l) out.push(l);
+    }
+  }
+  return out;
+}
+
+function updateLinkButton() {
+  const n = checkedLinks().length;
+  const b = $("linkssend");
+  if (!b) return;
+  b.textContent = `下载勾选 (${n})`;
+  b.disabled = n === 0;
+}
+
+async function sendCheckedLinks() {
+  const picked = checkedLinks().slice(0, 50);
+  if (!picked.length) return;
+  const b = $("linkssend");
+  const msg = $("msg");
+  b.disabled = true;
+  let ok = 0;
+  let fail = 0;
+  for (const l of picked) {
+    try {
+      await api("/api/download", {
+        url: l.url,
+        threads: $("threads").value,
+        chunk: $("chunk").value,
+      });
+      ok += 1;
+    } catch (e) {
+      fail += 1;
+    }
+  }
+  msg.textContent = `批量提交完成：成功 ${ok} 个${fail ? `，失败 ${fail} 个` : ""}`;
+  msg.className = fail ? "msg err" : "msg ok";
+  refreshTasks();
+  updateLinkButton();
+}
+
 async function init() {
   await loadSettings();
   $("port").value = settings.port;
@@ -672,6 +787,9 @@ async function init() {
   $("refresh").addEventListener("click", refreshTasks);
   $("scan").addEventListener("click", () => scanPage(false));
   $("clear").addEventListener("click", clearMedia);
+  $("links").addEventListener("click", scanLinks);
+  $("linkssend").addEventListener("click", sendCheckedLinks);
+  $("pagelinks").addEventListener("change", updateLinkButton);
   $("checkupd").addEventListener("click", (e) => {
     e.preventDefault();
     checkExtensionUpdate();

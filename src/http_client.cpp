@@ -4,6 +4,9 @@
 #include <winhttp.h>
 
 #include <cstdio>
+#include <cstring>
+#include <cwchar>
+#include <cwctype>
 #include <utility>
 #include <vector>
 
@@ -13,6 +16,15 @@
 #ifndef WINHTTP_OPTION_REDIRECT_POLICY
 #define WINHTTP_OPTION_REDIRECT_POLICY 88
 #define WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS 2
+#endif
+#ifndef WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL
+#define WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL 84
+#endif
+#ifndef WINHTTP_OPTION_HTTP_PROTOCOL_USED
+#define WINHTTP_OPTION_HTTP_PROTOCOL_USED 89
+#endif
+#ifndef WINHTTP_PROTOCOL_FLAG_HTTP2
+#define WINHTTP_PROTOCOL_FLAG_HTTP2 0x1
 #endif
 
 namespace tg {
@@ -98,9 +110,24 @@ bool QueryHeaderNamed(HINTERNET request, const wchar_t* name, std::wstring& out)
     return true;
 }
 
+const wchar_t* SchemeFromChallenge(const std::wstring& challenge) {
+    // The challenge looks like `Basic realm="..."` or `NTLM`, possibly
+    // repeated for several schemes. Take the first scheme token offered.
+    std::wstring up;
+    up.reserve(challenge.size());
+    for (wchar_t c : challenge) up.push_back((wchar_t)std::towupper(c));
+    auto starts = [&](const wchar_t* p) { return up.rfind(p, 0) == 0; };
+    if (starts(L"BASIC")) return L"basic";
+    if (starts(L"DIGEST")) return L"digest";
+    if (starts(L"NTLM")) return L"ntlm";
+    if (starts(L"NEGOTIATE")) return L"negotiate";
+    return nullptr;
+}
+
 bool OpenGet(HINTERNET session, const UrlParts& u,
              const std::vector<std::pair<std::wstring, std::wstring>>& headers, Request& r,
-             DWORD& status, std::string& err) {
+             DWORD& status, std::string& err, const std::wstring& authUser,
+             const std::wstring& authPass) {
     r.connect = WinHttpConnect(session, u.host.c_str(), u.port, 0);
     if (!r.connect) {
         err = WinErr("WinHttpConnect failed");
@@ -114,6 +141,9 @@ bool OpenGet(HINTERNET session, const UrlParts& u,
     }
     DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
     WinHttpSetOption(r.request, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof(policy));
+    // Ask for HTTP/2; servers that only speak HTTP/1.1 simply ignore this.
+    DWORD proto = WINHTTP_PROTOCOL_FLAG_HTTP2;
+    WinHttpSetOption(r.request, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &proto, sizeof(proto));
 
     for (const auto& h : headers) {
         std::wstring line = h.first + L": " + h.second;
@@ -137,6 +167,34 @@ bool OpenGet(HINTERNET session, const UrlParts& u,
                              WINHTTP_HEADER_NAME_BY_INDEX, &status, &len, WINHTTP_NO_HEADER_INDEX)) {
         err = WinErr("querying status code failed");
         return false;
+    }
+
+    // Basic / Digest / NTLM: on a 401 challenge, attach the supplied
+    // credentials using the offered scheme and replay the request once.
+    if (status == 401 && !authUser.empty()) {
+        std::wstring challenge;
+        if (QueryHeaderStr(r.request, WINHTTP_QUERY_WWW_AUTHENTICATE, challenge)) {
+            const wchar_t* scheme = SchemeFromChallenge(challenge);
+            DWORD authScheme = 0;
+            if (scheme && wcscmp(scheme, L"basic") == 0) authScheme = WINHTTP_AUTH_SCHEME_BASIC;
+            else if (scheme && wcscmp(scheme, L"digest") == 0) authScheme = WINHTTP_AUTH_SCHEME_DIGEST;
+            else if (scheme && wcscmp(scheme, L"ntlm") == 0) authScheme = WINHTTP_AUTH_SCHEME_NTLM;
+            else if (scheme && wcscmp(scheme, L"negotiate") == 0)
+                authScheme = WINHTTP_AUTH_SCHEME_NEGOTIATE;
+            if (authScheme &&
+                WinHttpSetCredentials(r.request, WINHTTP_AUTH_TARGET_SERVER, authScheme,
+                                      authUser.c_str(), authPass.c_str(), nullptr)) {
+                if (WinHttpSendRequest(r.request, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                       WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+                    WinHttpReceiveResponse(r.request, nullptr)) {
+                    len = sizeof(status);
+                    WinHttpQueryHeaders(r.request,
+                                        WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                        WINHTTP_HEADER_NAME_BY_INDEX, &status, &len,
+                                        WINHTTP_NO_HEADER_INDEX);
+                }
+            }
+        }
     }
     return true;
 }
@@ -193,7 +251,14 @@ void AppendExtra(std::vector<std::pair<std::wstring, std::wstring>>& headers,
 
 struct HttpClient::Impl {
     HINTERNET session = nullptr;
+    std::wstring authUser;
+    std::wstring authPass;
 };
+
+void HttpClient::SetAuth(const std::wstring& user, const std::wstring& pass) {
+    impl_->authUser = user;
+    impl_->authPass = pass;
+}
 
 HttpClient::HttpClient() : impl_(new Impl()) {}
 
@@ -236,7 +301,9 @@ ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) 
         {L"Accept-Encoding", L"identity"},
     };
     AppendExtra(headers, extra);
-    if (!OpenGet(impl_->session, u, headers, req, status, r.error)) return r;
+    if (!OpenGet(impl_->session, u, headers, req, status, r.error, impl_->authUser,
+                 impl_->authPass))
+        return r;
     r.statusCode = (int)status;
     if (status == 206) DrainSmallBody(req.request, 64 * 1024);
 
@@ -257,6 +324,13 @@ ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) 
     QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_TYPE, r.contentType);
     QueryHeaderNamed(req.request, L"ETag", r.etag);
     QueryHeaderNamed(req.request, L"Last-Modified", r.lastModified);
+    {
+        DWORD used = 0, usedLen = sizeof(used);
+        if (WinHttpQueryOption(req.request, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &used, &usedLen) &&
+            usedLen == sizeof(used)) {
+            r.httpProtocol = (used & WINHTTP_PROTOCOL_FLAG_HTTP2) ? L"HTTP/2" : L"HTTP/1.1";
+        }
+    }
 
     if (status == 206) {
         std::wstring cr;
@@ -326,7 +400,9 @@ bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t en
     };
     if (!ifRange.empty()) headers.emplace_back(L"If-Range", ifRange);
     AppendExtra(headers, extra);
-    if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
+    if (!OpenGet(impl_->session, u, headers, req, status, err, impl_->authUser,
+                 impl_->authPass))
+        return false;
     if (status == 429 && retryAfterSeconds) {
         std::wstring ra;
         if (QueryHeaderStr(req.request, WINHTTP_QUERY_RETRY_AFTER, ra))
@@ -393,7 +469,9 @@ bool HttpClient::FetchStream(const std::wstring& url,
         {L"Accept-Encoding", L"identity"},
     };
     AppendExtra(headers, extra);
-    if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
+    if (!OpenGet(impl_->session, u, headers, req, status, err, impl_->authUser,
+                 impl_->authPass))
+        return false;
     if (status >= 400) {
         err = "HTTP " + std::to_string(status);
         return false;

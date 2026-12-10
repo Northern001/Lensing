@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <vector>
 #include <iostream>
 #include <string>
 
@@ -23,6 +24,7 @@ void PrintUsage() {
         "Usage:\n"
         "  turboget <url> [options]\n"
         "  turboget serve [--port <n>] [--dir <path>] [download defaults]\n"
+        "  turboget \"https://host/img_[001-200].png\"   # wildcard batch\n"
         "\n"
         "Options:\n"
         "  -o, --output <file>      Output path (default: file name from URL)\n"
@@ -32,6 +34,8 @@ void PrintUsage() {
         "      --limit <KiB/s>      Global speed cap for this task, 0 = off\n"
         "      --proxy <host:port>  HTTP proxy (default: system proxy settings)\n"
         "      --cookie \"a=b; c=d\"  Cookie header for the request\n"
+        "      --user <user:pass>   Basic/Digest/NTLM login for the server\n"
+        "      --on-complete <act>  After success: shutdown | sleep | run:<command>\n"
         "      --expect-sha256 <h>  Verify the SHA-256 of the result\n"
         "      --header \"K: V\"      Extra request header (repeatable, e.g. Referer)\n"
         "  -f, --force              Overwrite existing file / restart fresh\n"
@@ -87,6 +91,40 @@ bool ParseHeaderArg(const std::wstring& raw, tg::HeaderList& out, std::string& e
     return true;
 }
 
+// Post-download action: shutdown / sleep / run:<command>. The command form is
+// waited for so scripts finish before the process exits; shutdown and sleep
+// are fire-and-forget (shutdown supports `shutdown /a` during its 60 s delay).
+bool RunOnComplete(const std::wstring& spec) {
+    std::wstring cmdline;
+    bool waitForExit = false;
+    if (spec == L"shutdown") {
+        cmdline = L"shutdown.exe /s /t 60";
+        std::cout << "[TurboGet] System will shut down in 60 seconds (run \"shutdown /a\" to cancel).\n";
+    } else if (spec == L"sleep") {
+        cmdline = L"rundll32.exe powrprof.dll,SetSuspendState 0,1,0";
+        std::cout << "[TurboGet] Suspending the system...\n";
+    } else if (spec.rfind(L"run:", 0) == 0) {
+        cmdline = L"cmd.exe /c " + spec.substr(4);
+        waitForExit = true;
+    } else {
+        return false;
+    }
+    std::vector<wchar_t> buf(cmdline.begin(), cmdline.end());
+    buf.push_back(L'\0');
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        nullptr, &si, &pi)) {
+        std::cerr << "[TurboGet] ERROR: cannot start on-complete action\n";
+        return false;
+    }
+    if (waitForExit) WaitForSingleObject(pi.hProcess, INFINITE);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 int RunMain(int argc, wchar_t** argv) {
     std::wstring url;
     std::wstring output;
@@ -99,6 +137,8 @@ int RunMain(int argc, wchar_t** argv) {
     bool quiet = false;
     std::wstring proxy;
     std::string cookieVal;
+    std::wstring authUser, authPass;
+    std::wstring onComplete;
     tg::HeaderList extraHeaders;
     bool serveMode = false;
     bool checkUpdate = false;
@@ -184,6 +224,30 @@ int RunMain(int argc, wchar_t** argv) {
             cookieVal = util::W2U8(v);
             if (cookieVal.find_first_of("\r\n") != std::string::npos) {
                 std::cerr << "[TurboGet] ERROR: invalid cookie value\n";
+                return 1;
+            }
+        } else if (key == L"--user") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs user:pass\n";
+                return 1;
+            }
+            size_t colon = v.find(L':');
+            if (colon == std::wstring::npos || colon == 0) {
+                std::cerr << "[TurboGet] ERROR: --user expects \"user:pass\"\n";
+                return 1;
+            }
+            authUser = v.substr(0, colon);
+            authPass = v.substr(colon + 1);
+        } else if (key == L"--on-complete") {
+            if (!takeValue(onComplete)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            bool ok = onComplete == L"shutdown" || onComplete == L"sleep" ||
+                      (onComplete.rfind(L"run:", 0) == 0 && onComplete.size() > 4);
+            if (!ok) {
+                std::cerr << "[TurboGet] ERROR: --on-complete expects shutdown | sleep | run:<cmd>\n";
                 return 1;
             }
         } else if (key == L"--token") {
@@ -311,9 +375,26 @@ int RunMain(int argc, wchar_t** argv) {
         PrintUsage();
         return 1;
     }
-    if (!HasHttpScheme(url)) {
-        std::cerr << "[TurboGet] ERROR: URL must start with http:// or https://\n";
-        return 1;
+
+    // Wildcard batch: "img_[001-200].png" expands into 200 URLs.
+    std::vector<std::wstring> urls;
+    {
+        std::vector<std::wstring> expanded = util::ExpandUrlPattern(url);
+        if (!expanded.empty()) {
+            if (!output.empty()) {
+                std::cerr << "[TurboGet] ERROR: --output cannot be combined with a wildcard URL\n";
+                return 1;
+            }
+            urls = std::move(expanded);
+        } else {
+            urls.push_back(url);
+        }
+    }
+    for (const auto& u : urls) {
+        if (!HasHttpScheme(u)) {
+            std::cerr << "[TurboGet] ERROR: URL must start with http:// or https://\n";
+            return 1;
+        }
     }
 
     std::wstring outDir = std::filesystem::path(output).parent_path().wstring();
@@ -327,7 +408,6 @@ int RunMain(int argc, wchar_t** argv) {
     }
 
     tg::PrintLine("[TurboGet] " + std::string(tg::kVersion) + " - segmented downloader");
-    tg::PrintLine("[TurboGet] URL: " + util::W2U8(url));
 
     tg::HttpClient http;
     std::string err;
@@ -335,23 +415,55 @@ int RunMain(int argc, wchar_t** argv) {
         std::cerr << "[TurboGet] ERROR: " << err << "\n";
         return 1;
     }
+    http.SetAuth(authUser, authPass);
 
     if (!cookieVal.empty()) extraHeaders.emplace_back("Cookie", cookieVal);
 
-    tg::DownloadOptions opt;
-    opt.url = url;
-    opt.urlUtf8 = util::W2U8(url);
-    opt.outputPath = output;
-    opt.outputDir = std::filesystem::current_path().wstring();
-    opt.threads = threads;
-    opt.chunkSize = (uint64_t)chunkKiB * 1024;
-    opt.retries = retries;
-    opt.limitBytesPerSec = (uint64_t)limitKiB * 1024;
-    opt.force = force;
-    opt.quiet = quiet;
-    opt.extraHeaders = extraHeaders;
+    auto makeOptions = [&](const std::wstring& u, const std::wstring& outPath) {
+        tg::DownloadOptions opt;
+        opt.url = u;
+        opt.urlUtf8 = util::W2U8(u);
+        opt.outputPath = outPath;
+        opt.outputDir = std::filesystem::current_path().wstring();
+        opt.threads = threads;
+        opt.chunkSize = (uint64_t)chunkKiB * 1024;
+        opt.retries = retries;
+        opt.limitBytesPerSec = (uint64_t)limitKiB * 1024;
+        opt.force = force;
+        opt.quiet = quiet;
+        opt.extraHeaders = extraHeaders;
+        return opt;
+    };
 
-    tg::Downloader dl(http, opt);
+    if (urls.size() > 1) {
+        tg::PrintLine("[TurboGet] Batch: " + std::to_string(urls.size()) + " URLs (wildcard)");
+        int failures = 0;
+        int lastRc = 5;
+        int index = 0;
+        for (const auto& u : urls) {
+            ++index;
+            tg::PrintLine("[TurboGet] (" + std::to_string(index) + "/" +
+                          std::to_string(urls.size()) + ") " + util::W2U8(u));
+            tg::Downloader dl(http, makeOptions(u, L""));
+            tg::DownloadResult result = dl.Run();
+            if (!result.ok) {
+                ++failures;
+                lastRc = result.exitCode ? result.exitCode : 5;
+                std::cerr << "[TurboGet] ERROR: " << result.error << "\n";
+                continue;
+            }
+            tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath) + " (" +
+                          util::FormatBytes(result.size) + ")");
+        }
+        tg::PrintLine("[TurboGet] Batch done: " + std::to_string((int)urls.size() - failures) + "/" +
+                      std::to_string(urls.size()) + " ok");
+        if (failures) return lastRc;
+        if (!onComplete.empty()) RunOnComplete(onComplete);
+        return 0;
+    }
+
+    tg::PrintLine("[TurboGet] URL: " + util::W2U8(urls[0]));
+    tg::Downloader dl(http, makeOptions(urls[0], output));
     tg::DownloadResult result = dl.Run();
 
     if (!result.ok) {
@@ -380,6 +492,7 @@ int RunMain(int argc, wchar_t** argv) {
         }
         tg::PrintLine("[TurboGet] SHA-256 verified OK");
     }
+    if (!onComplete.empty()) RunOnComplete(onComplete);
     return 0;
 }
 

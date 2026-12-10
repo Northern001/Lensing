@@ -340,6 +340,7 @@ DownloadResult Downloader::Run() {
     }
     {
         std::string line = "[TurboGet] Server: HTTP " + std::to_string(pr.statusCode);
+        if (!pr.httpProtocol.empty()) line += " (" + util::W2U8(pr.httpProtocol) + ")";
         line += pr.rangeSupported ? ", ranges supported" : ", ranges not supported";
         if (pr.hasSize)
             line += ", size " + util::FormatBytes(pr.size);

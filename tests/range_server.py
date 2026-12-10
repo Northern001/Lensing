@@ -10,6 +10,7 @@ Features used by the test suite:
 
 Only used by tests/run_tests.py; not part of the shipped tool.
 """
+import base64
 import os
 import re
 import socket
@@ -29,6 +30,7 @@ class Scenario:
         self.disposition = ""       # Content-Disposition sent with every file
         self.content_type = ""      # override Content-Type (optional)
         self.etag = ""              # ETag header; enables If-Range semantics
+        self.auth = None            # (user, pass) -> Basic auth required
         self.lock = threading.Lock()
         self.attempts = {}          # range start -> request count
 
@@ -59,6 +61,18 @@ class Handler(BaseHTTPRequestHandler):
     def _serve(self, head):
         sc = self.server.scenario
         self.close_connection = not sc.keepalive
+
+        if sc.auth:
+            expected = "Basic " + base64.b64encode(
+                ("%s:%s" % sc.auth).encode("utf-8")).decode("ascii")
+            if self.headers.get("Authorization", "") != expected:
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="tg"')
+                self.send_header("Content-Length", "0")
+                if not sc.keepalive:
+                    self.send_header("Connection", "close")
+                self.end_headers()
+                return
 
         raw_path = self.path.split("?", 1)[0]
         name = unquote(os.path.basename(raw_path))
