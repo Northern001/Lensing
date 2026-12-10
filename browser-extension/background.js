@@ -181,7 +181,186 @@ chrome.downloads.onCreated.addListener(async (item) => {
   }
 });
 
+// ---- Media sniffing (Cat Catch style) -----------------------------------
+// Observes XHR/media requests per tab and keeps the URLs (m3u8 / mp4 / m4s /
+// webm / flv) plus the headers needed to fetch them again (Referer, UA, Cookie).
+// Bilibili serves DASH video and audio as two separate .m4s tracks; the popup
+// pairs them and TurboGet remuxes them with ffmpeg.
+const MEDIA_EXT_RE = /\.(m3u8|mp4|m4s|m4a|webm|flv)(\?|#|$)/i;
+const MEDIA_CT_RE =
+  /(application\/(vnd\.apple\.mpegurl|x-mpegurl)|video\/(mp4|webm|x-flv)|audio\/(mp4|mpeg))/i;
+const tabMedia = new Map();    // tabId -> Map(url -> entry)
+const pendingReq = new Map();  // requestId -> { tabId, headers... }
+const MAX_PER_TAB = 80;
+const MAX_PENDING = 400;
+const SNIFF_TYPES = ["media", "xmlhttprequest", "other", "object"];
+const MEDIA_STORE_KEY = "tabMedia";
+
+// MV3 service workers are suspended after ~30 s idle; keep the capture list in
+// storage.session (memory-backed, cleared when the browser exits) so opening
+// the popup after a pause still shows what was sniffed. URLs and headers never
+// leave this machine except to the local TurboGet API.
+let mediaLoaded = false;
+let mediaSaveTimer = null;
+
+async function loadMediaStore() {
+  if (mediaLoaded) return;
+  try {
+    if (!chrome.storage.session) return;
+    const obj = await chrome.storage.session.get(MEDIA_STORE_KEY);
+    const stored = obj[MEDIA_STORE_KEY] || [];
+    for (const [tabId, entries] of stored) {
+      let m = tabMedia.get(tabId);
+      if (!m) {
+        m = new Map();
+        tabMedia.set(tabId, m);
+      }
+      for (const [url, entry] of entries) if (!m.has(url)) m.set(url, entry);
+    }
+  } catch (e) {
+    // storage.session may be unavailable on older browsers
+  } finally {
+    mediaLoaded = true;
+    saveMediaStore();
+  }
+}
+const mediaReady = loadMediaStore();
+
+function saveMediaStore() {
+  if (mediaSaveTimer) return;
+  mediaSaveTimer = setTimeout(() => {
+    mediaSaveTimer = null;
+    try {
+      if (!mediaLoaded || !chrome.storage.session) return;
+      const arr = [...tabMedia.entries()].map(([id, m]) => [id, [...m.entries()]]);
+      chrome.storage.session.set({ [MEDIA_STORE_KEY]: arr }).catch(() => {});
+    } catch (e) {
+      // ignore
+    }
+  }, 400);
+}
+
+function mediaKind(url, contentType) {
+  const path = String(url).split(/[?#]/)[0].toLowerCase();
+  const ct = String(contentType || "").toLowerCase();
+  if (/\.m3u8$/.test(path) || ct.includes("mpegurl")) return "hls";
+  if (ct.startsWith("audio/") || /\.(m4a|mp3|aac)$/.test(path)) return "audio";
+  if (/\.m4s$/.test(path) && (/(^|[\/_\-])audio([\/_\-.]|$)/i.test(url) || /302\d{2}/.test(url)))
+    return "audio";
+  return "video";
+}
+
+function isMediaResponse(url, contentType) {
+  if (!/^https?:/i.test(url)) return false;
+  if (/\.ts(\?|#|$)/i.test(url)) return false;  // HLS segments: the playlist is enough
+  return MEDIA_EXT_RE.test(url) || MEDIA_CT_RE.test(contentType || "");
+}
+
+function addCapture(tabId, entry) {
+  if (!(tabId >= 0)) return;
+  let m = tabMedia.get(tabId);
+  if (!m) {
+    m = new Map();
+    tabMedia.set(tabId, m);
+  }
+  const prev = m.get(entry.url);
+  if (prev) entry.size = Math.max(entry.size || 0, prev.size || 0);
+  m.set(entry.url, entry);
+  if (m.size > MAX_PER_TAB) m.delete(m.keys().next().value);
+  saveMediaStore();
+}
+
+function headerValue(headers, name) {
+  const h = (headers || []).find((x) => x.name.toLowerCase() === name);
+  return h ? h.value : "";
+}
+
+chrome.webRequest.onBeforeSendHeaders.addListener(
+  (d) => {
+    if (!/^https?:/i.test(d.url)) return;
+    const entry = {
+      tabId: d.tabId,
+      referer: headerValue(d.requestHeaders, "referer"),
+      origin: headerValue(d.requestHeaders, "origin"),
+      cookie: headerValue(d.requestHeaders, "cookie"),
+      userAgent: headerValue(d.requestHeaders, "user-agent"),
+    };
+    pendingReq.set(d.requestId, entry);
+    if (pendingReq.size > MAX_PENDING) pendingReq.delete(pendingReq.keys().next().value);
+  },
+  { urls: ["*://*/*"], types: SNIFF_TYPES },
+  ["requestHeaders", "extraHeaders"]
+);
+
+chrome.webRequest.onHeadersReceived.addListener(
+  (d) => {
+    const meta = pendingReq.get(d.requestId);
+    pendingReq.delete(d.requestId);
+    if (!(d.tabId >= 0)) return;
+    const ct = headerValue(d.responseHeaders, "content-type").split(";")[0].trim();
+    if (!isMediaResponse(d.url, ct)) return;
+    const len = parseInt(headerValue(d.responseHeaders, "content-length"), 10);
+    const cr = headerValue(d.responseHeaders, "content-range");
+    const total = /\/(\d+)\s*$/.exec(cr);
+    const size = total ? parseInt(total[1], 10) : Number.isFinite(len) ? len : 0;
+    addCapture(d.tabId, {
+      url: d.url,
+      kind: mediaKind(d.url, ct),
+      contentType: ct,
+      size,
+      referer: meta?.referer || "",
+      origin: meta?.origin || "",
+      cookie: meta?.cookie || "",
+      userAgent: meta?.userAgent || "",
+      ts: Date.now(),
+    });
+  },
+  { urls: ["*://*/*"], types: SNIFF_TYPES },
+  ["responseHeaders"]
+);
+
+chrome.webRequest.onCompleted.addListener((d) => pendingReq.delete(d.requestId), {
+  urls: ["*://*/*"],
+});
+chrome.webRequest.onErrorOccurred.addListener((d) => pendingReq.delete(d.requestId), {
+  urls: ["*://*/*"],
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  tabMedia.delete(tabId);
+  saveMediaStore();
+});
+chrome.tabs.onReplaced.addListener((added, removed) => {
+  tabMedia.delete(removed);
+  tabMedia.delete(added);
+  saveMediaStore();
+});
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  if (info.url || info.status === "loading") {
+    tabMedia.delete(tabId);
+    saveMediaStore();
+  }
+});
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "get-captures") {
+    mediaReady
+      .then(() => {
+        const m = tabMedia.get(Number(msg.tabId));
+        const entries = m ? [...m.values()].sort((a, b) => a.ts - b.ts) : [];
+        sendResponse({ ok: true, entries });
+      })
+      .catch(() => sendResponse({ ok: true, entries: [] }));
+    return true;
+  }
+  if (msg && msg.type === "clear-captures") {
+    mediaReady.then(() => {
+      tabMedia.delete(Number(msg.tabId));
+      saveMediaStore();
+      sendResponse({ ok: true });
+    });
+    return true;
+  }
   if (msg && msg.type === "download") {
     sendDownload(msg.url, msg.options || {})
       .then((data) => sendResponse({ ok: true, id: data.id }))

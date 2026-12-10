@@ -494,6 +494,135 @@ def test_hls_aes128():
     check(sha256_file(out) == expected, "HLS AES-128 output hash mismatch")
 
 
+def _ffmpeg_available():
+    return bool(shutil.which("ffmpeg")) and bool(shutil.which("ffprobe"))
+
+
+def _make_av_pair():
+    video = os.path.join(SRV, "av_video.m4s")
+    audio = os.path.join(SRV, "av_audio.m4s")
+    base = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    subprocess.run(base + ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10", "-t", "1.5",
+                           "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                           "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", video],
+                   check=True, capture_output=True)
+    subprocess.run(base + ["-f", "lavfi", "-i", "sine=frequency=440:duration=1.5",
+                           "-c:a", "aac", "-movflags", "frag_keyframe+empty_moov",
+                           "-f", "mp4", audio], check=True, capture_output=True)
+    return video, audio
+
+
+def _start_api(apidir, env=None):
+    port = free_port()
+    base = "http://127.0.0.1:%d" % port
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", env=env)
+    ping = None
+    for _ in range(80):
+        try:
+            with urllib.request.urlopen(base + "/api/ping", timeout=1) as r:
+                ping = json.load(r)
+            break
+        except Exception:
+            if proc.poll() is not None:
+                break
+            time.sleep(0.1)
+    check(ping is not None, "API server did not start")
+    return proc, base
+
+
+def _stop_api(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except Exception:
+        proc.kill()
+    proc.stdout.close()
+    proc.stderr.close()
+
+
+def _poll_task(base, tid, timeout=30):
+    task = None
+    for _ in range(int(timeout * 10)):
+        with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+            task = json.load(r)["task"]
+        if task["state"] in ("done", "error", "cancelled"):
+            break
+        time.sleep(0.1)
+    return task
+
+
+def test_api_merge_audio():
+    """API audio= pairs video+audio and remuxes them with ffmpeg."""
+    if not _ffmpeg_available():
+        print("  (skipped: ffmpeg/ffprobe not available)")
+        return
+    _make_av_pair()
+    apidir = os.path.join(WORK, "api_merge")
+    os.makedirs(apidir, exist_ok=True)
+    proc, base = _start_api(apidir)
+    try:
+        with ServerCtx(SRV) as srv:
+            qs = urllib.parse.urlencode({
+                "url": srv.url("av_video.m4s"),
+                "audio": srv.url("av_audio.m4s"),
+                "output": "merge_out.mp4",
+                "threads": 2,
+                "chunk": 512,
+            }, quote_via=quote)
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = _poll_task(base, tid)
+        check(task["state"] == "done", task)
+        check(os.path.isfile(task["output"]), task)
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+             "-of", "csv=p=0", task["output"]],
+            capture_output=True, text=True)
+        check("video" in probe.stdout and "audio" in probe.stdout,
+              "merged output lacks a stream: %r" % probe.stdout)
+        leftovers = [n for n in os.listdir(apidir) if ".part" in n or n.endswith(".tgstate")]
+        check(not leftovers, "temp files left behind: %r" % leftovers)
+    finally:
+        _stop_api(proc)
+
+
+def test_api_merge_without_ffmpeg():
+    """Without ffmpeg the video is kept and the audio is saved beside it."""
+    if not _ffmpeg_available():
+        print("  (skipped: ffmpeg/ffprobe not available)")
+        return
+    _make_av_pair()
+    apidir = os.path.join(WORK, "api_merge_noffmpeg")
+    os.makedirs(apidir, exist_ok=True)
+    env = os.environ.copy()
+    env["PATH"] = r"C:\Windows\System32;C:\Windows"
+    env.pop("TURBOGET_FFMPEG", None)
+    proc, base = _start_api(apidir, env)
+    try:
+        with ServerCtx(SRV) as srv:
+            qs = urllib.parse.urlencode({
+                "url": srv.url("av_video.m4s"),
+                "audio": srv.url("av_audio.m4s"),
+                "output": "merge_plain.mp4",
+                "threads": 2,
+                "chunk": 512,
+            }, quote_via=quote)
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = _poll_task(base, tid)
+        check(task["state"] == "done", task)
+        check("ffmpeg" in task["message"], task)
+        out = task["output"]
+        check(os.path.isfile(out), task)
+        check(os.path.isfile(os.path.join(apidir, "merge_plain.audio.m4s")),
+              "audio track was not kept beside the video")
+    finally:
+        _stop_api(proc)
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -511,6 +640,8 @@ TESTS = [
     ("adaptive chunk (auto probe)", test_adaptive_chunk),
     ("HLS master playlist", test_hls_master_plain),
     ("HLS AES-128 playlist", test_hls_aes128),
+    ("API: merge video+audio (ffmpeg)", test_api_merge_audio),
+    ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]

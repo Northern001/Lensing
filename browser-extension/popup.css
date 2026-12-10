@@ -207,6 +207,7 @@ button.ghost:active { background: var(--press); }
   margin: 12px 2px 8px;
 }
 h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
+.sec-actions { display: flex; gap: 6px; }
 
 .tasks { display: flex; flex-direction: column; gap: 8px; }
 .tasks .muted { margin: 2px; font-size: 12px; }
@@ -268,6 +269,9 @@ h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
 .task-meta { margin-top: 5px; color: var(--sub); font-size: 10.5px; }
 .send-media { color: var(--accent); text-decoration: none; font-weight: 500; }
 .send-media:hover { text-decoration: underline; }
+.send-pair { color: var(--accent); text-decoration: none; font-weight: 600; }
+.send-pair:hover { text-decoration: underline; }
+.task.pair { border-color: #bcd8f0; background: #f7fbff; }
 
 .muted { color: var(--sub); }
 

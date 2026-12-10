@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.7.0-demo] - 2026-12-10
+
+**网页媒体嗅探 + B 站等 DASH 站点音视频合并下载（参考猫抓的抓取方式）。**
+
+### Added
+
+- 扩展新增 `webRequest` 嗅探：自动记录每个标签页的 m3u8 / mp4 / m4s / webm / flv 请求，连同 Referer、User-Agent、Origin、Cookie 一起保存（仅本机内存，仅发给本地 TurboGet）
+- 扩展弹窗「页面媒体」改为实时列表（自动刷新），可清空；单条媒体可单独下载
+- B 站等站点视频、音频分轨为两个 `.m4s` 时，自动配对并显示「视频 + 音频合并下载」
+- 本地 API 新增 `audio=<url>`：先下视频、再下音频，调用 ffmpeg `-c copy` 合成一个 MP4；找不到 ffmpeg 时保留视频并把音频另存为 `<名称>.audio.m4s`，任务备注说明原因
+- 合并任务的进度按「视频 + 音频」总字节数显示；合并阶段显示「正在合并音视频…」
+- 测试新增合并成功与无 ffmpeg 回退两例（20/20，缺少 ffmpeg 时自动跳过）
+- 主 README / STATUS / ROADMAP / 扩展 README 同步
+
+### Changed
+
+- 扩展 `manifest` 权限新增 `webRequest` 与 `*://*/*` 主机权限（嗅探需要）；更新后需在 `edge://extensions` 接受权限并重新加载
+- 媒体检测脚本支持 iframe（`allFrames`），并把 `.m4s` 纳入页面扫描
+
+### Notes
+
+- 合并依赖本机 `ffmpeg`（PATH 或 `TURBOGET_FFMPEG`）；未安装也能下载，只是音视频分开保存
+- 嗅探列表只覆盖当前标签页，导航后自动清空；`blob:`/MSE 的原始分片若加载过会以请求 URL 出现
+- 直播、DRM/SAMPLE-AES、DASH MPD 仍不支持；YouTube 等需要专用解析的站点不在范围内
+
 ## [0.6.0-demo] - 2026-12-10
 
 **视频抓取：HLS/m3u8 下载 + 页面媒体检测。**

@@ -1,8 +1,8 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.6.0-demo（演示版）** · 2026-12-10。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.7.0-demo（演示版）** · 2026-12-10。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
-一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）；0.6 起支持 HLS/m3u8 视频流下载，扩展可检测页面媒体。
+一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）；0.6 起支持 HLS/m3u8 视频流下载；0.7 起扩展会像「猫抓」一样自动嗅探网页媒体，B 站这类音视频分轨的站点可配对下载并调用 ffmpeg 合并为 MP4。
 
 ![progress](docs/screenshots/progress.png)
 
@@ -30,13 +30,14 @@
 | 实时进度、速度、ETA | ✅ |
 | 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
-| 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测） | ✅ 0.2 |
+| 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测，0.7.0 网页媒体嗅探） | ✅ 0.2 |
 | HLS/m3u8 视频下载（0.6.0）：master/media 播放列表、AES-128、fMP4、byte-range | ✅ |
+| 网页媒体嗅探（0.7.0）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；B 站视频+音频 `.m4s` 配对，ffmpeg 合并为 MP4 | ✅ |
 | 桌面 GUI（0.4；0.4.2 起 Win11 风格重做；0.4.5 起显示扩展任务；0.5.0 持久化/详情/多选/批量/剩余时间）：工具条 + 快速地址栏、圆角卡片/进度、托盘、内置 API | ✅ |
 
 ## 安装与运行
 
-**环境：** Windows 10/11，MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。
+**环境：** Windows 10/11，MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。B 站等音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `TURBOGET_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
 
 ```bash
 # 构建（在项目根目录）
@@ -99,9 +100,9 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.6.0-demo-win64.zip
+Unblock-File .\TurboGet-0.7.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.6.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.7.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -207,11 +208,11 @@ Get-FileHash .\TurboGet-0.6.0-demo-win64.zip -Algorithm SHA256   # 与 Release �
 
 ![done](docs/screenshots/done.png)
 
-自动化测试与 1 vs 8 连接基准：
+自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；0.7.0 起为 20 用例）：
 
 ![tests](docs/screenshots/tests.png)
 
-浏览器接管（0.2）：扩展弹窗（0.4.3 起与 GUI 统一的 Win11 风格，连接本地 API 的真实任务；另有 `serve` 控制台截图）：
+浏览器接管（0.2）：扩展弹窗（Win11 风格；0.7.0 起自动嗅探页面媒体，B 站视频+音频可配对合并下载；另有 `serve` 控制台截图）：
 
 ![extension](docs/screenshots/extension.png)
 
@@ -225,7 +226,7 @@ Get-FileHash .\TurboGet-0.6.0-demo-win64.zip -Algorithm SHA256   # 与 Release �
 py tests/run_tests.py
 ```
 
-**18/18 通过（2026-12-10，Windows 11，g++ 16.2.0）：**
+**20/20 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -245,6 +246,8 @@ py tests/run_tests.py
 | adaptive chunk (auto probe) | 512 KB/s 限速下自动选片、计划合理、哈希一致 |
 | HLS master playlist | master 选最高码率、相对地址解析、分段拼接后哈希一致 |
 | HLS AES-128 playlist | AES-128-CBC 解密（按媒体序号派生 IV），哈希一致 |
+| API: merge video+audio (ffmpeg) | `audio=` 成对下载视频/音频，ffmpeg `-c copy` 合并后 ffprobe 能同时看到 video/audio 流，临时文件清理 |
+| API: pair fallback without ffmpeg | 找不到 ffmpeg 时任务完成并保留视频，音频另存为 `<名称>.audio.m4s`，备注说明原因 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接带来真实加速 |
 | browser API: download + cancel | `serve` 模式经 HTTP 触发下载、哈希一致；运行中任务可取消 |
 
@@ -283,6 +286,7 @@ py tests/run_tests.py
 | 0.5.3（已完成） | 进度条丝滑化：下载中约 30 fps、缓动插值与亚像素宽度 |
 | 0.5.4（已完成） | 单实例：重复启动只激活已有窗口，完成提示不再叠加 |
 | 0.6.0（已完成） | HLS/m3u8 视频下载（AES-128/fMP4/byte-range）＋扩展页面媒体检测 |
+| 0.7.0（已完成） | 扩展 webRequest 网页媒体嗅探（Referer/UA/Cookie）；B 站 `.m4s` 音视频配对，ffmpeg 合并 MP4 |
 | 0.5 | 可靠性：ETag/If-Range、代理/Cookie、API token；动态细分、限速、bench_report |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -290,7 +294,7 @@ py tests/run_tests.py
 
 - **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
 - **GUI 任务不持久：** 任务列表只在内存中，重启后清空；但已写入磁盘的 `.tgstate` 允许用 CLI 或重新添加同一 URL 续传（后续版本会把任务列表存盘）。
-- **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）；暂不转发 Cookie，需要登录的站点可用 `--header` 手动带 Referer/User-Agent。
+- **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此 B 站等防盗链站点可直接下载；命令行仍可用 `--header` 手动指定。
 - **代理：** 走 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的规则。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
@@ -308,20 +312,21 @@ TurboGet/
 │   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
 │   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
-│   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理
+│   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理；音视频配对任务
+│   ├── mux.cpp/h         # 调用 ffmpeg 把视频+音频 remux 成一个 MP4（可选依赖）
 │   ├── progress.cpp/h    # 终端进度条（TTY 单行刷新 / 重定向周期行）
 │   ├── sha256.cpp/h      # SHA-256 实现与文件哈希
 │   └── util.cpp/h        # 格式化、UTF-8/16、URL 解码、文件名清洗
 ├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
 ├── tests/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked）
-│   └── run_tests.py      # 16 个端到端用例 + 基准（含 API、自适应）
+│   └── run_tests.py      # 20 个端到端用例 + 基准（含 API、HLS、合并）
 ├── docs/
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.6.0-demo）
+├── VERSION               # 版本号单一来源（0.7.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
@@ -338,7 +343,7 @@ TurboGet/
           〔提交前按实际填写：选题与功能范围、验收标准、对代码的审查与修改、
             亲自运行的测试与基准、对关键算法（分片调度/续传状态/哈希）的解释〕
 验证方法及结果：
-          py tests/run_tests.py 全量 18 用例通过；16 MiB 限速基准 1 vs 8 连接
+          py tests/run_tests.py 全量 20 用例通过；16 MiB 限速基准 1 vs 8 连接
           加速约 5.0–7.4x；GUI 手动验收（新建/暂停/续传/删除/托盘/设置）；
           外网 HTTPS 实测（OVH 10 MB）成功。
 代表性协作案例或记录位置（如有）：
@@ -346,7 +351,8 @@ TurboGet/
           STATUS.md 记录了环境坑与调试过程。
 引用与复用的外部资源：
           WinHTTP API（Microsoft Learn）；SHA-256 按 FIPS 180-4 自实现；
-          测试用 Python 标准库 http.server；未复用现成下载器源码。
+          测试用 Python 标准库 http.server；音视频合并调用用户本机的外部 ffmpeg
+          （不随本项目分发，需自行安装）；未复用现成下载器源码。
 ```
 
 ## License

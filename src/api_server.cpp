@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 
 #include <sstream>
 #include <string>
@@ -19,6 +20,8 @@
 #include <vector>
 
 #include "downloader.h"
+#include "mux.h"
+#include "sha256.h"
 #include "util.h"
 #include "version.h"
 
@@ -116,6 +119,7 @@ bool Truthy(const std::string& v) {
 struct Task {
     int id = 0;
     std::string url;
+    std::string audioUrl;        // optional second stream; merged with ffmpeg
     std::wstring requestedPath;  // explicit output= (absolute), empty -> derive
     std::string output;          // resolved full UTF-8 path (after the run)
     int threads = 8;
@@ -164,6 +168,67 @@ std::string TaskJson(const std::shared_ptr<Task>& t) {
     return buf;
 }
 
+// ---- Paired video+audio downloads ----------------------------------------
+// Output names are reserved process-wide while a pair task runs, so two
+// concurrent "same title" tasks cannot race onto one file.
+std::mutex g_pairMutex;
+std::set<std::wstring> g_pairReserved;
+
+std::wstring DerivePairBase(const std::string& url) {
+    std::string s = url;
+    size_t cut = s.find_first_of("?#");
+    if (cut != std::string::npos) s.resize(cut);
+    std::wstring name = fs::path(util::U82W(s)).filename().wstring();
+    if (!name.empty()) {
+        size_t dot = name.find_last_of(L'.');
+        if (dot != std::wstring::npos && dot > 0) name.resize(dot);
+    }
+    if (name.empty()) name = L"video";
+    return util::SanitizeFileName(name);
+}
+
+std::wstring ReservePairOutput(const std::wstring& dir, const std::wstring& requested,
+                               const std::string& videoUrl, bool force, int id) {
+    fs::path p;
+    if (!requested.empty())
+        p = requested;
+    else
+        p = fs::path(dir) / (DerivePairBase(videoUrl) + L".mp4");
+    if (p.extension().empty())
+        p += L".mp4";
+    else if (util::ToLower(util::W2U8(p.extension())) != ".mp4")
+        p.replace_extension(L".mp4");
+
+    const std::wstring parent = p.parent_path().wstring();
+    const std::wstring stem = p.stem().wstring();
+    const std::wstring ext = p.extension().wstring();
+
+    std::lock_guard<std::mutex> lk(g_pairMutex);
+    for (int n = 0; n < 1000; ++n) {
+        std::wstring name = stem + (n ? L" (" + std::to_wstring(n) + L")" : L"") + ext;
+        std::wstring cand = parent.empty() ? name : parent + L"\\" + name;
+        std::error_code ec;
+        bool exists = fs::exists(cand, ec) || fs::exists(cand + L".tgstate", ec);
+        if (exists && force && n == 0) {
+            g_pairReserved.insert(cand);
+            return cand;
+        }
+        if (!exists && g_pairReserved.count(cand) == 0) {
+            g_pairReserved.insert(cand);
+            return cand;
+        }
+    }
+    std::wstring fallback =
+        (parent.empty() ? L"" : parent + L"\\") + stem + L"_" + std::to_wstring(id) + ext;
+    g_pairReserved.insert(fallback);
+    return fallback;
+}
+
+void ReleasePairOutput(const std::wstring& path) {
+    std::lock_guard<std::mutex> lk(g_pairMutex);
+    g_pairReserved.erase(path);
+}
+
 class ApiServerImpl : public ApiServerHandle {
 public:
     ApiServerImpl(HttpClient& http, ServeOptions opt) : http_(http), opt_(std::move(opt)) {}
@@ -182,6 +247,8 @@ private:
     int StartTask(const std::string& url, const Params& q);
     void RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
                  uint64_t chunkSize, int retries, bool force);
+    void RunPairTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
+                     uint64_t chunkSize, int retries, bool force);
     bool CancelTask(int id);
     bool ResumeTask(int id);
     void PumpQueue();
@@ -404,6 +471,10 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         if (!w.empty()) requestedPath = (fs::path(dir_) / w).wstring();
     }
 
+    std::string audioUrl;
+    std::string audioParam = GetParam(q, "audio");
+    if (!audioParam.empty() && IsHttpUrl(audioParam)) audioUrl = audioParam;
+
     HeaderList headers;
     auto hit = q.find("header");
     if (hit != q.end()) {
@@ -435,6 +506,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task = std::make_shared<Task>();
         task->id = nextId_++;
         task->url = url;
+        task->audioUrl = audioUrl;
         task->requestedPath = requestedPath;
         task->threads = threads;
         task->chunkKiB = chunkKiB;
@@ -478,6 +550,10 @@ void ApiServerImpl::PumpQueue() {
 
 void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
                             uint64_t chunkSize, int retries, bool force) {
+    if (!task->audioUrl.empty()) {
+        RunPairTask(task, std::move(headers), threads, chunkSize, retries, force);
+        return;
+    }
     DownloadOptions o;
     o.url = util::U82W(task->url);
     o.urlUtf8 = task->url;
@@ -539,6 +615,203 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
              StateName(task->state.load()).c_str(), task->url.c_str());
     PrintLine(line);
     PumpQueue();
+}
+
+// Downloads a video URL plus an optional audio URL, then remuxes both into one
+// MP4 with ffmpeg (stream copy). Used by the extension for DASH sites such as
+// Bilibili that serve video and audio as separate m4s tracks.
+void ApiServerImpl::RunPairTask(std::shared_ptr<Task> task, HeaderList headers, int threads,
+                                uint64_t chunkSize, int retries, bool force) {
+    const auto t0 = std::chrono::steady_clock::now();
+    auto elapsed = [&]() {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    };
+    auto setMessage = [&](const std::string& m) {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        task->message = m;
+    };
+
+    task->state.store(kStateRunning);
+    const std::wstring finalPath =
+        ReservePairOutput(dir_, task->requestedPath, task->url, force, task->id);
+    const std::wstring vtmp = finalPath + L".video.part";
+    const std::wstring atmp = finalPath + L".audio.part";
+    auto removeTemps = [&]() {
+        std::error_code ec;
+        fs::remove(vtmp, ec);
+        fs::remove(vtmp + L".tgstate", ec);
+        fs::remove(atmp, ec);
+        fs::remove(atmp + L".tgstate", ec);
+    };
+    auto finish = [&](int state, const std::string& message, const std::wstring& output,
+                      uint64_t size, const std::string& sha) {
+        {
+            std::lock_guard<std::mutex> lk(task->mtx);
+            task->state.store(state);
+            task->message = message;
+            task->seconds = elapsed();
+            if (!output.empty()) task->output = util::W2U8(output);
+            if (!sha.empty()) task->sha256 = sha;
+            if (state == kStateDone && size > 0) {
+                task->done.store(size);
+                task->total.store(size);
+            }
+        }
+        char line[512];
+        snprintf(line, sizeof(line), "[api] task %d %s: %s", task->id, StateName(state).c_str(),
+                 task->url.c_str());
+        PrintLine(line);
+        PumpQueue();
+    };
+
+    removeTemps();
+    {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        task->output = util::W2U8(finalPath);
+    }
+
+    uint64_t vSize = 0, aSize = 0;
+    ProbeResult pv = http_.Probe(util::U82W(task->url), headers);
+    if (pv.ok && pv.hasSize) vSize = pv.size;
+    ProbeResult pa = http_.Probe(util::U82W(task->audioUrl), headers);
+    if (pa.ok && pa.hasSize) aSize = pa.size;
+    if (vSize && aSize) task->total.store(vSize + aSize);
+
+    if (task->cancelRequested.load()) {
+        ReleasePairOutput(finalPath);
+        removeTemps();
+        finish(kStateCancelled, "已取消", L"", 0, "");
+        return;
+    }
+
+    auto runOne = [&](const std::string& url, const std::wstring& out, uint64_t baseDone,
+                      uint64_t knownTotal, uint64_t& gotSize, std::string& err) -> bool {
+        DownloadOptions o;
+        o.url = util::U82W(url);
+        o.urlUtf8 = url;
+        o.outputPath = out;
+        o.outputDir = dir_;
+        o.autoRename = false;
+        o.threads = threads;
+        o.chunkSize = chunkSize;
+        o.retries = retries;
+        o.force = true;  // temp file, always start fresh
+        o.quiet = true;
+        o.extraHeaders = headers;
+        const uint64_t knownAll = (vSize && aSize) ? vSize + aSize : 0;
+        std::weak_ptr<Task> weak = task;
+        o.onProgress = [weak, baseDone, knownTotal, knownAll](uint64_t done, uint64_t total) {
+            if (auto t = weak.lock()) {
+                t->done.store(baseDone + done);
+                uint64_t all = knownAll;
+                if (!all && knownTotal) all = baseDone + knownTotal;
+                if (!all && total) all = baseDone + total;
+                if (all) t->total.store(all);
+            }
+        };
+        auto dl = std::make_shared<Downloader>(http_, o);
+        {
+            std::lock_guard<std::mutex> lk(task->mtx);
+            task->dl = dl;
+        }
+        if (task->cancelRequested.load()) dl->Cancel();
+        DownloadResult r = dl->Run();
+        {
+            std::lock_guard<std::mutex> lk(task->mtx);
+            task->dl.reset();
+        }
+        gotSize = r.size;
+        if (!r.ok) {
+            err = r.cancelled ? "cancelled" : r.error;
+            return false;
+        }
+        return true;
+    };
+
+    std::string fail;
+    bool cancelled = false;
+    uint64_t videoBytes = vSize;
+    bool ok = false;
+
+    setMessage("正在下载视频…");
+    ok = runOne(task->url, vtmp, 0, vSize, videoBytes, fail);
+    if (!ok) {
+        cancelled = (fail == "cancelled") || task->cancelRequested.load();
+    } else if (task->cancelRequested.load()) {
+        cancelled = true;
+        ok = false;
+    } else {
+        setMessage("正在下载音频…");
+        uint64_t audioBytes = aSize;
+        ok = runOne(task->audioUrl, atmp, videoBytes, aSize, audioBytes, fail);
+        if (!ok) cancelled = (fail == "cancelled") || task->cancelRequested.load();
+    }
+
+    if (!ok) {
+        ReleasePairOutput(finalPath);
+        removeTemps();
+        if (cancelled)
+            finish(kStateCancelled, "已取消", L"", 0, "");
+        else
+            finish(kStateError, fail.empty() ? "download failed" : fail, L"", 0, "");
+        return;
+    }
+
+    setMessage("正在合并音视频…");
+    std::wstring muxErr;
+    bool merged = MuxAv(vtmp, atmp, finalPath, muxErr, &task->cancelRequested);
+    if (merged) {
+        removeTemps();
+        std::error_code ec;
+        uint64_t size = fs::file_size(finalPath, ec);
+        std::string hashErr;
+        std::string sha = Sha256OfFile(finalPath, hashErr);
+        ReleasePairOutput(finalPath);
+        finish(kStateDone, "ok", finalPath, size, sha);
+        return;
+    }
+
+    if (task->cancelRequested.load() || muxErr == L"cancelled") {
+        ReleasePairOutput(finalPath);
+        removeTemps();
+        finish(kStateCancelled, "已取消", L"", 0, "");
+        return;
+    }
+
+    // No usable muxer: keep the video track and leave the audio beside it.
+    std::error_code ec;
+    fs::remove(finalPath, ec);
+    fs::rename(vtmp, finalPath, ec);
+    if (ec || !fs::exists(finalPath)) {
+        ReleasePairOutput(finalPath);
+        removeTemps();
+        finish(kStateError, "cannot save the video track", L"", 0, "");
+        return;
+    }
+    fs::path audioKeepPath = fs::path(finalPath);
+    audioKeepPath.replace_extension(L".audio.m4s");
+    const std::wstring audioKeep = audioKeepPath.wstring();
+    std::error_code aec;
+    fs::remove(audioKeep, aec);
+    fs::rename(atmp, audioKeep, aec);
+    bool audioKept = !aec && fs::exists(audioKeep);
+    if (!audioKept) fs::remove(atmp, aec);
+    fs::remove(vtmp + L".tgstate", ec);
+    fs::remove(atmp + L".tgstate", aec);
+
+    uint64_t size = fs::file_size(finalPath, ec);
+    std::string hashErr;
+    std::string sha = Sha256OfFile(finalPath, hashErr);
+    std::string msg;
+    std::wstring reason = muxErr;
+    if (reason.find(L"ffmpeg not found") != std::wstring::npos)
+        msg = "已保存视频，但未找到 ffmpeg，音频未合并";
+    else
+        msg = "已保存视频，但合并失败（" + util::W2U8(reason) + "）";
+    if (audioKept) msg += "；音频已单独保存为 " + util::W2U8(audioKeepPath.filename().wstring());
+    if (msg.size() > 220) msg.resize(220);
+    ReleasePairOutput(finalPath);
+    finish(kStateDone, msg, finalPath, size, sha);
 }
 
 bool ApiServerImpl::CancelTask(int id) {
