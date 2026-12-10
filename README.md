@@ -124,7 +124,10 @@ Get-FileHash .\TurboGet-0.7.4-demo-win64.zip -Algorithm SHA256   # 与 Release �
 **用法：**
 
 1. `turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet`（保持窗口开着）
-2. Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）
+2. 安装扩展：
+   - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装；
+   - 现在也可用开发者模式加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；
+   - 商店上传包：`dist/TurboGet-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）
 3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 TurboGet（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）
 
 **控制 API（GET，参数 URL 编码）：**
@@ -299,7 +302,7 @@ py tests/run_tests.py
 
 - **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
 - **GUI 任务不持久：** 任务列表只在内存中，重启后清空；但已写入磁盘的 `.tgstate` 允许用 CLI 或重新添加同一 URL 续传（后续版本会把任务列表存盘）。
-- **扩展未上架商店：** 需要开发者模式加载解压缩的扩展；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；命令行仍可用 `--header` 手动指定。
+- **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；命令行仍可用 `--header` 手动指定。
 - **代理：** 走 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的规则。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
@@ -327,6 +330,7 @@ TurboGet/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked）
 │   └── run_tests.py      # 21 个端到端用例 + 基准（含 API、HLS、合并、异常地址）
 ├── docs/
+│   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
