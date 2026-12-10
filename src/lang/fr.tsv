@@ -146,3 +146,5 @@ API 令牌	Jeton API
 本地 API 的开关或端口已修改，重启程序后生效。	Paramètres de l'API locale modifiés ; effectif après redémarrage du programme.
 跟随系统	Système
 界面语言	Langue
+界面缩放	Échelle
+界面缩放将在重启程序后生效。	L’échelle prendra effet après redémarrage.

@@ -137,6 +137,7 @@ struct RowData {
 struct Config {
     std::wstring dir;
     std::wstring lang = L"auto";  // "auto" or zh-CN/en/zh-TW/ja/ko/de/fr/es/pt/ru/it/pl
+    int uiScale = 0;  // 0 = follow system DPI; otherwise 100/125/150 percent
     int threads = 8;
     int maxConcurrent = 3;
     bool apiEnabled = true;
@@ -272,6 +273,7 @@ Config LoadConfig() {
         std::string val = line.substr(eq + 1);
         if (key == "dir") c.dir = util::U82W(val);
         else if (key == "lang") c.lang = util::U82W(val);
+        else if (key == "uiScale") c.uiScale = atoi(val.c_str());
         else if (key == "threads") c.threads = std::max(1, std::min(32, atoi(val.c_str())));
         else if (key == "maxConcurrent") c.maxConcurrent = std::max(0, std::min(10, atoi(val.c_str())));
         else if (key == "apiEnabled") c.apiEnabled = val == "1";
@@ -414,10 +416,10 @@ void TGButtonPaint(HWND h, TGButtonData* d, HDC hdc) {
         if (needFill) d2d::FillRound(rc, radius, fill);
         COLORREF fg = disabled ? kWinDisabled : (d->primary ? RGB(255, 255, 255) : kWinText);
         if (d->compact) {
-            RECT ir{rc.left + S(12), rc.top, rc.left + S(34), rc.bottom};
-            d2d::Glyph(d->glyph, ir, fg, S(19), 1, 1);
-            RECT tr{rc.left + S(36), rc.top, rc.right - S(10), rc.bottom};
-            d2d::Text(d->label, tr, fg, S(15), false, 0, 1, true);
+            RECT ir{rc.left + S(10), rc.top, rc.left + S(28), rc.bottom};
+            d2d::Glyph(d->glyph, ir, fg, S(16), 1, 1);
+            RECT tr{rc.left + S(32), rc.top, rc.right - S(10), rc.bottom};
+            d2d::Text(d->label, tr, fg, S(14), false, 0, 1, true);
         } else {
             RECT ir{rc.left, rc.top + S(6), rc.right, rc.top + S(30)};
             d2d::Glyph(d->glyph, ir, fg, S(19), 1, 0);
@@ -459,10 +461,10 @@ void TGButtonPaint(HWND h, TGButtonData* d, HDC hdc) {
     SetTextColor(hdc, fg);
     SelectObject(hdc, d->iconFont ? d->iconFont : d->font);
     if (d->compact) {
-        RECT ir{rc.left + S(12), rc.top, rc.left + S(34), rc.bottom};
+        RECT ir{rc.left + S(10), rc.top, rc.left + S(28), rc.bottom};
         DrawTextW(hdc, d->glyph.c_str(), -1, &ir,
                   DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX);
-        RECT tr{rc.left + S(36), rc.top, rc.right - S(10), rc.bottom};
+        RECT tr{rc.left + S(32), rc.top, rc.right - S(10), rc.bottom};
         SelectObject(hdc, d->font);
         DrawTextW(hdc, d->label.c_str(), -1, &tr,
                   DT_SINGLELINE | DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -800,11 +802,14 @@ int App::Run(HINSTANCE hInst, int show) {
     g_inst = hInst;
     SetProcessDPIAware();
     HDC dc = GetDC(nullptr);
-    g_dpi = GetDeviceCaps(dc, LOGPIXELSY);
+    const int sysDpi = GetDeviceCaps(dc, LOGPIXELSY);
     ReleaseDC(nullptr, dc);
-    if (g_dpi <= 0) g_dpi = 96;
 
     cfg_ = LoadConfig();
+    g_dpi = (cfg_.uiScale >= 75 && cfg_.uiScale <= 200)
+                ? MulDiv(96, cfg_.uiScale, 100)
+                : sysDpi;
+    if (g_dpi <= 0) g_dpi = 96;
     i18n::SetLanguage(i18n::Resolve(cfg_.lang));
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
@@ -970,13 +975,13 @@ void App::CreateControls() {
                                  S(72), S(54), hwnd_, (HMENU)(INT_PTR)id, hInst_, data);
         return b;
     };
-    btnAdd_ = mkBtn(IDC_ADD, T(L"新建下载"), L"\xE710", true);
-    btnResume_ = mkBtn(IDC_RESUME, T(L"继续"), L"\xE768", false);
-    btnPause_ = mkBtn(IDC_PAUSE, T(L"暂停"), L"\xE769", false);
-    btnRemove_ = mkBtn(IDC_REMOVE, T(L"删除"), L"\xE74D", false);
-    btnOpenFile_ = mkBtn(IDC_OPENFILE, T(L"打开文件"), L"\xE8E5", false);
-    btnOpenDir_ = mkBtn(IDC_OPENDIR, T(L"打开目录"), L"\xE8B7", false);
-    btnSettings_ = mkBtn(IDC_SETTINGS, T(L"设置"), L"\xE713", false);
+    btnAdd_ = mkBtn(IDC_ADD, T(L"新建下载"), L"\xE710", true, true);
+    btnResume_ = mkBtn(IDC_RESUME, T(L"继续"), L"\xE768", false, true);
+    btnPause_ = mkBtn(IDC_PAUSE, T(L"暂停"), L"\xE769", false, true);
+    btnRemove_ = mkBtn(IDC_REMOVE, T(L"删除"), L"\xE74D", false, true);
+    btnOpenFile_ = mkBtn(IDC_OPENFILE, T(L"打开文件"), L"\xE8E5", false, true);
+    btnOpenDir_ = mkBtn(IDC_OPENDIR, T(L"打开目录"), L"\xE8B7", false, true);
+    btnSettings_ = mkBtn(IDC_SETTINGS, T(L"设置"), L"\xE713", false, true);
 
     list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT |
@@ -1113,7 +1118,7 @@ void App::Layout() {
     GetClientRect(hwnd_, &rc);
     const int m = S(20);
     const int gap = S(6);
-    const int bh = S(54);
+    const int bh = S(36);
     int x = m;
     int y = S(10);
     auto measure = [&](HFONT f, const wchar_t* text) {
@@ -1130,23 +1135,23 @@ void App::Layout() {
         return d ? d->label.c_str() : L"";
     };
     auto buttonTextW = [&](const wchar_t* s) {
-        int w = d2d::MeasureText(s, S(15), false);
+        int w = d2d::MeasureText(s, S(14), false);
         return w > 0 ? w : measure(smallFont_, s);
     };
     auto place = [&](HWND h, int minW) {
-        int w = std::max(S(minW), buttonTextW(labelOf(h)) + S(14));
+        int w = std::max(S(minW), buttonTextW(labelOf(h)) + S(44));
         MoveWindow(h, x, y, w, bh, TRUE);
         x += w + gap;
     };
-    place(btnAdd_, 92);
+    place(btnAdd_, 64);
     x += S(8);
-    place(btnResume_, 66);
-    place(btnPause_, 66);
-    place(btnRemove_, 66);
+    place(btnResume_, 40);
+    place(btnPause_, 40);
+    place(btnRemove_, 40);
     x += S(12);
-    place(btnOpenFile_, 80);
-    place(btnOpenDir_, 80);
-    int setW = std::max(S(66), buttonTextW(labelOf(btnSettings_)) + S(14));
+    place(btnOpenFile_, 40);
+    place(btnOpenDir_, 40);
+    int setW = std::max(S(60), buttonTextW(labelOf(btnSettings_)) + S(44));
     MoveWindow(btnSettings_, rc.right - m - setW, y, setW, bh, TRUE);
 
     int statusH = S(34);
@@ -2456,7 +2461,7 @@ void App::OnPaint() {
             MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&ra, 2);
             MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&rb, 2);
             int x = (ra.right + rb.left) / 2;
-            d2d::VLine(x, S(18), S(18) + S(28), RGB(216, 216, 216));
+            d2d::VLine(x, S(9), S(9) + S(18), RGB(216, 216, 216));
         };
         if (btnAdd_ && btnResume_) sep2(btnAdd_, btnResume_);
         if (btnRemove_ && btnOpenFile_) sep2(btnRemove_, btnOpenFile_);
@@ -2478,7 +2483,7 @@ void App::OnPaint() {
         MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&ra, 2);
         MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&rb, 2);
         int x = (ra.right + rb.left) / 2;
-        int top = S(18), h = S(28);
+        int top = S(9), h = S(18);
         HPEN pen = CreatePen(PS_SOLID, 1, RGB(216, 216, 216));
         HGDIOBJ op = SelectObject(mem, pen);
         MoveToEx(mem, x, top, nullptr);
@@ -2757,7 +2762,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             Layout();
             return 0;
         case WM_DPICHANGED: {
-            g_dpi = HIWORD(wp);
+            const int newDpi = HIWORD(wp);
+            g_dpi = (cfg_.uiScale >= 75 && cfg_.uiScale <= 200)
+                        ? MulDiv(96, cfg_.uiScale, 100)
+                        : newDpi;
+            if (g_dpi <= 0) g_dpi = newDpi > 0 ? newDpi : 96;
             RecreateFonts();
             if (!IsZoomed(hwnd_)) {
                 RECT* pr = (RECT*)lp;
@@ -3266,7 +3275,7 @@ struct SettingsDlgData {
     HWND chkNotify = nullptr;
     HWND eProxy = nullptr, eLimit = nullptr, eToken = nullptr;
     HWND cOnComplete = nullptr, eOnComplete = nullptr;
-    HWND cLang = nullptr;
+    HWND cLang = nullptr, cScale = nullptr;
     HFONT font = nullptr;
 };
 
@@ -3426,6 +3435,24 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(d->cLang, CB_SETCURSEL, sel, 0);
             }
 
+            label(T(L"界面缩放"), 420, 500, 100);
+            d->cScale = CreateWindowExW(0, L"COMBOBOX", L"",
+                                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+                                        S(520), S(496), S(100), S(300), h, (HMENU)2116, inst,
+                                        nullptr);
+            SendMessageW(d->cScale, WM_SETFONT, (WPARAM)d->font, TRUE);
+            SendMessageW(d->cScale, CB_ADDSTRING, 0, (LPARAM)T(L"跟随系统"));
+            SendMessageW(d->cScale, CB_ADDSTRING, 0, (LPARAM)L"100%");
+            SendMessageW(d->cScale, CB_ADDSTRING, 0, (LPARAM)L"125%");
+            SendMessageW(d->cScale, CB_ADDSTRING, 0, (LPARAM)L"150%");
+            {
+                int ss = 0;
+                if (d->cfg.uiScale == 100) ss = 1;
+                else if (d->cfg.uiScale == 125) ss = 2;
+                else if (d->cfg.uiScale == 150) ss = 3;
+                SendMessageW(d->cScale, CB_SETCURSEL, ss, 0);
+            }
+
             HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON |
                                           BS_OWNERDRAW,
@@ -3498,6 +3525,11 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 {
                     int li = (int)SendMessageW(d->cLang, CB_GETCURSEL, 0, 0);
                     d->cfg.lang = li <= 0 ? L"auto" : i18n::Code((i18n::Lang)li);
+                }
+                {
+                    static const int scales[] = {0, 100, 125, 150};
+                    int si = (int)SendMessageW(d->cScale, CB_GETCURSEL, 0, 0);
+                    d->cfg.uiScale = (si >= 0 && si < 4) ? scales[si] : 0;
                 }
                 d->ok = true;
                 DestroyWindow(h);
@@ -3577,6 +3609,7 @@ bool ShowSettingsDialog(App& app) {
 
 void App::ApplySettings(const Config& c) {
     const bool langChanged = c.lang != cfg_.lang;
+    const bool scaleChanged = c.uiScale != cfg_.uiScale;
     bool apiChanged = c.apiEnabled != cfg_.apiEnabled || c.port != cfg_.port;
     cfg_ = c;
     SaveConfig(cfg_);
@@ -3586,6 +3619,9 @@ void App::ApplySettings(const Config& c) {
     }
     if (!cfg_.notifyDone && toast_) DestroyWindow(toast_);
     UpdateStatus();
+    if (scaleChanged)
+        MessageBoxW(hwnd_, T(L"界面缩放将在重启程序后生效。"), L"TurboGet",
+                    MB_OK | MB_ICONINFORMATION);
     if (apiChanged && cfg_.apiEnabled)
         MessageBoxW(hwnd_, T(L"本地 API 的开关或端口已修改，重启程序后生效。"), L"TurboGet",
                     MB_OK | MB_ICONINFORMATION);

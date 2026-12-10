@@ -165,6 +165,8 @@ const Tr kZhTW[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"本機 API 的開關或連接埠已修改，重新啟動程式後生效。"},
     {L"跟随系统", L"跟隨系統"},
     {L"界面语言", L"介面語言"},
+    {L"界面缩放", L"介面縮放"},
+    {L"界面缩放将在重启程序后生效。", L"介面縮放將在重新啟動程式後生效。"},
     {nullptr, nullptr},
 };
 
@@ -317,6 +319,8 @@ const Tr kEn[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"The local API switch or port was changed; it takes effect after restarting the app."},
     {L"跟随系统", L"System default"},
     {L"界面语言", L"Interface language"},
+    {L"界面缩放", L"UI scale"},
+    {L"界面缩放将在重启程序后生效。", L"UI scale will take effect after a restart."},
     {nullptr, nullptr},
 };
 
@@ -469,6 +473,8 @@ const Tr kJa[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"ローカル API のスイッチまたはポートが変更されました。アプリを再起動すると反映されます。"},
     {L"跟随系统", L"システムに従う"},
     {L"界面语言", L"表示言語"},
+    {L"界面缩放", L"表示スケール"},
+    {L"界面缩放将在重启程序后生效。", L"表示スケールは再起動後に反映されます。"},
     {nullptr, nullptr},
 };
 
@@ -621,6 +627,8 @@ const Tr kKo[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"로컬 API 스위치나 포트가 변경되었습니다. 프로그램을 다시 시작하면 적용됩니다."},
     {L"跟随系统", L"시스템 설정 따르기"},
     {L"界面语言", L"인터페이스 언어"},
+    {L"界面缩放", L"화면 배율"},
+    {L"界面缩放将在重启程序后生效。", L"화면 배율은 프로그램을 다시 시작한 후 적용됩니다."},
     {nullptr, nullptr},
 };
 
@@ -773,6 +781,8 @@ const Tr kDe[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"Schalter oder Port der lokalen API geändert; erst nach Neustart wirksam."},
     {L"跟随系统", L"Systemeinstellung"},
     {L"界面语言", L"Sprache"},
+    {L"界面缩放", L"Skalierung"},
+    {L"界面缩放将在重启程序后生效。", L"Die Skalierung wird nach einem Neustart wirksam."},
     {nullptr, nullptr},
 };
 
@@ -925,6 +935,8 @@ const Tr kFr[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"Paramètres de l'API locale modifiés ; effectif après redémarrage du programme."},
     {L"跟随系统", L"Système"},
     {L"界面语言", L"Langue"},
+    {L"界面缩放", L"Échelle"},
+    {L"界面缩放将在重启程序后生效。", L"L’échelle prendra effet après redémarrage."},
     {nullptr, nullptr},
 };
 
@@ -1077,6 +1089,8 @@ const Tr kEs[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"La activación o el puerto de la API local han cambiado; se aplicarán al reiniciar el programa."},
     {L"跟随系统", L"Sistema"},
     {L"界面语言", L"Idioma"},
+    {L"界面缩放", L"Escala"},
+    {L"界面缩放将在重启程序后生效。", L"La escala se aplicará al reiniciar."},
     {nullptr, nullptr},
 };
 
@@ -1229,6 +1243,8 @@ const Tr kPt[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"A ativação ou a porta da API local mudou; terá efeito após reiniciar o programa."},
     {L"跟随系统", L"Sistema"},
     {L"界面语言", L"Idioma"},
+    {L"界面缩放", L"Escala"},
+    {L"界面缩放将在重启程序后生效。", L"A escala será aplicada após reiniciar."},
     {nullptr, nullptr},
 };
 
@@ -1381,6 +1397,8 @@ const Tr kRu[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"Включение или порт локального API изменены; применится после перезапуска программы."},
     {L"跟随系统", L"Как в системе"},
     {L"界面语言", L"Язык интерфейса"},
+    {L"界面缩放", L"Масштаб"},
+    {L"界面缩放将在重启程序后生效。", L"Масштаб применится после перезапуска."},
     {nullptr, nullptr},
 };
 
@@ -1533,6 +1551,8 @@ const Tr kIt[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"L'opzione o la porta dell'API locale è stata modificata: avrà effetto dopo il riavvio del programma."},
     {L"跟随系统", L"Sistema"},
     {L"界面语言", L"Lingua"},
+    {L"界面缩放", L"Scala"},
+    {L"界面缩放将在重启程序后生效。", L"La scala sarà applicata dopo il riavvio."},
     {nullptr, nullptr},
 };
 
@@ -1685,6 +1705,8 @@ const Tr kPl[] = {
     {L"本地 API 的开关或端口已修改，重启程序后生效。", L"Zmieniono przełącznik lub port lokalnego API: zadziała po ponownym uruchomieniu programu."},
     {L"跟随系统", L"Systemowy"},
     {L"界面语言", L"Język"},
+    {L"界面缩放", L"Skala"},
+    {L"界面缩放将在重启程序后生效。", L"Skala zostanie zastosowana po ponownym uruchomieniu."},
     {nullptr, nullptr},
 };
 

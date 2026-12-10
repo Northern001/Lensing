@@ -4,18 +4,19 @@
 
 ## 快照
 
-- 版本：**0.14.2-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.15.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`
-- 最新 Release：v0.14.2-demo（Pre-release），附带 `TurboGet-0.14.2-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`
+- 最新 Release：v0.15.0-demo（Pre-release），附带 `TurboGet-0.15.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 33 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **42/42**（合并两例缺 ffmpeg 时跳过；含真实 Akamai BBB MPD 手工实测），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.14.2**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.15.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
 
+- 0.15.0（紧凑 UI）：主窗口工具栏改横向紧凑按钮（图标+文字、36 单位高）；设置新增「界面缩放」（跟随系统/100/125/150%，写 ini `uiScale=`，重启生效；本机 125%）；新增两条 i18n 文案；gui-main/hero 重出。测试 42/42
 - 0.14.2（对话框统一）：新建下载/设置/任务详情字体改 17px；确定/取消/粘贴/浏览/关闭/重试改自绘扁平圆角（主操作蓝底、次要白底描边、悬停/按下/焦点、禁用态），Enter/Esc 行为保留（编辑框 Enter 显式走 IDOK）；标签背景与对话框同色。测试 42/42
 - 0.14.1（界面收尾）：删除主窗口顶部快捷输入条（占位+下载按钮），新建下载/拖放/剪贴板/扩展不受影响；新建下载对话框调整右侧间距（输入框与按钮 10、按钮与窗口右缘 20），长语言按钮不截断；文档截图 hero/gui-main 重出。测试 42/42
 - 0.14.0（多语言界面）：设置新增「界面语言」12 种（简繁中/英日韩/德法西葡俄意波，可跟随系统），切换立即作用于主窗口/菜单/列表/托盘，写入 ini `lang=`；`src/i18n` + `src/lang/*.tsv`（中文源串为键，英文回退）+ `scripts/gen_i18n.py` 生成；工具条/快速栏/列宽按 DirectWrite 实测文字自适应，设置与新建对话框加宽重排；快速栏占位去掉「回车开始」改为「粘贴下载链接…」。测试 42/42（新增 i18n 表校验）

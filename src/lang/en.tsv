@@ -146,3 +146,5 @@ API 令牌	API token
 本地 API 的开关或端口已修改，重启程序后生效。	The local API switch or port was changed; it takes effect after restarting the app.
 跟随系统	System default
 界面语言	Interface language
+界面缩放	UI scale
+界面缩放将在重启程序后生效。	UI scale will take effect after a restart.

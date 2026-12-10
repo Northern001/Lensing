@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.14.2-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 42/42 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.15.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 42/42 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -39,6 +39,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 整站抓取（0.13.0）：`turboget grab <url>` 广度优先抓取静态 HTML 链接，`--depth` / `--accept` / `--reject` / `--min-size` / `--max-size` / 页数文件数上限；默认同站，文件镜像到 `<目录>/<主机>/<路径>` | ✅ |
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
 | 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
+| 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
@@ -125,7 +126,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **批量链接**（0.5.0）：新建下载对话框一次粘贴多个 URL（空格/换行分隔）
 - **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分；扩展/API 任务也可暂停与继续（0.5.0）
 - **删除**：默认只删任务；右键菜单可「删除任务和文件」
-- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令；0.14.0 起还有 界面语言）
+- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令；0.14.0 起还有 界面语言；0.15.0 起还有 界面缩放）
 - **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
 - **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
@@ -137,9 +138,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.14.2-demo-win64.zip
+Unblock-File .\TurboGet-0.15.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.14.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.15.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -395,6 +396,7 @@ py tests/run_tests.py
 | 0.14.0（已完成） | 多语言界面：12 种语言即时切换、跟随系统；TSV 翻译表 + 生成脚本；按钮/列宽按文字自适应 |
 | 0.14.1（已完成） | 去掉主窗口快捷输入条（新建下载/拖放/剪贴板/扩展不受影响）；新建下载对话框右侧留白修正 |
 | 0.14.2（已完成） | 对话框字体统一 17px；确定/取消/粘贴/浏览/关闭等按钮改为扁平圆角自绘（悬停/按下/焦点），标签底色修正 |
+| 0.15.0（已完成） | 工具栏改横向紧凑按钮；设置新增界面缩放（跟随系统/100/125/150%，重启生效） |
 | 0.5 | 下载后处理（ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档）、FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、Site Grabber GUI |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -448,7 +450,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.14.2-demo）
+├── VERSION               # 版本号单一来源（0.15.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

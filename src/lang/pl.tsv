@@ -146,3 +146,5 @@ API 令牌	Token API
 本地 API 的开关或端口已修改，重启程序后生效。	Zmieniono przełącznik lub port lokalnego API: zadziała po ponownym uruchomieniu programu.
 跟随系统	Systemowy
 界面语言	Język
+界面缩放	Skala
+界面缩放将在重启程序后生效。	Skala zostanie zastosowana po ponownym uruchomieniu.
