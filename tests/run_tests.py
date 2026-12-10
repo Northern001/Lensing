@@ -877,6 +877,84 @@ def test_basic_auth():
     check(sha256_file(out) == src_hash, "file hash mismatch")
 
 
+def test_cookie_private():
+    name = "private.bin"
+    _, src_hash = make_file(name, 1 << 20, 47)
+    out = os.path.join(OUT, "private_out.bin")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url(name), "-o", out, "-q", "-f"])
+        check(r.returncode != 0, "private file must fail without a cookie")
+        check("404" in (r.stdout + r.stderr), "missing 404 notice: %s" % r.stderr)
+        r = run([srv.url(name), "-o", out, "-q", "-f", "--cookie", "tg_session=ok"])
+    check(r.returncode == 0, "cookie download failed: %s" % r.stderr)
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+
+
+def test_api_probe_cookie():
+    name = "private.bin"
+    _, src_hash = make_file(name, 1 << 20, 48)
+    apidir = os.path.join(WORK, "api_cookie_out")
+    os.makedirs(apidir, exist_ok=True)
+    port = free_port()
+    base = "http://127.0.0.1:%d" % port
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    try:
+        ping = None
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(base + "/api/ping", timeout=1) as r:
+                    ping = json.load(r)
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        check(ping is not None, "API server did not start")
+
+        with ServerCtx(SRV) as srv:
+            url = srv.url(name)
+            qs = urllib.parse.urlencode({"url": url})
+            with urllib.request.urlopen(base + "/api/probe?" + qs, timeout=10) as r:
+                j = json.load(r)
+            check(not j["ok"] and j["status"] == 404,
+                  "anonymous probe should see 404: %s" % j)
+
+            qs = urllib.parse.urlencode({"url": url, "cookie": "tg_session=ok"})
+            with urllib.request.urlopen(base + "/api/probe?" + qs, timeout=10) as r:
+                j = json.load(r)
+            check(j["ok"] and j["size"] == (1 << 20), "cookie probe failed: %s" % j)
+            check(j.get("range") is True, "probe should report range support: %s" % j)
+
+            # The probe is read-only and must not queue a task.
+            with urllib.request.urlopen(base + "/api/tasks", timeout=5) as r:
+                check(json.load(r)["tasks"] == [], "probe must not create tasks")
+
+            qs = urllib.parse.urlencode({"url": url, "cookie": "tg_session=ok",
+                                         "threads": 2, "chunk": 512})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = None
+            for _ in range(150):
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    task = json.load(r)["task"]
+                if task["state"] in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.1)
+            check(task["state"] == "done", task)
+            check(sha256_file(task["output"]) == src_hash, "cookie download hash mismatch")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
 def test_ipv6_loopback():
     try:
         probe = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
@@ -965,6 +1043,8 @@ TESTS = [
     ("HTTP proxy forwarding", test_http_proxy),
     ("wildcard batch [001-003]", test_wildcard_batch),
     ("Basic auth (401 -> --user)", test_basic_auth),
+    ("private file needs --cookie (404 otherwise)", test_cookie_private),
+    ("API: probe + cookie download", test_api_probe_cookie),
     ("IPv6 loopback download", test_ipv6_loopback),
     ("on-complete run:<cmd>", test_on_complete_run),
     ("benchmark 1 vs 8 connections", test_benchmark),

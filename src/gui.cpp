@@ -190,8 +190,9 @@ std::wstring ErrorHint(const std::wstring& message) {
     if (p != std::string::npos) code = atoi(m.c_str() + p + 5);
     if (code == 400) return L"请求格式有误，请检查链接。";
     if (code == 401 || code == 403)
-        return L"服务器拒绝访问：可能需要登录、Referer 或 Cookie；可在新建下载里加 Referer。";
-    if (code == 404) return L"资源不存在或链接已失效，请检查 URL。";
+        return L"服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。";
+    if (code == 404)
+        return L"资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。";
     if (code == 408) return L"请求超时，可稍后重试。";
     if (code == 416) return L"请求的字节范围无效，可尝试重新下载。";
     if (code == 429) return L"服务器限流，请稍后重试或降低连接数。";

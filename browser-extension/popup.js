@@ -324,6 +324,24 @@ function baseTitle() {
 }
 
 async function submitDownload(params, note) {
+  // Fall back to the browser's cookies when the sniffed request carried none
+  // (e.g. an m3u8 only discovered by scanning the page). The service worker's
+  // sendDownload does the same for everything routed through it.
+  const hasCookie = [...params.entries()].some(
+    ([k, v]) => k === "header" && /^cookie\s*:/i.test(v)
+  );
+  if (!hasCookie && chrome.cookies) {
+    try {
+      const list = await chrome.cookies.getAll({ url: params.get("url") });
+      const cookie = (list || [])
+        .map((c) => `${c.name}=${c.value}`)
+        .join("; ")
+        .replace(/[\r\n]+/g, " ");
+      if (cookie) params.append("cookie", cookie);
+    } catch (e) {
+      // ignore: downloading without cookies is still worth a try
+    }
+  }
   const j = await api("/api/download", params);
   $("msg").textContent = `${note}，任务 #${j.id}`;
   $("msg").className = "msg ok";
@@ -620,15 +638,6 @@ async function probeBili4k() {
   setTimeout(readCache, 2600);
 }
 
-async function ensureAppViaBackground() {
-  try {
-    const r = await chrome.runtime.sendMessage({ type: "tg-ensure" });
-    return r || { ok: false };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
-}
-
 async function submit() {
   const url = $("url").value.trim();
   const msg = $("msg");
@@ -639,33 +648,25 @@ async function submit() {
     return;
   }
   $("go").disabled = true;
-  const params = {
-    url,
-    threads: $("threads").value,
-    chunk: $("chunk").value,
-  };
   try {
-    let j;
-    try {
-      j = await api("/api/download", params);
-    } catch (e) {
-      // App closed: boot it through the native host and retry once.
-      if (!/Failed to fetch|NetworkError|HTTP 0/i.test(String(e.message))) throw e;
-      const up = await ensureAppViaBackground();
-      if (!(up && up.ok)) {
-        msg.textContent = `提交失败：${e.message}（${up && up.error ? up.error : "先双击一次 turboget-gui.exe"}）`;
-        msg.classList.add("err");
-        return;
-      }
-      j = await api("/api/download", params);
-    }
-    msg.textContent = `已加入队列，任务 #${j.id}`;
+    // The service worker attaches the browser's cookies (login-only links)
+    // and boots the desktop app when it is closed.
+    const r = await chrome.runtime.sendMessage({
+      type: "download",
+      url,
+      options: {
+        threads: Number($("threads").value) || undefined,
+        chunkKiB: Number($("chunk").value) || undefined,
+      },
+    });
+    if (!r || !r.ok) throw new Error((r && r.error) || "提交失败");
+    msg.textContent = `已加入队列，任务 #${r.id}`;
     msg.classList.add("ok");
     await saveSettings({ threads: Number($("threads").value), chunkKiB: Number($("chunk").value) });
     refreshTasks();
     ping();
   } catch (e) {
-    const hint = /401/.test(String(e.message)) ? "检查令牌是否一致" : "检查 serve 是否在运行";
+    const hint = /401|令牌/.test(String(e.message)) ? "检查令牌是否一致" : "检查 serve 是否在运行";
     msg.textContent = `提交失败：${e.message}（${hint}）`;
     msg.classList.add("err");
   } finally {
@@ -772,12 +773,19 @@ async function sendCheckedLinks() {
   let fail = 0;
   for (const l of picked) {
     try {
-      await api("/api/download", {
+      // Route through the service worker: it attaches the browser's cookies
+      // (login-only links) and can boot the desktop app when it is closed.
+      const r = await chrome.runtime.sendMessage({
+        type: "download",
         url: l.url,
-        threads: $("threads").value,
-        chunk: $("chunk").value,
+        options: {
+          referer: tabInfo?.url || "",
+          threads: Number($("threads").value) || undefined,
+          chunkKiB: Number($("chunk").value) || undefined,
+        },
       });
-      ok += 1;
+      if (r && r.ok) ok += 1;
+      else fail += 1;
     } catch (e) {
       fail += 1;
     }

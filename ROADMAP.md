@@ -153,6 +153,13 @@
 - [ ] 全自绘虚拟列表（万级任务）：替换 owner-draw ListView + 自带表头/滚动条
 - [ ] DirectComposition 动画（窗口内容过渡）
 
+## 0.11.2 登录态下载修复（已完成，v0.11.2-demo）
+
+- [x] 扩展 `cookies` 权限：全部提交路径自动附带目标站点 Cookie（含 HttpOnly），只发本机
+- [x] `/api/probe`：只探测状态/大小/Range，不建任务；接管浏览器下载前先探测，失败保留原下载
+- [x] 页面链接批量改走后台提交（Referer + Cookie + 自动拉起 GUI）
+- [x] 测试 33/33（私有文件 404/Cookie、API 探测 + Cookie 下载）
+
 ## 0.8 跨平台
 
 主题：网络层抽象，Linux/macOS 可用。

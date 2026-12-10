@@ -76,6 +76,12 @@ class Handler(BaseHTTPRequestHandler):
 
         raw_path = self.path.split("?", 1)[0]
         name = unquote(os.path.basename(raw_path))
+        # Private resources mimic GitHub's settings routes: anonymous requests
+        # get a flat 404, only a signed-in cookie reveals the file.
+        if name.startswith("private.") and "tg_session=ok" not in (
+                self.headers.get("Cookie") or ""):
+            self.send_error(404, "Not Found")
+            return
         file_path = os.path.join(sc.root, name)
         if not name or not os.path.isfile(file_path):
             self.send_error(404, "Not Found")

@@ -30,7 +30,9 @@ turboget-gui.exe: src/gui.o $(COMMON_OBJS) $(RES)
 $(RES): src/turboget.rc src/app.ico src/turboget.manifest
 	$(WINDRES) -I src -i src/turboget.rc -O coff -o $@
 
-%.o: %.cpp
+# VERSION is baked into every object (-DTG_VERSION), so a version bump must
+# rebuild them even when no source file changed.
+%.o: %.cpp VERSION
 	$(CXX) $(CXXFLAGS) -pthread -c $< -o $@
 
 clean:

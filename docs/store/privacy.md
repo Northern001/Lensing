@@ -1,6 +1,6 @@
 # TurboGet 下载助手 — 隐私政策 / Privacy Policy
 
-生效日期：2026-12-10
+生效日期：2026-12-10（0.11.2 修订：新增 `cookies` 权限说明）
 
 TurboGet 下载助手（以下简称“扩展”）是桌面下载器 TurboGet 的浏览器桥接扩展。扩展只与你电脑上运行的本机服务通信，不向任何外部服务器发送数据。
 
@@ -10,6 +10,7 @@ TurboGet 下载助手（以下简称“扩展”）是桌面下载器 TurboGet �
 | :--- | :--- | :--- |
 | 当前标签页的媒体请求 URL（m3u8 / mp4 / m4s / webm / flv 等） | 在弹窗中列出可下载的媒体 | 扩展内存 / `storage.session`（浏览器退出即清空） |
 | 媒体请求的 Referer、User-Agent、Origin、Cookie 请求头 | 让本机 TurboGet 能下载需要防盗链/登录的媒体 | 同上，仅保存在本机 |
+| 目标站点 Cookie（0.11.2 起，`chrome.cookies` 读取，含 HttpOnly） | 提交下载时把当前登录态交给本机 TurboGet，私有页面无需手工复制 Cookie | 仅在提交瞬间读取并发送到 `127.0.0.1`，扩展不落盘 |
 | 扩展设置（API 端口、连接数、分片、是否接管下载等） | 记住用户选择 | `chrome.storage.sync`（由浏览器同步，若用户开启同步） |
 | 任务状态与进度 | 在弹窗/角标显示 | 仅从本机 TurboGet API 读取 |
 
@@ -34,6 +35,7 @@ TurboGet 下载助手（以下简称“扩展”）是桌面下载器 TurboGet �
 - `scripting` / `activeTab`：在用户点击“检测当前页”时扫描页面 DOM、性能条目与页面提供的播放信息。
 - `tabs`：确定当前标签页并展示其媒体列表。
 - `downloads`：在用户开启“接管浏览器下载”后取消浏览器下载并转交本机 TurboGet。
+- `cookies`（0.11.2）：在用户提交下载时读取目标站点的 Cookie（含 HttpOnly 登录态），只发送到本机 `127.0.0.1` 的 TurboGet；接管前用它调用本机 `/api/probe` 预检，探测失败时保留浏览器下载。
 - `storage`：保存设置与临时媒体列表。
 - `notifications` / `alarms` / `contextMenus`：任务提示、角标刷新与右键菜单。
 

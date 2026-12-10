@@ -46,6 +46,7 @@ TurboGet 下载助手是桌面下载器 TurboGet 的浏览器桥接扩展，需�
 | `scripting`、`activeTab` | 用户点击“检测当前页”时读取页面 DOM/性能条目/播放信息 |
 | `tabs` | 确定当前标签页并展示媒体列表 |
 | `downloads` | 用户开启接管后，取消浏览器下载并转交本机 TurboGet |
+| `cookies`（0.11.2 起） | 提交下载时读取目标站点 Cookie（含 HttpOnly 登录态），仅发往 `127.0.0.1` 的本机 TurboGet，用于 GitHub 设置页等需登录的私有链接；不写入磁盘、不发送到任何远程服务器 |
 | `storage` | 保存设置与临时媒体列表（`storage.session`，退出即清空） |
 | `notifications`、`alarms`、`contextMenus` | 完成提示、角标刷新、右键菜单 |
 

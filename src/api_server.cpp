@@ -116,6 +116,40 @@ bool Truthy(const std::string& v) {
     return s == "1" || s == "true" || s == "yes";
 }
 
+// Builds extra request headers from repeated "header" params plus the
+// "cookie" shorthand (the browser extension uses it to carry the signed-in
+// session of the page that triggered the download).
+HeaderList HeadersFromQuery(const Params& q) {
+    HeaderList headers;
+    auto hit = q.find("header");
+    if (hit != q.end()) {
+        for (const auto& raw : hit->second) {
+            size_t colon = raw.find(':');
+            if (colon == std::string::npos || colon == 0) continue;
+            std::string name = raw.substr(0, colon);
+            std::string value = raw.substr(colon + 1);
+            auto trim = [](std::string& t) {
+                size_t a = t.find_first_not_of(" \t");
+                size_t b = t.find_last_not_of(" \t");
+                if (a == std::string::npos)
+                    t.clear();
+                else
+                    t = t.substr(a, b - a + 1);
+            };
+            trim(name);
+            trim(value);
+            if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
+                value.find_first_of("\r\n") != std::string::npos)
+                continue;
+            headers.emplace_back(name, value);
+        }
+    }
+    std::string cookie = GetParam(q, "cookie");
+    if (!cookie.empty() && cookie.find_first_of("\r\n") == std::string::npos)
+        headers.emplace_back("Cookie", cookie);
+    return headers;
+}
+
 struct Task {
     int id = 0;
     std::string url;
@@ -487,36 +521,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     std::string audioParam = GetParam(q, "audio");
     if (!audioParam.empty() && IsHttpUrl(audioParam)) audioUrl = audioParam;
 
-    HeaderList headers;
-    auto hit = q.find("header");
-    if (hit != q.end()) {
-        for (const auto& raw : hit->second) {
-            size_t colon = raw.find(':');
-            if (colon == std::string::npos || colon == 0) continue;
-            std::string name = raw.substr(0, colon);
-            std::string value = raw.substr(colon + 1);
-            auto trim = [](std::string& t) {
-                size_t a = t.find_first_not_of(" \t");
-                size_t b = t.find_last_not_of(" \t");
-                if (a == std::string::npos)
-                    t.clear();
-                else
-                    t = t.substr(a, b - a + 1);
-            };
-            trim(name);
-            trim(value);
-            if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
-                value.find_first_of("\r\n") != std::string::npos)
-                continue;
-            headers.emplace_back(name, value);
-        }
-    }
-    {
-        // Convenience shorthand for sites that need a Cookie header.
-        std::string cookie = GetParam(q, "cookie");
-        if (!cookie.empty() && cookie.find_first_of("\r\n") == std::string::npos)
-            headers.emplace_back("Cookie", cookie);
-    }
+    HeaderList headers = HeadersFromQuery(q);
 
     std::shared_ptr<Task> task;
     {
@@ -919,6 +924,28 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
             return "{\"ok\":false,\"error\":\"cannot start task\"}";
         }
         return "{\"ok\":true,\"id\":" + std::to_string(id) + "}";
+    }
+    if (path == "/api/probe") {
+        // Lightweight reachability check used by the extension before it
+        // cancels a browser download: same URL/headers/cookies, no task.
+        std::string url = GetParam(q, "url");
+        if (!IsHttpUrl(url)) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"missing or invalid url\"}";
+        }
+        ProbeResult pr = http_.Probe(util::U82W(url), HeadersFromQuery(q));
+        std::string body = "{\"ok\":";
+        body += pr.ok ? "true" : "false";
+        body += ",\"status\":" + std::to_string(pr.statusCode);
+        if (pr.ok) {
+            body += ",\"size\":" + std::to_string(pr.hasSize ? pr.size : 0);
+            body += ",\"range\":";
+            body += pr.rangeSupported ? "true" : "false";
+        } else {
+            body += ",\"error\":\"" + JsonEscape(pr.error) + "\"";
+        }
+        body += "}";
+        return body;
     }
     if (path == "/api/tasks") {
         std::vector<std::shared_ptr<Task>> copy;

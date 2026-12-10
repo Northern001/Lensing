@@ -140,6 +140,35 @@ function notify(title, message) {
   }
 }
 
+// Reads the browser's cookies for a URL (including HttpOnly session cookies,
+// which page scripts cannot see) so the desktop app downloads private pages as
+// the signed-in user. Cookies only travel to the local TurboGet API.
+async function cookieHeaderFor(url) {
+  try {
+    if (!chrome.cookies || !/^https?:/i.test(url)) return "";
+    const list = await chrome.cookies.getAll({ url });
+    return (list || [])
+      .map((c) => `${c.name}=${c.value}`)
+      .join("; ")
+      .replace(/[\r\n]+/g, " ");
+  } catch (e) {
+    return "";
+  }
+}
+
+function headerCookie(options) {
+  if (!Array.isArray(options.headers)) return "";
+  const hit = options.headers.find(([k]) => String(k).toLowerCase() === "cookie");
+  return hit ? String(hit[1] || "").replace(/[\r\n]+/g, " ").trim() : "";
+}
+
+async function effectiveCookie(url, options) {
+  let cookie = String(options.cookie || "").replace(/[\r\n]+/g, " ").trim();
+  if (!cookie) cookie = headerCookie(options);
+  if (!cookie) cookie = await cookieHeaderFor(url);
+  return cookie;
+}
+
 async function sendDownload(url, options = {}) {
   const s = await getSettings();
   const params = [];
@@ -151,6 +180,8 @@ async function sendDownload(url, options = {}) {
   if (Array.isArray(options.headers)) {
     for (const [k, v] of options.headers) params.push(["header", `${k}: ${v}`]);
   }
+  const cookie = await effectiveCookie(url, options);
+  if (cookie && !headerCookie(options)) params.push(["cookie", cookie]);
   if (options.force) params.push(["force", "1"]);
   let res;
   try {
@@ -176,6 +207,37 @@ async function sendDownload(url, options = {}) {
   updateBadge();
   notify("已交给 TurboGet", `任务 #${data.id} · 进度见工具栏图标角标`);
   return data;
+}
+
+// Asks the local app whether it can actually fetch this URL with the same
+// headers/cookies the browser has. The takeover path probes first so that a
+// private page answering 404 to anonymous requests (GitHub settings routes do
+// this) keeps the browser download instead of losing it.
+async function probeRemote(url, options = {}) {
+  const params = [["url", url]];
+  if (options.referer) params.push(["header", "Referer: " + options.referer]);
+  if (Array.isArray(options.headers)) {
+    for (const [k, v] of options.headers) params.push(["header", `${k}: ${v}`]);
+  }
+  if (!headerCookie(options)) {
+    const cookie = await effectiveCookie(url, options);
+    if (cookie) params.push(["cookie", cookie]);
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(await apiUrl("/api/probe", params), {
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const data = await res.json();
+    if (data && data.ok) return { ok: true, size: data.size || 0 };
+    return { ok: false, error: (data && data.error) || "探针失败" };
+  } catch (e) {
+    return { ok: false, error: "本地 API 未响应" };
+  }
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -210,6 +272,7 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
 
 // Browser download takeover: cancel the browser download and re-route it.
 let lastOfflineNotice = 0;
+let lastKeepNotice = 0;
 
 chrome.downloads.onCreated.addListener(async (item) => {
   const s = await getSettings();
@@ -241,6 +304,27 @@ chrome.downloads.onCreated.addListener(async (item) => {
     updateBadge();
     return;
   }
+
+  // Probe with the browser's cookies before cancelling. Login-only pages such
+  // as GitHub settings routes answer 404 to anonymous requests; without this
+  // check the original browser download would be cancelled and lost.
+  const pf = await probeRemote(url, { referer: item.referrer });
+  if (!pf.ok) {
+    const now = Date.now();
+    if (now - lastKeepNotice > 60 * 1000) {
+      lastKeepNotice = now;
+      notify("已保留浏览器下载", `TurboGet 无法获取此地址（${pf.error}），未取消原下载。`);
+    }
+    return;
+  }
+
+  let fresh = null;
+  try {
+    [fresh] = await chrome.downloads.search({ id: item.id });
+  } catch (e) {
+    // the download may already be gone
+  }
+  if (!fresh || fresh.state !== "in_progress") return;
 
   try {
     await chrome.downloads.cancel(item.id);

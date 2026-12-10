@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.11.1-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.11.2-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 33/33 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -38,6 +38,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
+| 登录态下载（0.11.2）：扩展自动读取目标站点 Cookie（含 HttpOnly）交给本机；接管前 `/api/probe` 预检，失败保留浏览器下载 | ✅ |
 | API 令牌（0.9.0）：`serve --token` / GUI 设置；扩展弹窗填同值令牌即可继续工作 | ✅ |
 | 动态细分（0.9.0）：队列见底时把剩余大区间折半给空闲连接，缩短短板尾延迟；`tests/bench_report.py` 输出基准矩阵 | ✅ |
 | 网页悬浮浮条（0.10.0；0.10.1 起桌面程序未运行时会自动拉起）：视频角上悬浮「TurboGet」按钮，一键把该标签页最佳嗅探流（含音视频配对）交给本机下载 | ✅ |
@@ -125,9 +126,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.11.1-demo-win64.zip
+Unblock-File .\TurboGet-0.11.2-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.11.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.11.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -153,14 +154,15 @@ Get-FileHash .\TurboGet-0.11.1-demo-win64.zip -Algorithm SHA256   # 与 Release 
    - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装；
    - 现在也可用开发者模式加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；
    - 商店上传包：`dist/TurboGet-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）
-3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 TurboGet（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）
+3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 TurboGet（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）。0.11.2 起扩展提交时会自动带上目标站点在本机的 Cookie（含页面脚本看不到的 HttpOnly 登录态），GitHub `settings/...` 这类私有链接无需手工复制 Cookie；接管前会先用同样的 Cookie 调 `/api/probe` 预检，探测失败就保留浏览器原下载并提示原因，不再出现「取消后才发现下载不了」
 
 **控制 API（GET，参数 URL 编码）：**
 
 | 端点 | 作用 |
 | :--- | :--- |
 | `/api/ping` | 服务状态与版本 |
-| `/api/download?url=...&threads=&chunk=&retries=&force=&output=&header=K:V` | 新建任务（`header` 可重复） |
+| `/api/probe?url=...&header=K:V&cookie=...` | 只探测目标（状态/大小/Range 支持），不建任务；接管前预检用 |
+| `/api/download?url=...&threads=&chunk=&retries=&force=&output=&header=K:V&cookie=...` | 新建任务（`header` 可重复；`cookie` 为 Cookie 头的便捷写法） |
 | `/api/tasks` | 任务列表（状态、进度、哈希、输出路径） |
 | `/api/tasks/<id>` | 单个任务详情 |
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
@@ -254,7 +256,7 @@ Get-FileHash .\TurboGet-0.11.1-demo-win64.zip -Algorithm SHA256   # 与 Release 
 py tests/run_tests.py
 ```
 
-**31/31 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**33/33 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -284,6 +286,8 @@ py tests/run_tests.py
 | HTTP proxy forwarding | `--proxy` 经本地转发代理完成下载（假域名只能由代理转发），哈希一致 |
 | wildcard batch [001-003] | `wd_[001-003].bin` 展开 3 个任务，全部哈希一致，输出 `Batch done: 3/3 ok` |
 | Basic auth (401 -> --user) | 无凭据/错密码退出码 5；`--user alice:secret` 经 401 挑战重放后成功 |
+| private file needs --cookie (404 otherwise) | 私有资源匿名 404；`--cookie "tg_session=ok"` 后下载哈希一致（GitHub 设置页式路由） |
+| API: probe + cookie download | `/api/probe` 无 Cookie 报 404、带 Cookie 返回大小与 Range 支持且不建任务；`/api/download?cookie=` 下载哈希一致 |
 | IPv6 loopback download | `::1` 上的测试服务器，多连接下载哈希一致 |
 | on-complete run:<cmd> | `--on-complete run:echo ok>file` 在下载成功后执行并等待完成 |
 | API: pair fallback without ffmpeg | 找不到 ffmpeg 时任务完成并保留视频，音频另存为 `<名称>.audio.m4s`，备注说明原因 |
@@ -337,6 +341,7 @@ py tests/run_tests.py
 | 0.10.2（已完成） | 平台表述全面统一为 Windows x64（win64）：README/About/CLI help/关于对话框；Makefile 增加 64 位构建守卫 |
 | 0.11.0（已完成） | 渲染升级实验：Direct2D/DirectWrite 自绘（AA 文本/圆角/胶囊）+ PerMonitorV2 DPI；GDI 逐处回退 |
 | 0.11.1（已完成） | 暂停色换暖橙；修复已取消任务恢复成暂停；D2D 设备丢失恢复/字体退役/最大化 DPI 保护 |
+| 0.11.2（已完成） | 登录态下载：扩展自动带浏览器 Cookie（含 HttpOnly）；新增 `/api/probe`，接管前先探测，失败保留浏览器下载 |
 | 0.5 | HLS 分片并发/续传、DASH MPD、连接数自适应（threads-min/max）、跨进程文件名预留、安全测试、Site Grabber |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -344,7 +349,7 @@ py tests/run_tests.py
 
 - **仅 Windows x64（win64）：** 发布包只有 64 位构建（x86_64-w64-mingw32），32 位 Windows 无法运行；网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
 - **HLS 任务不可续传：** 中断后从头开始；普通文件任务支持断点续传（0.9.0 起带 ETag/If-Range 校验）。
-- **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；命令行仍可用 `--header` 手动指定。
+- **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
 - **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` 或 GUI 设置显式指定（注意 WinHTTP 对纯回环地址会自动绕过代理）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
@@ -375,14 +380,14 @@ TurboGet/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 31 个端到端用例 + 基准（含 API、HLS、认证、IPv6、通配符）
+│   └── run_tests.py      # 33 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.11.1-demo）
+├── VERSION               # 版本号单一来源（0.11.2-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
