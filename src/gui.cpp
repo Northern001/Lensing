@@ -27,6 +27,7 @@
 #include "downloader.h"
 #include "http_client.h"
 #include "util.h"
+#include "d2d_util.h"
 #include "native_host.h"
 #include "update.h"
 #include "version.h"
@@ -384,6 +385,45 @@ struct TGButtonData {
 void TGButtonPaint(HWND h, TGButtonData* d, HDC hdc) {
     RECT rc;
     GetClientRect(h, &rc);
+    if (d2d::Begin(hdc, rc.right, rc.bottom)) {
+        bool disabled = !IsWindowEnabled(h);
+        int radius = S(d->compact ? 7 : 9);
+        d2d::FillRect(rc, d->backdrop);
+        COLORREF fill = 0;
+        bool needFill = false;
+        if (d->primary) {
+            fill = disabled ? RGB(205, 205, 205)
+                   : d->pressed ? kWinAccentPress
+                   : d->hover ? kWinAccentHover : kWinAccent;
+            needFill = true;
+        } else if (d->pressed) {
+            fill = kWinPress;
+            needFill = true;
+        } else if (d->hover && !disabled) {
+            fill = kWinHover;
+            needFill = true;
+        }
+        if (needFill) d2d::FillRound(rc, radius, fill);
+        COLORREF fg = disabled ? kWinDisabled : (d->primary ? RGB(255, 255, 255) : kWinText);
+        if (d->compact) {
+            RECT ir{rc.left + S(12), rc.top, rc.left + S(34), rc.bottom};
+            d2d::Glyph(d->glyph, ir, fg, S(19), 1, 1);
+            RECT tr{rc.left + S(36), rc.top, rc.right - S(10), rc.bottom};
+            d2d::Text(d->label, tr, fg, S(15), false, 0, 1, true);
+        } else {
+            RECT ir{rc.left, rc.top + S(6), rc.right, rc.top + S(30)};
+            d2d::Glyph(d->glyph, ir, fg, S(19), 1, 0);
+            RECT tr{rc.left + S(2), rc.top + S(31), rc.right - S(2), rc.bottom - S(4)};
+            d2d::Text(d->label, tr, fg, S(15), false, 1, 0, true);
+        }
+        if (GetFocus() == h) {
+            RECT fr = rc;
+            InflateRect(&fr, -S(3), -S(3));
+            d2d::StrokeRound(fr, radius - 2, d->primary ? RGB(255, 255, 255) : kWinAccent, 1.0f);
+        }
+        d2d::End();
+        return;
+    }
     HBRUSH bg = CreateSolidBrush(d->backdrop);
     FillRect(hdc, &rc, bg);
     DeleteObject(bg);
@@ -598,6 +638,7 @@ private:
     void ShowToast(const std::wstring& title, const std::wstring& name, bool error);
     static LRESULT CALLBACK ToastProc(HWND, UINT, WPARAM, LPARAM);
     bool ConfirmExit();
+    void RecreateFonts();
     std::shared_ptr<GuiTask> FindTask(int id);
     void LoadTasks();
     void SaveTasks();
@@ -898,6 +939,43 @@ void App::CreateMenuBar() {
     AppendMenuW(help, MF_STRING, CMD_ABOUT, L"关于 TurboGet(&A)");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, L"帮助(&H)");
     SetMenu(hwnd_, menu);
+}
+
+void App::RecreateFonts() {
+    if (font_) DeleteObject(font_);
+    if (smallFont_) DeleteObject(smallFont_);
+    if (listFont_) DeleteObject(listFont_);
+    if (iconFont_) DeleteObject(iconFont_);
+    font_ = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                        DEFAULT_PITCH, L"Microsoft YaHei UI");
+    smallFont_ = CreateFontW(-S(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                             DEFAULT_PITCH, L"Microsoft YaHei UI");
+    listFont_ = CreateFontW(-S(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                            DEFAULT_PITCH, L"Microsoft YaHei UI");
+    iconFont_ = CreateFontW(-S(19), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                            DEFAULT_PITCH, L"Segoe Fluent Icons");
+    HWND btns[] = {btnAdd_, btnResume_, btnPause_, btnRemove_,
+                   btnOpenFile_, btnOpenDir_, btnSettings_, btnQuickGo_};
+    for (HWND b : btns) {
+        if (!b) continue;
+        auto* d = (TGButtonData*)GetWindowLongPtrW(b, GWLP_USERDATA);
+        if (d) {
+            d->font = font_;
+            d->iconFont = iconFont_;
+        }
+        SendMessageW(b, WM_SETFONT, (WPARAM)font_, FALSE);
+        InvalidateRect(b, nullptr, TRUE);
+    }
+    if (editQuick_) SendMessageW(editQuick_, WM_SETFONT, (WPARAM)font_, TRUE);
+    if (list_) {
+        SendMessageW(list_, WM_SETFONT, (WPARAM)listFont_, TRUE);
+        SendMessageW(ListView_GetHeader(list_), WM_SETFONT, (WPARAM)listFont_, TRUE);
+    }
+    InvalidateRect(hwnd_, nullptr, TRUE);
 }
 
 void App::Layout() {
@@ -1950,22 +2028,37 @@ LRESULT CALLBACK App::ToastProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             HDC mem = CreateCompatibleDC(dc);
             HBITMAP bmp = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
             HGDIOBJ old = SelectObject(mem, bmp);
-            FillRounded(mem, rc, S(12), kWinCard, kWinBorder, 1);
+            if (d2d::Begin(mem, rc.right, rc.bottom)) {
+                d2d::FillRound(rc, S(12), kWinCard);
+                d2d::StrokeRound(rc, S(12), kWinBorder, 1.0f);
+                d2d::End();
+            } else {
+                FillRounded(mem, rc, S(12), kWinCard, kWinBorder, 1);
+            }
             int pad = S(16), isz = S(32);
             DrawIconEx(mem, pad, (rc.bottom - isz) / 2, app->icon_, isz, isz, 0, nullptr,
                        DI_NORMAL);
-            SetBkMode(mem, TRANSPARENT);
             int tx = pad + isz + S(12);
             RECT tr{tx, S(14), rc.right - pad, S(42)};
-            HGDIOBJ of = SelectObject(mem, app->font_);
-            SetTextColor(mem, app->toastError_ ? RGB(196, 43, 28) : kWinText);
-            DrawTextW(mem, app->toastTitle_.c_str(), -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
             RECT sr{tx, S(42), rc.right - pad, S(68)};
-            SelectObject(mem, app->smallFont_);
-            SetTextColor(mem, kWinSub);
-            DrawTextW(mem, app->toastName_.c_str(), -1, &sr,
-                      DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-            SelectObject(mem, of);
+            if (d2d::Begin(mem, rc.right, rc.bottom)) {
+                d2d::Text(app->toastTitle_, tr,
+                          app->toastError_ ? RGB(196, 43, 28) : kWinText, S(15), false, 0, 1,
+                          false);
+                d2d::Text(app->toastName_, sr, kWinSub, S(13), false, 0, 1, true);
+                d2d::End();
+            } else {
+                SetBkMode(mem, TRANSPARENT);
+                HGDIOBJ of = SelectObject(mem, app->font_);
+                SetTextColor(mem, app->toastError_ ? RGB(196, 43, 28) : kWinText);
+                DrawTextW(mem, app->toastTitle_.c_str(), -1, &tr,
+                          DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+                SelectObject(mem, app->smallFont_);
+                SetTextColor(mem, kWinSub);
+                DrawTextW(mem, app->toastName_.c_str(), -1, &sr,
+                          DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+                SelectObject(mem, of);
+            }
             BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
             SelectObject(mem, old);
             DeleteObject(bmp);
@@ -2029,6 +2122,80 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
     std::wstring name = row.name;
 
     COLORREF rowBg = (dis->itemID % 2) ? RGB(250, 250, 250) : kWinCard;
+    RECT lrc;
+    GetClientRect(dis->hwndItem, &lrc);
+    if (d2d::Begin(hdc, lrc.right, lrc.bottom)) {
+        d2d::FillRect(rc, rowBg);
+        if (selected) {
+            RECT sel = rc;
+            InflateRect(&sel, -S(6), -S(2));
+            d2d::FillRound(sel, S(7), kWinSel);
+        }
+        int x = 0;
+        auto drawCol2 = [&](int col, const std::wstring& text, COLORREF color, int leftPad = 10) {
+            int w = ListView_GetColumnWidth(list_, col);
+            RECT r{x + S(leftPad), rc.top, x + w - S(6), rc.bottom};
+            d2d::Text(text, r, color, S(14), false, 0, 1, true);
+            x += w;
+        };
+        drawCol2(0, name, kWinText);
+        drawCol2(1, total ? util::U82W(util::FormatBytes(total)) : L"--", kWinSub);
+        {
+            int w = ListView_GetColumnWidth(list_, 2);
+            RECT bar{x + S(8), rc.top + S(14), x + w - S(8), rc.bottom - S(14)};
+            int rad = S(7);
+            d2d::FillRound(bar, rad, RGB(236, 236, 236));
+            double shown = row.displayDone >= 0 ? row.displayDone : (double)done;
+            double ratio = total ? shown / (double)total : 0;
+            if (ratio < 0) ratio = 0;
+            if (ratio > 1) ratio = 1;
+            int pct = total ? (int)(100.0 * ratio) : 0;
+            if (ratio > 0) {
+                RECT fill = bar;
+                fill.right = bar.left + (int)((bar.right - bar.left) * ratio);
+                if (fill.right - fill.left < rad * 2)
+                    fill.right = std::min(bar.right, fill.left + rad * 2);
+                COLORREF col = st == TS_DONE ? RGB(15, 123, 15)
+                               : st == TS_ERROR ? RGB(196, 43, 28)
+                               : st == TS_PAUSED ? RGB(157, 93, 0)
+                               : st == TS_CANCELLED ? RGB(138, 138, 138)
+                                                    : kWinAccent;
+                int fr = std::min(rad, (int)(fill.right - fill.left) / 2);
+                d2d::FillRound(fill, fr, col);
+            }
+            wchar_t pbuf[32];
+            if (total)
+                swprintf(pbuf, 32, L"%d%%", pct);
+            else
+                wcscpy(pbuf, L"--");
+            d2d::Text(pbuf, bar,
+                      (pct >= 55 && st != TS_PAUSED && st != TS_ERROR && st != TS_CANCELLED)
+                          ? RGB(255, 255, 255)
+                          : kWinText,
+                      S(13), false, 1, 1, false);
+            x += w;
+        }
+        std::wstring speedText2;
+        if (st == TS_RUNNING && row.speed > 1)
+            speedText2 = util::U82W(util::FormatSpeed(row.speed));
+        drawCol2(3, speedText2, kWinSub);
+        std::wstring etaText2;
+        if (st == TS_RUNNING && row.speed > 1 && row.total > row.done)
+            etaText2 = util::U82W(FormatEta((double)(row.total - row.done) / row.speed));
+        drawCol2(4, etaText2, kWinSub);
+        {
+            int w = ListView_GetColumnWidth(list_, 5);
+            RECT r{x + S(10), rc.top, x + w - S(4), rc.bottom};
+            int cy = (rc.top + rc.bottom) / 2;
+            d2d::Dot(r.left + S(3), cy, S(3), StateColor(st));
+            RECT tr{r.left + S(12), rc.top, r.right, rc.bottom};
+            d2d::Text(StateText(st), tr, StateColor(st), S(14), false, 0, 1, false);
+            x += w;
+        }
+        drawCol2(6, row.url, RGB(138, 138, 138));
+        d2d::End();
+        return;
+    }
     HBRUSH bg = CreateSolidBrush(rowBg);
     FillRect(hdc, &rc, bg);
     DeleteObject(bg);
@@ -2130,6 +2297,31 @@ void App::OnPaint() {
     HDC mem = CreateCompatibleDC(hdc);
     HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
+    if (d2d::Begin(mem, rc.right, rc.bottom)) {
+        d2d::FillRect(rc, kWinBg);
+        if (quickRect_.right > quickRect_.left) {
+            d2d::FillRound(quickRect_, S(10), kWinCard);
+            d2d::StrokeRound(quickRect_, S(10), kWinBorder, 1.0f);
+        }
+        if (listCard_.right > listCard_.left) {
+            d2d::FillRound(listCard_, S(12), kWinCard);
+            d2d::StrokeRound(listCard_, S(12), kWinBorder, 1.0f);
+        }
+        auto sep2 = [&](HWND a, HWND b) {
+            RECT ra, rb;
+            GetWindowRect(a, &ra);
+            GetWindowRect(b, &rb);
+            MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&ra, 2);
+            MapWindowPoints(HWND_DESKTOP, hwnd_, (POINT*)&rb, 2);
+            int x = (ra.right + rb.left) / 2;
+            d2d::VLine(x, S(18), S(18) + S(28), RGB(216, 216, 216));
+        };
+        if (btnAdd_ && btnResume_) sep2(btnAdd_, btnResume_);
+        if (btnRemove_ && btnOpenFile_) sep2(btnRemove_, btnOpenFile_);
+        if (!statusText_.empty())
+            d2d::Text(statusText_, statusRect_, kWinSub, S(13), false, 0, 1, true);
+        d2d::End();
+    } else {
     HBRUSH bg = CreateSolidBrush(kWinBg);
     FillRect(mem, &rc, bg);
     DeleteObject(bg);
@@ -2167,6 +2359,7 @@ void App::OnPaint() {
         SelectObject(mem, of);
     }
 
+    }
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, oldBmp);
     DeleteObject(bmp);
@@ -2405,6 +2598,16 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SIZE:
             Layout();
             return 0;
+        case WM_DPICHANGED: {
+            g_dpi = HIWORD(wp);
+            RecreateFonts();
+            RECT* pr = (RECT*)lp;
+            SetWindowPos(hwnd_, nullptr, pr->left, pr->top, pr->right - pr->left,
+                         pr->bottom - pr->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            Layout();
+            InvalidateRect(hwnd_, nullptr, TRUE);
+            return 0;
+        }
         case WM_GETMINMAXINFO: {
             auto* mm = (MINMAXINFO*)lp;
             mm->ptMinTrackSize.x = S(820);

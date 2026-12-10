@@ -144,6 +144,15 @@
 - [x] `--user user:pass`：401 时按 WWW-Authenticate 选择 Basic/Digest/NTLM/Negotiate 重放一次
 - [x] 测试 31/31（新增通配符、认证、IPv6、完成动作）
 
+## 0.11 渲染升级（已完成，v0.11.0-demo，实验）
+
+- [x] Direct2D/DirectWrite 渲染层（DCRenderTarget 复用、画刷/文本格式缓存、ClearType、圆角/胶囊/描边/圆点）
+- [x] 任务行、工具条按钮、快速地址卡、状态栏、完成提示卡全部 AA 自绘；D2D 不可用逐处回退 GDI
+- [x] PerMonitorV2 DPI：manifest + WM_DPICHANGED（重建字体、按钮字体、重排）
+- [ ] DWM Mica/Acrylic：需全自绘半透明客户区，标准 ListView/EDIT 无法透出，顺延到全自绘列表
+- [ ] 全自绘虚拟列表（万级任务）：替换 owner-draw ListView + 自带表头/滚动条
+- [ ] DirectComposition 动画（窗口内容过渡）
+
 ## 0.8 跨平台
 
 主题：网络层抽象，Linux/macOS 可用。

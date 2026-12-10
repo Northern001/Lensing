@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.11.0-demo] - 2026-12-10
+
+**渲染升级：Direct2D + DirectWrite 自绘，PerMonitorV2 DPI（实验版）。**
+
+### Added
+
+- `src/d2d_util`：Direct2D/DirectWrite 渲染层（DCRenderTarget 绑定现有绘制 DC、缓存画刷与文本格式、ClearType 文本、圆角/胶囊/描边/圆点/竖线辅助），D2D 不可用时逐处回退 GDI
+- 任务行、工具条按钮、快速地址栏卡片、主窗口背景、状态栏文字与右下完成提示卡全部改为 AA 绘制：文字更锐利、胶囊与圆角更平滑，30fps 进度插值保持
+- 每显示器 DPI：manifest 改为 PerMonitorV2，新增 WM_DPICHANGED 处理（重建字体、更新按钮字体并重排布局）
+- 扩展版本对齐 0.11.0（无功能变化）
+
+### Notes
+
+- DWM Mica/Acrylic 本轮评估后暂缓：客户区里 ListView/EDIT 等标准控件无法透出背景，强上会出现色块接缝；等列表改为全自绘（0.12+）再评估
+- 列表仍为 owner-draw ListView（只重绘可见行），真正虚拟列表随全自绘列表一起做
+- 测试仍 31/31；GUI 由人工截图核验（主界面/选中态/下载中行）
+
 ## [0.10.2-demo] - 2026-12-10
 
 **平台表述全面统一为 Windows x64（win64）。**

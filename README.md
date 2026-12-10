@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.10.2-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.11.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -46,6 +46,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 完成动作（0.10.0）：全部任务完成后关机/睡眠/运行命令（CLI `--on-complete`，GUI 设置） | ✅ |
 | HTTP/2 + IPv6（0.10.0）：协商 HTTP/2（服务器支持时），IPv6 回环实测；`--user user:pass` 支持 Basic/Digest/NTLM 登录 | ✅ |
 | 桌面 GUI（0.4；0.4.2 起 Win11 风格重做；0.4.5 起显示扩展任务；0.5.0 持久化/详情/多选/批量/剩余时间）：工具条 + 快速地址栏、圆角卡片/进度、托盘、内置 API | ✅ |
+| Direct2D 渲染（0.11.0 实验）：D2D/DWrite 自绘任务行/按钮/状态栏/提示卡（ClearType、抗锯齿圆角），D2D 不可用自动回退 GDI；PerMonitorV2 DPI | ✅ |
 
 ## 安装与运行
 
@@ -124,9 +125,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.10.2-demo-win64.zip
+Unblock-File .\TurboGet-0.11.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.10.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.11.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -334,6 +335,7 @@ py tests/run_tests.py
 | 0.10.0（已完成） | 体验：网页悬浮浮条、页面链接批量、通配符批量、完成动作；协议：HTTP/2+IPv6、站点登录认证 |
 | 0.10.1（已完成） | 修复浮条在桌面程序未运行时只报 Failed to fetch：扩展经 native messaging 自动拉起 GUI 并重试 |
 | 0.10.2（已完成） | 平台表述全面统一为 Windows x64（win64）：README/About/CLI help/关于对话框；Makefile 增加 64 位构建守卫 |
+| 0.11.0（已完成） | 渲染升级实验：Direct2D/DirectWrite 自绘（AA 文本/圆角/胶囊）+ PerMonitorV2 DPI；GDI 逐处回退 |
 | 0.5 | HLS 分片并发/续传、DASH MPD、连接数自适应（threads-min/max）、跨进程文件名预留、安全测试、Site Grabber |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -363,6 +365,7 @@ TurboGet/
 │   ├── mux.cpp/h         # 调用 ffmpeg 把视频+音频 remux 成一个 MP4（可选依赖）
 │   ├── update.cpp/h      # 版本检查、更新包下载/校验/原位替换（PowerShell）
 │   ├── ratelimit.h       # 全局限速（共享排程令牌桶）
+│   ├── d2d_util.cpp/h    # Direct2D/DirectWrite 渲染层（GDI 回退）
 │   ├── progress.cpp/h    # 终端进度条（TTY 单行刷新 / 重定向周期行）
 │   ├── sha256.cpp/h      # SHA-256 实现与文件哈希
 │   └── util.cpp/h        # 格式化、UTF-8/16、URL 解码、文件名清洗
@@ -378,7 +381,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.10.2-demo）
+├── VERSION               # 版本号单一来源（0.11.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
