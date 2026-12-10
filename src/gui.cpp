@@ -59,8 +59,6 @@ enum ControlId {
     IDC_SETTINGS,
     IDC_LIST = 1100,
     IDC_STATUS = 1101,
-    IDC_QUICKEDIT = 1102,
-    IDC_QUICKGO = 1103,
     CMD_ABOUT = 1200,
     CMD_CHECK_UPDATE,
     CMD_EXIT,
@@ -579,15 +577,6 @@ LRESULT CALLBACK TGButtonProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, msg, wp, lp);
 }
 
-LRESULT CALLBACK QuickEditSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
-    if (msg == WM_KEYDOWN && wp == VK_RETURN) {
-        SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(IDC_QUICKGO, BN_CLICKED), 0);
-        return 0;
-    }
-    if (msg == WM_CHAR && (wp == L'\r' || wp == L'\n')) return 0;
-    return DefSubclassProc(h, msg, wp, lp);
-}
-
 class App;
 bool ShowAddDialog(App&, const std::wstring&);
 bool ShowSettingsDialog(App&);
@@ -666,11 +655,10 @@ private:
     HWND list_ = nullptr;
     HWND btnAdd_ = nullptr, btnResume_ = nullptr, btnPause_ = nullptr, btnRemove_ = nullptr;
     HWND btnOpenFile_ = nullptr, btnOpenDir_ = nullptr, btnSettings_ = nullptr;
-    HWND editQuick_ = nullptr, btnQuickGo_ = nullptr;
     HFONT font_ = nullptr, smallFont_ = nullptr, listFont_ = nullptr, iconFont_ = nullptr;
     std::vector<HFONT> retiredFonts_;  // old font handles kept alive for open dialogs
     std::wstring statusText_;
-    RECT quickRect_{}, listCard_{}, statusRect_{};
+    RECT listCard_{}, statusRect_{};
     HICON icon_ = nullptr;
     Config cfg_;
     std::vector<std::shared_ptr<GuiTask>> tasks_;
@@ -894,17 +882,6 @@ void App::CreateControls() {
     btnOpenDir_ = mkBtn(IDC_OPENDIR, T(L"打开目录"), L"\xE8B7", false);
     btnSettings_ = mkBtn(IDC_SETTINGS, T(L"设置"), L"\xE713", false);
 
-    editQuick_ = CreateWindowExW(0, L"EDIT", L"",
-                                 WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10,
-                                 S(30), hwnd_, (HMENU)(INT_PTR)IDC_QUICKEDIT, hInst_, nullptr);
-    SendMessageW(editQuick_, WM_SETFONT, (WPARAM)font_, TRUE);
-    SendMessageW(editQuick_, 0x1501 /*EM_SETCUEBANNER*/, TRUE,
-                 (LPARAM)T(L"粘贴下载链接…"));
-    SetWindowSubclass(editQuick_, QuickEditSubclass, 1, 0);
-    btnQuickGo_ = mkBtn(IDC_QUICKGO, T(L"下载"), L"\xE896", true, true);
-    if (auto* qd = (TGButtonData*)GetWindowLongPtrW(btnQuickGo_, GWLP_USERDATA))
-        qd->backdrop = kWinCard;
-
     list_ = CreateWindowExW(0, WC_LISTVIEWW, L"",
                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_REPORT |
                                 LVS_SHOWSELALWAYS | LVS_OWNERDRAWFIXED,
@@ -941,7 +918,7 @@ void App::RetranslateUi() {
         {btnAdd_, T(L"新建下载")},       {btnResume_, T(L"继续")},
         {btnPause_, T(L"暂停")},         {btnRemove_, T(L"删除")},
         {btnOpenFile_, T(L"打开文件")},  {btnOpenDir_, T(L"打开目录")},
-        {btnSettings_, T(L"设置")},      {btnQuickGo_, T(L"下载")},
+        {btnSettings_, T(L"设置")},
     };
     for (const auto& b : btns) {
         if (!b.h) continue;
@@ -950,9 +927,6 @@ void App::RetranslateUi() {
             InvalidateRect(b.h, nullptr, TRUE);
         }
     }
-    if (editQuick_)
-        SendMessageW(editQuick_, 0x1501 /*EM_SETCUEBANNER*/, TRUE,
-                     (LPARAM)T(L"粘贴下载链接…"));
     HMENU old = GetMenu(hwnd_);
     SetMenu(hwnd_, nullptr);
     if (old) DestroyMenu(old);
@@ -1019,7 +993,7 @@ void App::RecreateFonts() {
                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                             DEFAULT_PITCH, L"Segoe Fluent Icons");
     HWND btns[] = {btnAdd_, btnResume_, btnPause_, btnRemove_,
-                   btnOpenFile_, btnOpenDir_, btnSettings_, btnQuickGo_};
+                   btnOpenFile_, btnOpenDir_, btnSettings_};
     for (HWND b : btns) {
         if (!b) continue;
         auto* d = (TGButtonData*)GetWindowLongPtrW(b, GWLP_USERDATA);
@@ -1030,7 +1004,6 @@ void App::RecreateFonts() {
         SendMessageW(b, WM_SETFONT, (WPARAM)font_, FALSE);
         InvalidateRect(b, nullptr, TRUE);
     }
-    if (editQuick_) SendMessageW(editQuick_, WM_SETFONT, (WPARAM)font_, TRUE);
     if (list_) {
         SendMessageW(list_, WM_SETFONT, (WPARAM)listFont_, TRUE);
         SendMessageW(ListView_GetHeader(list_), WM_SETFONT, (WPARAM)listFont_, TRUE);
@@ -1080,19 +1053,9 @@ void App::Layout() {
     int setW = std::max(S(66), buttonTextW(labelOf(btnSettings_)) + S(14));
     MoveWindow(btnSettings_, rc.right - m - setW, y, setW, bh, TRUE);
 
-    int quickTop = y + bh + S(10);
-    quickRect_ = RECT{m, quickTop, rc.right - m, quickTop + S(46)};
-    int goW = std::max(S(84), buttonTextW(labelOf(btnQuickGo_)) + S(46));
-    int goH = S(32);
-    int inner = S(7);
-    MoveWindow(btnQuickGo_, quickRect_.right - inner - goW, quickTop + inner, goW, goH, TRUE);
-    int editW = quickRect_.right - inner - goW - S(16) - (quickRect_.left + S(16));
-    if (editW < S(120)) editW = S(120);
-    MoveWindow(editQuick_, quickRect_.left + S(16), quickTop + inner, editW, goH, TRUE);
-
     int statusH = S(34);
     statusRect_ = RECT{m, rc.bottom - statusH, rc.right - m, rc.bottom - S(6)};
-    int cardTop = quickRect_.bottom + S(12);
+    int cardTop = y + bh + S(12);
     int cardBottom = rc.bottom - statusH - S(6);
     if (cardBottom <= cardTop) cardBottom = cardTop + S(60);
     listCard_ = RECT{m, cardTop, rc.right - m, cardBottom};
@@ -2386,10 +2349,6 @@ void App::OnPaint() {
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
     if (d2d::Begin(mem, rc.right, rc.bottom)) {
         d2d::FillRect(rc, kWinBg);
-        if (quickRect_.right > quickRect_.left) {
-            d2d::FillRound(quickRect_, S(10), kWinCard);
-            d2d::StrokeRound(quickRect_, S(10), kWinBorder, 1.0f);
-        }
         if (listCard_.right > listCard_.left) {
             d2d::FillRound(listCard_, S(12), kWinCard);
             d2d::StrokeRound(listCard_, S(12), kWinBorder, 1.0f);
@@ -2413,8 +2372,6 @@ void App::OnPaint() {
     FillRect(mem, &rc, bg);
     DeleteObject(bg);
 
-    if (quickRect_.right > quickRect_.left)
-        FillRounded(mem, quickRect_, S(10), kWinCard, kWinBorder, 1);
     if (listCard_.right > listCard_.left)
         FillRounded(mem, listCard_, S(12), kWinCard, kWinBorder, 1);
 
@@ -2723,22 +2680,6 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     ShowSettingsDialog(*this);
                     break;
                 }
-                case IDC_QUICKGO: {
-                    wchar_t buf[2048] = {0};
-                    GetWindowTextW(editQuick_, buf, 2048);
-                    std::wstring url = TrimW(buf);
-                    if (url.empty()) {
-                        SetFocus(editQuick_);
-                        break;
-                    }
-                    if (AddTasksFromText(url, cfg_.dir, cfg_.threads, 0, L"") == 0) {
-                        SetFocus(editQuick_);
-                        break;
-                    }
-                    SetWindowTextW(editQuick_, L"");
-                    SetFocus(list_);
-                    break;
-                }
                 case CMD_EXIT:
                     exiting_ = true;
                     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
@@ -3014,15 +2955,15 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 return c;
             };
             label(T(L"下载地址"), 16, 16, 300);
-            d->eUrl = edit(2001, 16, 40, 500, d->url);
+            d->eUrl = edit(2001, 16, 40, 486, d->url);
             HWND paste = CreateWindowExW(0, L"BUTTON", T(L"粘贴"), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                                         S(524), S(40), S(112), S(30), h, (HMENU)2002, inst, nullptr);
+                                         S(512), S(40), S(108), S(30), h, (HMENU)2002, inst, nullptr);
             SendMessageW(paste, WM_SETFONT, (WPARAM)d->font, TRUE);
 
             label(T(L"保存到"), 16, 82, 300);
-            d->eDir = edit(2003, 16, 106, 500, d->dir);
+            d->eDir = edit(2003, 16, 106, 486, d->dir);
             HWND browse = CreateWindowExW(0, L"BUTTON", T(L"浏览..."),
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(524), S(106), S(112),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(512), S(106), S(108),
                                           S(30), h, (HMENU)2004, inst, nullptr);
             SendMessageW(browse, WM_SETFONT, (WPARAM)d->font, TRUE);
 
