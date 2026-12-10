@@ -12,3 +12,4 @@ gui.log
 *.d
 TurboGet.tasks
 tests/_work_bench/
+com.turboget.host.json
