@@ -34,6 +34,7 @@ struct DownloadResult {
     bool cancelled = false;
     int exitCode = 0;
     std::string error;
+    std::string note;  // extra success note (e.g. DASH fallback without ffmpeg)
     uint64_t size = 0;
     double seconds = 0.0;
     std::string sha256Hex;

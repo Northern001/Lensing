@@ -18,6 +18,7 @@
 
 #include "progress.h"
 #include "filename.h"
+#include "dash.h"
 #include "hls.h"
 #include "ratelimit.h"
 #include "sha256.h"
@@ -325,6 +326,7 @@ DownloadResult Downloader::Run() {
     nameReservation_.clear();
     std::atomic<bool>& abortFlag = cancel_;
     if (LooksLikeHlsUrl(opt_.url)) return DownloadHls(http_, opt_, cancel_);
+    if (LooksLikeDashUrl(opt_.url)) return DownloadDash(http_, opt_, cancel_);
     const auto t0 = std::chrono::steady_clock::now();
     auto stamp = [&]() {
         res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -348,8 +350,11 @@ DownloadResult Downloader::Run() {
             line += ", size unknown";
         PrintLine(line);
     }
-    if (util::ToLower(util::W2U8(pr.contentType)).find("mpegurl") != std::string::npos)
+    const std::string ctLower = util::ToLower(util::W2U8(pr.contentType));
+    if (ctLower.find("mpegurl") != std::string::npos)
         return DownloadHls(http_, opt_, cancel_);
+    if (ctLower.find("dash+xml") != std::string::npos)
+        return DownloadDash(http_, opt_, cancel_);
 
     // Resolve the output name: explicit -o wins, otherwise derive from the
     // response (Content-Disposition > final URL > original URL > Content-Type).

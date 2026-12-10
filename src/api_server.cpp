@@ -621,7 +621,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
         task->dl.reset();
         if (r.ok) {
             task->state.store(kStateDone);
-            task->message = "ok";
+            task->message = r.note.empty() ? "ok" : r.note;
         } else if (r.cancelled) {
             task->state.store(kStateCancelled);
             task->message = r.error;

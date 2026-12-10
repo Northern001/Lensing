@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.11.2-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 33/33 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.12.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 38/38 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -33,8 +33,9 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
 | 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测，0.7.0 网页媒体嗅探） | ✅ 0.2 |
-| HLS/m3u8 视频下载（0.6.0）：master/media 播放列表、AES-128、fMP4、byte-range | ✅ |
-| 网页媒体嗅探（0.7.0–0.8.0）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
+| HLS/m3u8 视频下载（0.6.0；0.12.0 起分片并发 + 断点续传）：master/media 播放列表、AES-128、fMP4、byte-range；已完成分片保留在 `<输出>.parts`，中断后重跑跳过 | ✅ |
+| DASH/mpd 下载（0.12.0）：静态 MPD，SegmentTemplate（duration/SegmentTimeline、编号与时间模板）、SegmentList、多级 BaseURL；选最高带宽视频+音频轨并发下载，有 ffmpeg 时合并 MP4 | ✅ |
+| 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
@@ -92,7 +93,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 分片默认自动：先下载 256 KiB 采样测速，再从 256 KiB–4 MiB 中选值，并按线程数保证至少约 `2×线程数` 片；
 `-c <KiB>` 可固定分片（如 `-c 512`）。自动分片续传时会沿用状态文件里的旧分片，不会改变布局。
 
-退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`130` 被中断（重跑可续传）。
+退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`6` 媒体协议/分片错误（HLS/DASH 解析或分片失败），`130` 被中断（重跑可续传）。
 
 ## 桌面 GUI（0.4 新增）
 
@@ -126,9 +127,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.11.2-demo-win64.zip
+Unblock-File .\TurboGet-0.12.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.11.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.12.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -256,7 +257,7 @@ Get-FileHash .\TurboGet-0.11.2-demo-win64.zip -Algorithm SHA256   # 与 Release 
 py tests/run_tests.py
 ```
 
-**33/33 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**38/38 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -276,6 +277,11 @@ py tests/run_tests.py
 | adaptive chunk (auto probe) | 512 KB/s 限速下自动选片、计划合理、哈希一致 |
 | HLS master playlist | master 选最高码率、相对地址解析、分段拼接后哈希一致 |
 | HLS AES-128 playlist | AES-128-CBC 解密（按媒体序号派生 IV），哈希一致 |
+| HLS concurrent segments (4 conns) | 限速服务器上 8 个分片 4 连接并发（服务端峰值并发 ≥2），拼接后哈希一致，缓存目录清理 |
+| HLS interrupt + resume | 强杀后已完成分片留在 `<输出>.parts`；重跑跳过已完成分片（输出含 `resumed`），哈希一致 |
+| DASH SegmentTemplate duration | 选最高带宽表示、`$Number%05d$` 补零、音轨并存；无 ffmpeg/无法合并时视频落地并保留音频旁路文件 |
+| DASH SegmentTimeline | `$Time$` 与 `S@t/@d/@r` 展开正确，拼接后哈希一致 |
+| DASH SegmentList + BaseURL | `Initialization sourceURL` + `SegmentURL media`，BaseURL 继承（含末尾斜杠）解析正确 |
 | API: merge video+audio (ffmpeg) | `audio=` 成对下载视频/音频，ffmpeg `-c copy` 合并后 ffprobe 能同时看到 video/audio 流，临时文件清理 |
 | API: reject 2-byte fake video | 视频地址返回 2 字节 `ok`（统计接口）时任务失败并说明原因，不生成垃圾输出 |
 | CLI update check (fake release) | 解析 GitHub Release 风格 JSON，发现新版本退出码 10，当前最新退出码 0 |
@@ -342,13 +348,15 @@ py tests/run_tests.py
 | 0.11.0（已完成） | 渲染升级实验：Direct2D/DirectWrite 自绘（AA 文本/圆角/胶囊）+ PerMonitorV2 DPI；GDI 逐处回退 |
 | 0.11.1（已完成） | 暂停色换暖橙；修复已取消任务恢复成暂停；D2D 设备丢失恢复/字体退役/最大化 DPI 保护 |
 | 0.11.2（已完成） | 登录态下载：扩展自动带浏览器 Cookie（含 HttpOnly）；新增 `/api/probe`，接管前先探测，失败保留浏览器下载 |
-| 0.5 | HLS 分片并发/续传、DASH MPD、连接数自适应（threads-min/max）、跨进程文件名预留、安全测试、Site Grabber |
+| 0.12.0（已完成） | HLS 分片并发 + 断点续传；DASH/mpd 下载（SegmentTemplate/Timeline/SegmentList、多级 BaseURL、音视频合并）；扩展嗅探 `.mpd` |
+| 0.5 | 连接数自适应（threads-min/max）、跨进程文件名预留、SOCKS5（本地 SOCKS→HTTP CONNECT 桥）、安全测试、Site Grabber |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
 
 - **仅 Windows x64（win64）：** 发布包只有 64 位构建（x86_64-w64-mingw32），32 位 Windows 无法运行；网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
-- **HLS 任务不可续传：** 中断后从头开始；普通文件任务支持断点续传（0.9.0 起带 ETag/If-Range 校验）。
+- **HLS/DASH 续传边界：** 0.12.0 起 HLS 分片与 DASH 分片都并发下载并支持续传（已完成分片在 `<输出>.parts`，重跑跳过）；但直播 HLS、动态 MPD（`type=dynamic`）、DRM/ContentProtection、DASH SegmentBase/on-demand 与多 Period 暂不支持；播放列表/清单发生变化（分片数、总时长等）会自动重新下载。普通文件任务仍用 `.tgstate` 续传（0.9.0 起带 ETag/If-Range 校验）。
+- **SOCKS5：** 网络层是 WinHTTP，只支持 HTTP 代理；SOCKS5 可先用系统级工具（Clash 混合端口等）转成 HTTP 代理给 TurboGet 使用，内置 SOCKS→CONNECT 本地桥列入后续版本。
 - **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
 - **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` 或 GUI 设置显式指定（注意 WinHTTP 对纯回环地址会自动绕过代理）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
@@ -368,6 +376,9 @@ TurboGet/
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
 │   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
 │   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理；音视频配对任务
+│   ├── hls.cpp/h         # HLS 播放列表解析（AES-128/fMP4/byte-range）
+│   ├── dash.cpp/h        # DASH/mpd：XML、BaseURL、SegmentTemplate/Timeline/List、选轨
+│   ├── segdl.cpp/h       # 共享分段引擎：并发、逐段重试、.parts 续传、按序拼接
 │   ├── mux.cpp/h         # 调用 ffmpeg 把视频+音频 remux 成一个 MP4（可选依赖）
 │   ├── update.cpp/h      # 版本检查、更新包下载/校验/原位替换（PowerShell）
 │   ├── ratelimit.h       # 全局限速（共享排程令牌桶）
@@ -380,14 +391,14 @@ TurboGet/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 33 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
+│   └── run_tests.py      # 38 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.11.2-demo）
+├── VERSION               # 版本号单一来源（0.12.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

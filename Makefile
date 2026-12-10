@@ -13,7 +13,8 @@ VERSION := $(strip $(shell cat VERSION))
 CXXFLAGS += -DTG_VERSION=\"$(VERSION)\" -DUNICODE -D_UNICODE -MMD -MP
 
 COMMON_SRCS = src/downloader.cpp src/http_client.cpp src/api_server.cpp src/filename.cpp \
-              src/hls.cpp src/mux.cpp src/native_host.cpp src/d2d_util.cpp src/sha256.cpp src/update.cpp src/progress.cpp src/util.cpp
+              src/hls.cpp src/dash.cpp src/segdl.cpp src/mux.cpp src/native_host.cpp src/d2d_util.cpp \
+              src/sha256.cpp src/update.cpp src/progress.cpp src/util.cpp
 COMMON_OBJS = $(COMMON_SRCS:.cpp=.o)
 DEPS = $(COMMON_OBJS:.o=.d) src/main.d src/gui.d
 RES = src/turboget.res

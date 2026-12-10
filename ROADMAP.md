@@ -160,6 +160,15 @@
 - [x] 页面链接批量改走后台提交（Referer + Cookie + 自动拉起 GUI）
 - [x] 测试 33/33（私有文件 404/Cookie、API 探测 + Cookie 下载）
 
+## 0.12 协议补齐（已完成，v0.12.0-demo）
+
+- [x] 共享分段引擎 `src/segdl`：分片并发（连接数）、逐段重试、`<输出>.parts` 完成段缓存 + 清单指纹续传、按序拼接
+- [x] HLS 分片并发 + 断点续传；清单变化自动重下
+- [x] DASH/mpd：SegmentTemplate（duration/SegmentTimeline、`$Number%05d$`/`$Time$`）、SegmentList、多级 BaseURL、最高带宽音视频轨；ffmpeg 合并，无 ffmpeg 时音频旁路
+- [x] 扩展嗅探 `.mpd`；真实 Akamai Big Buck Bunny MPD 实测
+- [ ] SOCKS5：WinHTTP 只认 HTTP 代理；计划内置本地 SOCKS5→HTTP CONNECT 桥（未做，暂用系统级工具兜底）
+- [x] 测试 38/38（新增 HLS 并发/续传、DASH 三模板）
+
 ## 0.8 跨平台
 
 主题：网络层抽象，Linux/macOS 可用。

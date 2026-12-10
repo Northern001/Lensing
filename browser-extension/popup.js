@@ -234,6 +234,7 @@ function guessKind(u, explicit) {
   if (explicit) return explicit;
   const path = urlPath(u);
   if (/\.m3u8$/.test(path)) return "hls";
+  if (/\.mpd$/.test(path)) return "dash";
   if (/\.(m4a|mp3|aac)$/.test(path)) return "audio";
   if (/\.m4s$/.test(path) && /(^|[\/_\-])audio([\/_\-.]|$)|302\d{2}/i.test(path)) return "audio";
   return "video";
@@ -241,6 +242,7 @@ function guessKind(u, explicit) {
 
 function qualityText(e) {
   if (e.kind === "hls") return "HLS";
+  if (e.kind === "dash") return "DASH";
   if (e.kind === "audio") return "音频";
   const h = e.height || 0;
   if (h >= 2160) return "4K";
@@ -353,7 +355,7 @@ function renderMedia(list) {
   const box = $("media");
   if (!list.length) {
     box.innerHTML =
-      '<p class="muted">播放视频后会自动列出抓到的 m3u8 / mp4 / m4s（也可以点「检测当前页」）</p>';
+      '<p class="muted">播放视频后会自动列出抓到的 m3u8 / mpd / mp4 / m4s（也可以点「检测当前页」）</p>';
     return;
   }
   const pair = pickPair(list);
@@ -468,7 +470,7 @@ async function scanPage(auto = false) {
     // Only the URL path counts: analytics URLs embed media URLs in their query.
     try {
       for (const e of performance.getEntriesByType("resource")) {
-        if (/\.(m3u8|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
+        if (/\.(m3u8|mpd|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
       }
     } catch (e) {
       // ignore
@@ -678,7 +680,7 @@ async function submit() {
 let pageLinks = [];
 
 function downloadish(url) {
-  return /\.(zip|7z|rar|pdf|iso|img|exe|msi|apk|dmg|tar|gz|xz|bz2|bin|mp4|m4s|m3u8|mkv|webm|flv|avi|mp3|flac|wav|m4a|docx?|xlsx?|pptx?|epub|txt|csv)$/i.test(
+  return /\.(zip|7z|rar|pdf|iso|img|exe|msi|apk|dmg|tar|gz|xz|bz2|bin|mp4|m4s|m3u8|mpd|mkv|webm|flv|avi|mp3|flac|wav|m4a|docx?|xlsx?|pptx?|epub|txt|csv)$/i.test(
     urlPath(url)
   );
 }

@@ -498,6 +498,208 @@ def test_hls_aes128():
     check(sha256_file(out) == expected, "HLS AES-128 output hash mismatch")
 
 
+def test_hls_concurrent():
+    n = 8
+    segs = []
+    media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n"
+    for i in range(n):
+        path, _ = make_file("hls_cc_%d.ts" % i, 256 << 10, 200 + i)
+        with open(path, "rb") as f:
+            segs.append(f.read())
+        media += "#EXTINF:4.0,\nhls_cc_%d.ts\n" % i
+    media += "#EXT-X-ENDLIST\n"
+    with open(os.path.join(SRV, "hls_cc.m3u8"), "w", newline="\n") as f:
+        f.write(media)
+    expected = hashlib.sha256(b"".join(segs)).hexdigest()
+    out = os.path.join(OUT, "hls_cc_out.ts")
+    with ServerCtx(SRV, throttle=256 * 1024) as srv:
+        r = run([srv.url("hls_cc.m3u8"), "-o", out, "-t", "4", "-q"])
+        peak = srv.sc.max_inflight
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected, "concurrent HLS hash mismatch")
+    check(peak >= 2, "HLS segments were not fetched concurrently (peak %d)" % peak)
+    check(not os.path.exists(out + ".parts"), "segment cache was not cleaned up")
+
+
+def test_hls_resume():
+    n = 12
+    segs = []
+    media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n"
+    for i in range(n):
+        path, _ = make_file("hls_rs_%d.ts" % i, 256 << 10, 300 + i)
+        with open(path, "rb") as f:
+            segs.append(f.read())
+        media += "#EXTINF:4.0,\nhls_rs_%d.ts\n" % i
+    media += "#EXT-X-ENDLIST\n"
+    with open(os.path.join(SRV, "hls_rs.m3u8"), "w", newline="\n") as f:
+        f.write(media)
+    expected = hashlib.sha256(b"".join(segs)).hexdigest()
+    out = os.path.join(OUT, "hls_rs_out.ts")
+    parts = out + ".parts"
+    for p in (out, out + ".tmp"):
+        if os.path.exists(p):
+            os.remove(p)
+    if os.path.isdir(parts):
+        shutil.rmtree(parts)
+
+    srv = ServerCtx(SRV, throttle=192 * 1024)
+    try:
+        proc = subprocess.Popen(
+            [EXE, srv.url("hls_rs.m3u8"), "-o", out, "-t", "1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace")
+        got = 0
+        deadline = time.time() + 15.0
+        while time.time() < deadline:
+            if os.path.isdir(parts):
+                got = len([x for x in os.listdir(parts)
+                           if x.startswith("seg_") and x.endswith(".bin")])
+            if got >= 2:
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        proc.terminate()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+    finally:
+        srv.sc.throttle = 0
+    check(got >= 1, "no segment was completed before the kill")
+    check(os.path.isdir(parts), "segment cache missing after kill")
+
+    try:
+        r = run([srv.url("hls_rs.m3u8"), "-o", out, "-t", "4"])
+    finally:
+        srv.__exit__()
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected, "hash mismatch after resume")
+    check("resumed" in r.stdout, "no resume indication: %s" % r.stdout[-300:])
+    check(not os.path.exists(parts), "segment cache not cleaned up after resume")
+
+
+def _write_text(name, text):
+    with open(os.path.join(SRV, name), "w", newline="\n", encoding="utf-8") as f:
+        f.write(text)
+
+
+def test_dash_duration():
+    def seg(name, size, seed):
+        _, _ = make_file(name, size, seed)
+        with open(os.path.join(SRV, name), "rb") as f:
+            return f.read()
+
+    v500 = [seg("v500-init.mp4", 4096, 400), seg("v500-00001.m4s", 64 << 10, 401),
+            seg("v500-00002.m4s", 64 << 10, 402), seg("v500-00003.m4s", 64 << 10, 403)]
+    v2000 = [seg("v2000-init.mp4", 4096, 410), seg("v2000-00001.m4s", 64 << 10, 411),
+             seg("v2000-00002.m4s", 64 << 10, 412), seg("v2000-00003.m4s", 64 << 10, 413)]
+    aud = [seg("a-init.mp4", 2048, 420), seg("a-1.m4s", 32 << 10, 421),
+           seg("a-2.m4s", 32 << 10, 422), seg("a-3.m4s", 32 << 10, 423)]
+    _write_text("dash_dur.mpd", """<?xml version="1.0" encoding="utf-8"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT12S">
+  <Period>
+    <AdaptationSet contentType="video" mimeType="video/mp4">
+      <SegmentTemplate initialization="v$RepresentationID$-init.mp4"
+        media="v$RepresentationID$-$Number%05d$.m4s" duration="4000" timescale="1000" startNumber="1"/>
+      <Representation id="500" bandwidth="500000" width="640" height="360"/>
+      <Representation id="2000" bandwidth="2000000" width="1280" height="720"/>
+    </AdaptationSet>
+    <AdaptationSet contentType="audio" mimeType="audio/mp4">
+      <SegmentTemplate initialization="a-init.mp4" media="a-$Number$.m4s"
+        duration="4000" timescale="1000" startNumber="1"/>
+      <Representation id="audio" bandwidth="128000"/>
+    </AdaptationSet>
+  </Period>
+</MPD>
+""")
+    expected_video = hashlib.sha256(b"".join(v2000)).hexdigest()
+    expected_audio = hashlib.sha256(b"".join(aud)).hexdigest()
+    out = os.path.join(OUT, "dash_dur.mp4")
+    audio_out = os.path.join(OUT, "dash_dur.audio.m4a")
+    for p in (out, audio_out, out + ".video.mp4", out + ".audio.m4a"):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("dash_dur.mpd"), "-o", out, "-t", "2"])
+        served = dict(srv.sc.served)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected_video, "DASH video hash mismatch")
+    check(os.path.exists(audio_out), "DASH audio sidecar missing")
+    check(sha256_file(audio_out) == expected_audio, "DASH audio hash mismatch")
+    check(not any(k.startswith("v500") for k in served), "lower bandwidth representation used")
+    check(all(("v2000-%05d.m4s" % i) in served for i in (1, 2, 3)),
+          "best video segments were not fetched: %s" % sorted(served))
+    check("Note:" in r.stdout, "missing no-ffmpeg/mux fallback note")
+
+
+def test_dash_timeline():
+    parts = [("dash_tl-init.mp4", 4096, 430), ("dash_tl-0.m4s", 64 << 10, 431),
+             ("dash_tl-4000.m4s", 64 << 10, 432), ("dash_tl-8000.m4s", 64 << 10, 433)]
+    blobs = []
+    for name, size, seed in parts:
+        make_file(name, size, seed)
+        with open(os.path.join(SRV, name), "rb") as f:
+            blobs.append(f.read())
+    _write_text("dash_tl.mpd", """<?xml version="1.0"?>
+<MPD type="static">
+  <Period>
+    <AdaptationSet contentType="video" mimeType="video/mp4">
+      <Representation id="v" bandwidth="1000000">
+        <SegmentTemplate initialization="dash_tl-init.mp4" media="dash_tl-$Time$.m4s" timescale="1000">
+          <SegmentTimeline>
+            <S t="0" d="4000" r="1"/>
+            <S d="4000"/>
+          </SegmentTimeline>
+        </SegmentTemplate>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
+""")
+    expected = hashlib.sha256(b"".join(blobs)).hexdigest()
+    out = os.path.join(OUT, "dash_tl.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("dash_tl.mpd"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected, "DASH timeline hash mismatch")
+
+
+def test_dash_segmentlist():
+    parts = [("dash_sl_init.mp4", 4096, 440), ("dash_sl_1.m4s", 48 << 10, 441),
+             ("dash_sl_2.m4s", 48 << 10, 442)]
+    blobs = []
+    for name, size, seed in parts:
+        make_file(name, size, seed)
+        with open(os.path.join(SRV, name), "rb") as f:
+            blobs.append(f.read())
+    _write_text("dash_sl.mpd", """<?xml version="1.0"?>
+<MPD type="static" mediaPresentationDuration="PT8S">
+  <Period>
+    <AdaptationSet contentType="video" mimeType="video/mp4">
+      <Representation id="v" bandwidth="800000">
+        <BaseURL>sub/</BaseURL>
+        <SegmentList>
+          <Initialization sourceURL="dash_sl_init.mp4"/>
+          <SegmentURL media="dash_sl_1.m4s"/>
+          <SegmentURL media="dash_sl_2.m4s"/>
+        </SegmentList>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
+""")
+    expected = hashlib.sha256(b"".join(blobs)).hexdigest()
+    out = os.path.join(OUT, "dash_sl.mp4")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("dash_sl.mpd"), "-o", out, "-q"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == expected, "DASH SegmentList hash mismatch")
+
+
 def _ffmpeg_available():
     return bool(shutil.which("ffmpeg")) and bool(shutil.which("ffprobe"))
 
@@ -1032,6 +1234,11 @@ TESTS = [
     ("adaptive chunk (auto probe)", test_adaptive_chunk),
     ("HLS master playlist", test_hls_master_plain),
     ("HLS AES-128 playlist", test_hls_aes128),
+    ("HLS concurrent segments (4 conns)", test_hls_concurrent),
+    ("HLS interrupt + resume", test_hls_resume),
+    ("DASH SegmentTemplate duration", test_dash_duration),
+    ("DASH SegmentTimeline", test_dash_timeline),
+    ("DASH SegmentList + BaseURL", test_dash_segmentlist),
     ("API: merge video+audio (ffmpeg)", test_api_merge_audio),
     ("API: reject 2-byte fake video", test_api_pair_rejects_tiny_video),
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),

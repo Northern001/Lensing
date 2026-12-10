@@ -45,16 +45,21 @@ void PrintUsage() {
         "      --check-update       Check GitHub for a newer release (exit 10 if found)\n"
         "      --update             Download and apply the latest release\n"
         "\n"
+        "Media streams (auto-detected from the URL/content type):\n"
+        "  HLS .m3u8 and DASH .mpd download their segments with <threads> parallel\n"
+        "  connections, keep finished segments in <output>.parts and resume there.\n"
+        "\n"
         "Serve mode (browser integration):\n"
         "      --port <n>           Local API port (default 8765, loopback only)\n"
         "      --dir <path>         Download directory (default: %USERPROFILE%\\Downloads)\n"
         "      --token <text>       Require token=<text> on every API call\n"
         "      --limit <KiB/s>      Default speed cap for API tasks, 0 = off\n"
-        "  API: /api/ping, /api/download, /api/tasks, /api/tasks/<id>, .../cancel\n"
+        "  API: /api/ping, /api/probe, /api/download, /api/tasks, /api/tasks/<id>, .../cancel\n"
         "\n"
         "Exit codes:\n"
         "  0 ok   1 local error   2 output/state conflict   3 sha256 mismatch\n"
-        "  5 network/server error   10 update available   130 interrupted\n";
+        "  5 network/server error   6 media protocol/segment error\n"
+        "  10 update available   130 interrupted\n";
     std::cout << u;
 }
 
@@ -455,6 +460,7 @@ int RunMain(int argc, wchar_t** argv) {
             }
             tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath) + " (" +
                           util::FormatBytes(result.size) + ")");
+            if (!result.note.empty()) tg::PrintLine("[TurboGet] Note: " + result.note);
         }
         tg::PrintLine("[TurboGet] Batch done: " + std::to_string((int)urls.size() - failures) + "/" +
                       std::to_string(urls.size()) + " ok");
@@ -473,6 +479,7 @@ int RunMain(int argc, wchar_t** argv) {
     }
 
     tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath));
+    if (!result.note.empty()) tg::PrintLine("[TurboGet] Note: " + result.note);
     {
         char buf[256];
         snprintf(buf, sizeof(buf), "[TurboGet] Size: %llu bytes (%s)",

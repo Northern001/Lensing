@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "ratelimit.h"
+#include "segdl.h"
 #include "sha256.h"
 #include "util.h"
 
@@ -39,61 +40,7 @@ std::string Lower(std::string s) {
 }
 
 // Resolve a (possibly relative) playlist reference against a base URL.
-std::string ResolveUrl(const std::string& base, const std::string& ref) {
-    if (ref.empty()) return base;
-    if (ref.rfind("http://", 0) == 0 || ref.rfind("https://", 0) == 0) return ref;
-    size_t schemeEnd = base.find("://");
-    if (schemeEnd == std::string::npos) return ref;
-    std::string scheme = base.substr(0, schemeEnd);
-    size_t authStart = schemeEnd + 3;
-    size_t pathStart = base.find('/', authStart);
-    std::string origin = base.substr(0, pathStart == std::string::npos ? base.size() : pathStart);
-    if (ref[0] == '#') return base;
-    if (ref[0] == '?') {
-        std::string path = pathStart == std::string::npos ? "/" : base.substr(pathStart);
-        size_t q = path.find('?');
-        if (q != std::string::npos) path.resize(q);
-        return origin + path + ref;
-    }
-    if (ref.rfind("//", 0) == 0) return scheme + ":" + ref;
-    std::string path;
-    if (ref[0] == '/') {
-        path = ref;
-    } else {
-        std::string basePath = pathStart == std::string::npos ? "/" : base.substr(pathStart);
-        size_t q = basePath.find('?');
-        if (q != std::string::npos) basePath.resize(q);
-        size_t slash = basePath.rfind('/');
-        std::string dir = slash == std::string::npos ? "/" : basePath.substr(0, slash + 1);
-        path = dir + ref;
-    }
-    // Normalize "." and ".." path segments, keeping any query/fragment.
-    std::string suffix;
-    size_t cut = path.find_first_of("?#");
-    if (cut != std::string::npos) {
-        suffix = path.substr(cut);
-        path.resize(cut);
-    }
-    std::vector<std::string> parts;
-    size_t i = 0;
-    while (i <= path.size()) {
-        size_t j = path.find('/', i);
-        std::string part = path.substr(i, j == std::string::npos ? std::string::npos : j - i);
-        if (part == "..") {
-            if (!parts.empty()) parts.pop_back();
-        } else if (!part.empty() && part != ".") {
-            parts.push_back(part);
-        }
-        if (j == std::string::npos) break;
-        i = j + 1;
-    }
-    std::string out = "/";
-    for (size_t k = 0; k < parts.size(); ++k) {
-        if (k) out += "/";
-        out += parts[k];
-    }
-    return origin + out + suffix;
-}
+using util::ResolveUrl;
 
 std::map<std::string, std::string> ParseAttrs(const std::string& text) {
     std::map<std::string, std::string> out;
@@ -120,20 +67,19 @@ std::map<std::string, std::string> ParseAttrs(const std::string& text) {
     return out;
 }
 
-bool FetchBytes(HttpClient& http, const std::string& url, bool hasRange, uint64_t off,
-                uint64_t len, std::vector<unsigned char>& data, std::atomic<bool>& cancel,
+bool FetchBytes(HttpClient& http, const std::string& url, const HeaderList& headers,
+                std::vector<unsigned char>& data, std::atomic<bool>& cancel,
                 std::string& err) {
     data.clear();
     auto sink = [&](const char* p, size_t n) {
         data.insert(data.end(), (const unsigned char*)p, (const unsigned char*)p + n);
         return true;
     };
-    if (hasRange) return http.FetchRange(util::U82W(url), off, off + len - 1, sink, cancel, err, {});
-    return http.FetchStream(util::U82W(url), sink, cancel, err, {});
+    return http.FetchStream(util::U82W(url), sink, cancel, err, headers);
 }
 
-bool FetchText(HttpClient& http, const std::string& url, std::string& out,
-               std::atomic<bool>& cancel, std::string& err) {
+bool FetchText(HttpClient& http, const std::string& url, const HeaderList& headers,
+               std::string& out, std::atomic<bool>& cancel, std::string& err) {
     out.clear();
     return http.FetchStream(
         util::U82W(url),
@@ -141,7 +87,7 @@ bool FetchText(HttpClient& http, const std::string& url, std::string& out,
             out.append(p, n);
             return true;
         },
-        cancel, err, {});
+        cancel, err, headers);
 }
 
 struct Segment {
@@ -357,30 +303,9 @@ bool AesCbcDecrypt(const std::vector<unsigned char>& key, const std::vector<unsi
     return true;
 }
 
-std::mutex g_nameMutex;
-std::set<std::wstring> g_reservedNames;
-
-std::wstring NameKey(const fs::path& p) {
-    std::wstring s = p.wstring();
-    std::transform(s.begin(), s.end(), s.begin(),
-                   [](wchar_t c) { return (wchar_t)std::towlower(c); });
-    return s;
-}
-
-std::wstring ReserveName(const fs::path& p) {
-    std::lock_guard<std::mutex> lk(g_nameMutex);
-    std::error_code ec;
-    if (fs::exists(p, ec) || fs::exists(fs::path(p.wstring() + L".tgstate"), ec)) return L"";
-    std::wstring key = NameKey(p);
-    if (g_reservedNames.count(key)) return L"";
-    g_reservedNames.insert(key);
-    return key;
-}
-
-void ReleaseName(const std::wstring& key) {
-    if (key.empty()) return;
-    std::lock_guard<std::mutex> lk(g_nameMutex);
-    g_reservedNames.erase(key);
+std::string StripQuery(const std::string& u) {
+    size_t cut = u.find_first_of("?#");
+    return cut == std::string::npos ? u : u.substr(0, cut);
 }
 
 std::vector<unsigned char> DefaultIv(uint64_t sequence) {
@@ -417,8 +342,9 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
     }
 
     std::string playlist, err;
-    if (!FetchText(http, url, playlist, cancel, err)) {
+    if (!FetchText(http, url, opt.extraHeaders, playlist, cancel, err)) {
         res.error = "cannot fetch HLS playlist: " + err;
+        res.exitCode = 6;
         stamp();
         return res;
     }
@@ -427,12 +353,14 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
         std::string variant;
         if (!PickVariant(playlist, url, variant, bandwidth, err)) {
             res.error = err;
+            res.exitCode = 6;
             stamp();
             return res;
         }
         url = variant;
-        if (!FetchText(http, url, playlist, cancel, err)) {
+        if (!FetchText(http, url, opt.extraHeaders, playlist, cancel, err)) {
             res.error = "cannot fetch HLS variant playlist: " + err;
+            res.exitCode = 6;
             stamp();
             return res;
         }
@@ -441,180 +369,130 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
     MediaPlaylist media;
     if (!ParseMediaPlaylist(playlist, url, media, err)) {
         res.error = err;
+        res.exitCode = 6;
         stamp();
         return res;
     }
 
-    // Resolve the output path.
-    std::wstring output;
-    std::wstring reservation;
-    if (!opt.outputPath.empty()) {
-        std::error_code ec;
-        if (fs::exists(opt.outputPath, ec) && !opt.force) {
-            res.error = "output file already exists (use --force to overwrite)";
-            res.exitCode = 2;
-            stamp();
-            return res;
-        }
-        output = opt.outputPath;
-        reservation = ReserveName(fs::path(output));
-    } else {
-        std::wstring name = util::FileNameFromUrl(opt.url);
-        std::string n = Lower(util::W2U8(name));
-        size_t dot = n.rfind('.');
-        if (dot != std::string::npos) name = name.substr(0, dot);
-        name += media.mapUri.empty() ? L".ts" : L".mp4";
-        fs::path dir = opt.outputDir.empty() ? fs::current_path() : fs::path(opt.outputDir);
-        fs::path desired = dir / name;
-        std::wstring reserved = ReserveName(desired);
-        if (reserved.empty()) {
-            if (!opt.autoRename) {
-                res.error = "output file already exists (use --force to overwrite)";
-                res.exitCode = 2;
-                stamp();
-                return res;
-            }
-            std::wstring stem = desired.stem().wstring();
-            std::wstring ext = desired.extension().wstring();
-            for (int i = 1; i < 1000 && reserved.empty(); ++i) {
-                fs::path candidate = dir / (stem + L" (" + std::to_wstring(i) + L")" + ext);
-                reserved = ReserveName(candidate);
-                if (!reserved.empty()) desired = candidate;
-            }
-            if (reserved.empty()) {
-                res.error = "cannot allocate an output file name";
-                stamp();
-                return res;
-            }
-        }
-        output = desired.wstring();
-        reservation = reserved;
+    std::wstring output, reservation;
+    int exitCode = 0;
+    const std::wstring ext = media.mapUri.empty() ? L".ts" : L".mp4";
+    if (!ResolveMediaOutput(opt, ext, output, reservation, exitCode, err)) {
+        res.error = err;
+        res.exitCode = exitCode;
+        stamp();
+        return res;
     }
     res.outputPath = output;
     if (opt.onOutput) opt.onOutput(output);
 
-    std::ofstream file(fs::path(output), std::ios::binary | std::ios::trunc);
-    if (!file) {
-        ReleaseName(reservation);
-        res.error = "cannot create output file";
-        res.exitCode = 1;
-        stamp();
-        return res;
-    }
-
     std::vector<unsigned char> aesKey;
     if (media.key.aes) {
-        if (!FetchBytes(http, media.key.uri, false, 0, 0, aesKey, cancel, err)) {
-            file.close();
-            ReleaseName(reservation);
+        if (!FetchBytes(http, media.key.uri, opt.extraHeaders, aesKey, cancel, err)) {
+            ReleaseMediaOutput(reservation);
             res.error = "cannot fetch HLS AES key: " + err;
+            res.exitCode = 6;
             stamp();
             return res;
         }
         if (aesKey.size() != 16) {
-            file.close();
-            ReleaseName(reservation);
+            ReleaseMediaOutput(reservation);
             res.error = "HLS AES key is not 16 bytes";
+            res.exitCode = 6;
             stamp();
             return res;
         }
     }
 
-    uint64_t done = 0;
-    uint64_t estimate = bandwidth > 0 && media.totalDuration > 0
-                            ? (uint64_t)(bandwidth / 8.0 * media.totalDuration)
-                            : 0;
-    if (opt.onProgress) opt.onProgress(0, estimate);
-    uint64_t firstSize = 0;
-    RateLimiter limiter(opt.limitBytesPerSec);
+    SegmentSetOptions set;
+    set.finalPath = output;
+    set.concurrency = std::max(1, std::min(16, opt.threads));
+    set.retries = opt.retries;
+    set.fingerprint = "hls v1\n" + StripQuery(url) + "\n" +
+                      std::to_string(media.segments.size()) + "\n" +
+                      std::to_string((long long)(media.totalDuration * 1000.0 + 0.5)) + "\n" +
+                      (media.mapUri.empty() ? "0" : "1") + (media.key.aes ? "aes" : "");
 
-    auto fetchOne = [&](const std::string& segUrl, bool hasRange, uint64_t off, uint64_t len,
-                        const std::vector<unsigned char>& dataIv, std::vector<unsigned char>& data,
-                        std::string& ferr) -> bool {
-        if (!FetchBytes(http, segUrl, hasRange, off, len, data, cancel, ferr)) return false;
-        if (media.key.aes) {
+    const bool hasIv = media.key.hasIv;
+    if (!media.mapUri.empty()) {
+        set.init.url = media.mapUri;
+        set.init.iv = hasIv ? media.key.iv : DefaultIv(media.mediaSequence);
+        set.init.encrypted = media.key.aes;
+    }
+    bool allRanged = !media.segments.empty();
+    uint64_t rangedTotal = 0;
+    for (size_t i = 0; i < media.segments.size(); ++i) {
+        const Segment& s = media.segments[i];
+        SegmentSpec spec;
+        spec.url = s.url;
+        spec.hasRange = s.byteRange && s.length > 0;
+        spec.offset = s.offset;
+        spec.length = s.length;
+        spec.encrypted = media.key.aes;
+        spec.iv = hasIv ? media.key.iv : DefaultIv(media.mediaSequence + i);
+        if (spec.hasRange)
+            rangedTotal += s.length;
+        else
+            allRanged = false;
+        set.segments.push_back(std::move(spec));
+    }
+    if (allRanged)
+        set.estimate = rangedTotal;
+    else if (bandwidth > 0 && media.totalDuration > 0)
+        set.estimate = (uint64_t)(bandwidth / 8.0 * media.totalDuration);
+
+    RateLimiter limiter(opt.limitBytesPerSec);
+    auto fetch = [&](const SegmentSpec& spec, std::vector<unsigned char>& data,
+                     std::string& ferr) -> bool {
+        data.clear();
+        auto sink = [&](const char* p, size_t n) {
+            data.insert(data.end(), (const unsigned char*)p, (const unsigned char*)p + n);
+            limiter.Consume(n, cancel);
+            return !cancel.load();
+        };
+        bool ok;
+        if (spec.hasRange && spec.length > 0) {
+            ok = http.FetchRange(util::U82W(spec.url), spec.offset,
+                                 spec.offset + spec.length - 1, sink, cancel, ferr,
+                                 opt.extraHeaders);
+        } else {
+            ok = http.FetchStream(util::U82W(spec.url), sink, cancel, ferr,
+                                  opt.extraHeaders);
+        }
+        if (!ok) return false;
+        if (spec.encrypted) {
             std::vector<unsigned char> plain;
-            if (!AesCbcDecrypt(aesKey, dataIv, data, plain, ferr)) return false;
+            if (!AesCbcDecrypt(aesKey, spec.iv, data, plain, ferr)) return false;
             data.swap(plain);
         }
         return true;
     };
 
-    if (!media.mapUri.empty()) {
-        std::vector<unsigned char> data;
-        std::vector<unsigned char> iv = media.key.hasIv ? media.key.iv : DefaultIv(media.mediaSequence);
-        if (!fetchOne(media.mapUri, false, 0, 0, iv, data, err)) {
-            file.close();
-            ReleaseName(reservation);
-            res.error = "cannot download HLS init segment: " + err;
-            stamp();
-            return res;
-        }
-        file.write((const char*)data.data(), (std::streamsize)data.size());
-        limiter.Consume(data.size(), cancel);
-        done += data.size();
-    }
-
-    for (size_t i = 0; i < media.segments.size(); ++i) {
-        if (cancel.load()) {
-            file.close();
-            ReleaseName(reservation);
-            res.cancelled = true;
-            res.exitCode = 130;
-            res.error = "interrupted; HLS downloads restart from the beginning";
-            stamp();
-            return res;
-        }
-        const Segment& s = media.segments[i];
-        std::vector<unsigned char> data;
-        std::vector<unsigned char> iv = media.key.hasIv
-                                            ? media.key.iv
-                                            : DefaultIv(media.mediaSequence + i);
-        if (!fetchOne(s.url, s.byteRange, s.offset, s.length, iv, data, err)) {
-            file.close();
-            ReleaseName(reservation);
-            res.error = "HLS segment " + std::to_string(i) + " failed: " + err;
-            stamp();
-            return res;
-        }
-        file.write((const char*)data.data(), (std::streamsize)data.size());
-        if (!file) {
-            file.close();
-            ReleaseName(reservation);
-            res.error = "failed to write output file";
-            res.exitCode = 1;
-            stamp();
-            return res;
-        }
-        limiter.Consume(data.size(), cancel);
-        if (i == 0 && data.size() > firstSize) firstSize = data.size();
-        done += data.size();
-        if (estimate == 0 && firstSize > 0)
-            estimate = firstSize * (uint64_t)(media.segments.size() + (!media.mapUri.empty() ? 1 : 0));
-        if (estimate < done) estimate = done;
-        if (opt.onProgress) opt.onProgress(done, estimate);
-    }
-    file.close();
-    if (!file) {
-        ReleaseName(reservation);
-        res.error = "failed to flush output file";
-        res.exitCode = 1;
+    SegmentSetResult sr;
+    if (!DownloadSegmentSet(http, opt, set, cancel, fetch, sr)) {
+        ReleaseMediaOutput(reservation);
+        res.error = sr.error;
+        res.cancelled = sr.cancelled;
+        res.exitCode = sr.cancelled ? 130 : 6;
         stamp();
         return res;
     }
+    ReleaseMediaOutput(reservation);
 
     std::string shaErr;
     std::string sha = Sha256OfFile(fs::path(output).wstring(), shaErr);
     res.ok = true;
-    res.size = done;
+    res.size = sr.bytes;
     res.sha256Hex = sha;
     res.outputPath = output;
-    if (opt.onProgress) opt.onProgress(done, done);
-    ReleaseName(reservation);
     if (!opt.quiet) {
-        PrintLine("[TurboGet] HLS: " + std::to_string(media.segments.size()) + " segments" +
-                  (media.key.aes ? ", AES-128" : "") +
-                  (media.mapUri.empty() ? "" : ", fMP4"));
+        std::string line = "[TurboGet] HLS: " + std::to_string(sr.totalSegments) +
+                           " segments, " +
+                           std::to_string(std::min(16, std::max(1, opt.threads))) + " conns";
+        if (media.key.aes) line += ", AES-128";
+        if (!media.mapUri.empty()) line += ", fMP4";
+        if (sr.resumedSegments) line += ", resumed " + std::to_string(sr.resumedSegments);
+        PrintLine(line);
     }
     stamp();
     return res;

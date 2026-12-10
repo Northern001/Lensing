@@ -4,18 +4,19 @@
 
 ## 快照
 
-- 版本：**0.11.2-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.12.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`
-- 最新 Release：v0.11.2-demo（Pre-release），附带 `TurboGet-0.11.2-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`
+- 最新 Release：v0.12.0-demo（Pre-release），附带 `TurboGet-0.12.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 33 用例 + 打包）；注意 workflow 仍按旧版流程构建
-- 测试：`py tests/run_tests.py` → **33/33**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.11.2**（在 0.10.1 基础上：全提交路径自动带浏览器 Cookie、新增 `cookies` 权限、接管前 `/api/probe` 预检），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
+- 测试：`py tests/run_tests.py` → **38/38**（合并两例缺 ffmpeg 时跳过；含真实 Akamai BBB MPD 手工实测），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.12.0**（0.11.2 的 Cookie 直通/`/api/probe` 预检 + 0.12.0 的 `.mpd` 嗅探），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
 
+- 0.12.0（协议补齐）：HLS 分片并发 + 断点续传（`<输出>.parts` 完成段缓存 + 清单指纹）；DASH/mpd（SegmentTemplate duration/Timeline、SegmentList、多级 BaseURL、最高带宽视频+音频；有 ffmpeg 合并 MP4，没有则视频落地 + 音频旁路 `.audio.m4a`）；扩展嗅探 `.mpd`；URL 解析保留末尾斜杠（修复 BaseURL ./）；HLS/DASH 带 `--header`/`--cookie` 与限速；媒体错误退出码 6。测试 38/38（新增 HLS 并发/续传、DASH 三模板）
 - 0.11.2（登录态修复）：浏览器扩展全提交路径自动附带站点 Cookie（`cookies` 权限，含 HttpOnly；只发本机 127.0.0.1），修复 GitHub `settings/...` 等私有链接匿名 404；新增 `/api/probe`（只探测不建任务），「接管浏览器下载」先探测再取消，失败保留浏览器原下载并提示；页面链接批量改走后台提交（带 Referer，可自动拉起 GUI）；401/403/404 建议文案补充登录说明。测试 33/33（新增私有文件 404/Cookie、API 探测+Cookie 下载）
 - 0.1：多连接分段、续传、重试、SHA-256、回退、单测 12 项
 - 0.2：`serve` 本地 API、Edge/Chrome 扩展、下载接管、`--header`、任务进度/取消

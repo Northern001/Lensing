@@ -25,6 +25,11 @@ std::string UrlDecode(const std::string& s);
 // spaces/dots, cap length. Returns empty string if nothing usable is left.
 std::wstring SanitizeFileName(const std::wstring& name);
 
+// Resolve a (possibly relative) reference against an absolute http(s) base.
+// Handles absolute URLs, "//host/path", absolute paths, query-only refs and
+// "."/".." normalization.
+std::string ResolveUrl(const std::string& base, const std::string& ref);
+
 // Derive a safe local file name from the last path segment of a URL.
 // Returns an empty string when the URL has no usable last segment.
 std::wstring UrlLastSegment(const std::wstring& url);

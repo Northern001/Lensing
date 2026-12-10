@@ -179,4 +179,64 @@ std::vector<std::wstring> ExpandUrlPattern(const std::wstring& url) {
     return out;
 }
 
+std::string ResolveUrl(const std::string& base, const std::string& ref) {
+    if (ref.empty()) return base;
+    if (ref.rfind("http://", 0) == 0 || ref.rfind("https://", 0) == 0) return ref;
+    size_t schemeEnd = base.find("://");
+    if (schemeEnd == std::string::npos) return ref;
+    std::string scheme = base.substr(0, schemeEnd);
+    size_t authStart = schemeEnd + 3;
+    size_t pathStart = base.find('/', authStart);
+    std::string origin = base.substr(0, pathStart == std::string::npos ? base.size() : pathStart);
+    if (ref[0] == '#') return base;
+    if (ref[0] == '?') {
+        std::string path = pathStart == std::string::npos ? "/" : base.substr(pathStart);
+        size_t q = path.find('?');
+        if (q != std::string::npos) path.resize(q);
+        return origin + path + ref;
+    }
+    if (ref.rfind("//", 0) == 0) return scheme + ":" + ref;
+    std::string path;
+    if (ref[0] == '/') {
+        path = ref;
+    } else {
+        std::string basePath = pathStart == std::string::npos ? "/" : base.substr(pathStart);
+        size_t q = basePath.find('?');
+        if (q != std::string::npos) basePath.resize(q);
+        size_t slash = basePath.rfind('/');
+        std::string dir = slash == std::string::npos ? "/" : basePath.substr(0, slash + 1);
+        path = dir + ref;
+    }
+    // Normalize "." and ".." path segments, keeping any query/fragment and a
+    // trailing slash (directories such as a DASH BaseURL "./" must stay
+    // directories, otherwise later relative references resolve one level up).
+    std::string suffix;
+    size_t cut = path.find_first_of("?#");
+    if (cut != std::string::npos) {
+        suffix = path.substr(cut);
+        path.resize(cut);
+    }
+    bool trailingSlash = !path.empty() && path.back() == '/';
+    std::vector<std::string> parts;
+    size_t i = 0;
+    while (i <= path.size()) {
+        size_t j = path.find('/', i);
+        std::string part = path.substr(i, j == std::string::npos ? std::string::npos : j - i);
+        if (part == "..") {
+            if (!parts.empty()) parts.pop_back();
+        } else if (!part.empty() && part != ".") {
+            parts.push_back(part);
+        }
+        if (j == std::string::npos) break;
+        i = j + 1;
+    }
+    std::string out = "/";
+    for (size_t k = 0; k < parts.size(); ++k) {
+        if (k) out += "/";
+        out += parts[k];
+    }
+    if (trailingSlash && !parts.empty()) out += "/";
+    return origin + out + suffix;
+}
+
 }  // namespace util

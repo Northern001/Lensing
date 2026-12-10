@@ -4,6 +4,34 @@
 
 ## [Unreleased]
 
+## [0.12.0-demo] - 2026-12-10
+
+**协议补齐：HLS 分片并发 + 断点续传，DASH/mpd 下载（含音视频合并）。**
+
+### Added
+
+- HLS 分片并发：媒体分片按连接数（CLI `-t` / GUI / API `threads=`）多线程下载，逐段重试、共享限速；完成后按序拼接（`.tmp` + 改名），不再串行等待
+- HLS 断点续传：已完成分片保存在 `<输出>.parts`（完成段才落盘 + 清单指纹）；中断/取消后重跑自动跳过已完成分片。分片数/总时长/初始化段变化时判定为新清单，自动重下
+- DASH/mpd（静态）：`SegmentTemplate`（duration 推算、`SegmentTimeline`、`$Number%05d$`/`$Time$`/`$RepresentationID$`/`$Bandwidth$`）、`SegmentList`（含 `mediaRange`）、多级 `BaseURL` 继承；自动选最高带宽视频 + 音频表示，用同一分段引擎并发下载；有 ffmpeg 时自动合并为 MP4，无 ffmpeg 时保留视频并把音频存为 `<名称>.audio.m4a`（任务备注说明）
+- 扩展嗅探新增 `.mpd`（`application/dash+xml`）：页面媒体列表/浮条可直接把 DASH 清单交给 TurboGet，音视频轨由下载器自行取回并合并
+
+### Changed
+
+- HLS/DASH 请求现在会带上 `--header` / `--cookie` 与限速设置（此前 HLS 请求忽略自定义头）
+- HLS 取消/中断的提示从「重新开始」改为「进度已保留，重新运行即可续传」
+- CLI 帮助新增媒体流说明、`/api/probe` 与退出码 6
+
+### Fixed
+
+- URL 解析保留末尾斜杠：DASH `BaseURL ./` 之前会把相对分片解析到上一级目录（真实 Akamai Big Buck Bunny MPD 实测修复）
+- HLS/DASH 失败退出码不再为 0（媒体协议/分片错误统一为 6）
+
+### Notes
+
+- 测试 38/38（新增 HLS 并发峰值、HLS 中断续传、DASH duration/timeline/SegmentList 五例；真实 MPD 实测解析 + 分片下载）
+- 仍不支持：直播 HLS、动态 MPD、DRM/ContentProtection、DASH SegmentBase/on-demand、多 Period；SOCKS5 需系统级 SOCKS→HTTP 工具兜底（内置桥列入 ROADMAP）
+- 扩展版本 0.12.0 与程序对齐（`.mpd` 嗅探，无新权限）
+
 ## [0.11.2-demo] - 2026-12-10
 
 **登录态下载修复：浏览器 Cookie 直达本机，接管失败不再丢下载。**

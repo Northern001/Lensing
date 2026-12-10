@@ -33,6 +33,9 @@ class Scenario:
         self.auth = None            # (user, pass) -> Basic auth required
         self.lock = threading.Lock()
         self.attempts = {}          # range start -> request count
+        self.served = {}            # file name -> request count
+        self.inflight = 0           # requests currently being served
+        self.max_inflight = 0       # peak concurrent requests
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -51,11 +54,32 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
 
+    def _begin(self):
+        sc = self.server.scenario
+        name = unquote(os.path.basename(self.path.split("?", 1)[0]))
+        with sc.lock:
+            sc.served[name] = sc.served.get(name, 0) + 1
+            sc.inflight += 1
+            sc.max_inflight = max(sc.max_inflight, sc.inflight)
+
+    def _end(self):
+        sc = self.server.scenario
+        with sc.lock:
+            sc.inflight -= 1
+
     def do_HEAD(self):
-        self._serve(head=True)
+        self._begin()
+        try:
+            self._serve(head=True)
+        finally:
+            self._end()
 
     def do_GET(self):
-        self._serve(head=False)
+        self._begin()
+        try:
+            self._serve(head=False)
+        finally:
+            self._end()
 
     # ------------------------------------------------------------------
     def _serve(self, head):
