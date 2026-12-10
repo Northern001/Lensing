@@ -75,6 +75,9 @@ enum ControlId {
 
 enum TaskState { TS_QUEUED = 0, TS_RUNNING, TS_PAUSED, TS_DONE, TS_ERROR, TS_CANCELLED };
 
+constexpr COLORREF kWinPaused = RGB(202, 80, 16);       // warm orange, "paused"
+constexpr COLORREF kWinPausedFill = RGB(233, 133, 66);  // lighter orange progress fill
+
 struct GuiTask {
     int id = 0;
     std::wstring url;
@@ -323,7 +326,7 @@ COLORREF StateColor(int s) {
         case TS_RUNNING: return RGB(0, 102, 204);
         case TS_DONE: return RGB(22, 140, 62);
         case TS_ERROR: return RGB(196, 43, 28);
-        case TS_PAUSED: return RGB(180, 110, 0);
+        case TS_PAUSED: return kWinPaused;
         case TS_CANCELLED: return RGB(120, 120, 120);
         default: return RGB(90, 90, 90);
     }
@@ -657,6 +660,7 @@ private:
     HWND btnOpenFile_ = nullptr, btnOpenDir_ = nullptr, btnSettings_ = nullptr;
     HWND editQuick_ = nullptr, btnQuickGo_ = nullptr;
     HFONT font_ = nullptr, smallFont_ = nullptr, listFont_ = nullptr, iconFont_ = nullptr;
+    std::vector<HFONT> retiredFonts_;  // old font handles kept alive for open dialogs
     std::wstring statusText_;
     RECT quickRect_{}, listCard_{}, statusRect_{};
     HICON icon_ = nullptr;
@@ -942,10 +946,11 @@ void App::CreateMenuBar() {
 }
 
 void App::RecreateFonts() {
-    if (font_) DeleteObject(font_);
-    if (smallFont_) DeleteObject(smallFont_);
-    if (listFont_) DeleteObject(listFont_);
-    if (iconFont_) DeleteObject(iconFont_);
+    // Open dialogs may still hold these handles; retire them and free at exit.
+    if (font_) retiredFonts_.push_back(font_);
+    if (smallFont_) retiredFonts_.push_back(smallFont_);
+    if (listFont_) retiredFonts_.push_back(listFont_);
+    if (iconFont_) retiredFonts_.push_back(iconFont_);
     font_ = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                         DEFAULT_PITCH, L"Microsoft YaHei UI");
@@ -1232,8 +1237,10 @@ void App::LoadTasks() {
             if (t->total.load() == 0) t->total.store(t->done.load());
         } else if (st == "error") {
             t->state.store(TS_ERROR);
+        } else if (st == "cancelled") {
+            t->state.store(TS_CANCELLED);
         } else {
-            t->state.store(TS_PAUSED);  // paused/cancelled/queued/running are resumable
+            t->state.store(TS_PAUSED);  // paused/queued/running are resumable
         }
         tasks_.push_back(t);
     }
@@ -2157,7 +2164,7 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
                     fill.right = std::min(bar.right, fill.left + rad * 2);
                 COLORREF col = st == TS_DONE ? RGB(15, 123, 15)
                                : st == TS_ERROR ? RGB(196, 43, 28)
-                               : st == TS_PAUSED ? RGB(157, 93, 0)
+                               : st == TS_PAUSED ? kWinPausedFill
                                : st == TS_CANCELLED ? RGB(138, 138, 138)
                                                     : kWinAccent;
                 int fr = std::min(rad, (int)(fill.right - fill.left) / 2);
@@ -2601,9 +2608,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DPICHANGED: {
             g_dpi = HIWORD(wp);
             RecreateFonts();
-            RECT* pr = (RECT*)lp;
-            SetWindowPos(hwnd_, nullptr, pr->left, pr->top, pr->right - pr->left,
-                         pr->bottom - pr->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            if (!IsZoomed(hwnd_)) {
+                RECT* pr = (RECT*)lp;
+                SetWindowPos(hwnd_, nullptr, pr->left, pr->top, pr->right - pr->left,
+                             pr->bottom - pr->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
             Layout();
             InvalidateRect(hwnd_, nullptr, TRUE);
             return 0;
@@ -2869,6 +2878,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             cfg_.winH = wr.bottom - wr.top;
             SaveConfig(cfg_);
             if (font_) DeleteObject(font_);
+            if (smallFont_) DeleteObject(smallFont_);
+            if (listFont_) DeleteObject(listFont_);
+            if (iconFont_) DeleteObject(iconFont_);
+            for (HFONT f : retiredFonts_) DeleteObject(f);
+            retiredFonts_.clear();
             PostQuitMessage(0);
             return 0;
         default: break;

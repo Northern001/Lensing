@@ -13,7 +13,6 @@ ID2D1Factory* g_factory = nullptr;
 IDWriteFactory* g_dw = nullptr;
 ID2D1DCRenderTarget* g_rt = nullptr;
 ID2D1SolidColorBrush* g_brush = nullptr;
-bool g_tried = false;
 
 struct FormatKey {
     std::wstring family;
@@ -34,18 +33,21 @@ D2D1_COLOR_F Col(COLORREF c) {
 }
 
 bool Ensure() {
-    if (g_tried) return g_rt != nullptr;
-    g_tried = true;
-    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_factory))) return false;
-    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+    if (!g_factory && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_factory)))
+        return false;
+    if (!g_dw &&
+        FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                                    reinterpret_cast<IUnknown**>(&g_dw))))
         return false;
-    D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_DEFAULT,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 0.0f, 0.0f,
-        D2D1_RENDER_TARGET_USAGE_NONE, D2D1_FEATURE_LEVEL_DEFAULT);
-    if (FAILED(g_factory->CreateDCRenderTarget(&props, &g_rt))) return false;
-    if (FAILED(g_rt->CreateSolidColorBrush(Col(RGB(0, 0, 0)), &g_brush))) return false;
+    if (!g_rt) {
+        D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
+            D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 0.0f, 0.0f,
+            D2D1_RENDER_TARGET_USAGE_NONE, D2D1_FEATURE_LEVEL_DEFAULT);
+        if (FAILED(g_factory->CreateDCRenderTarget(&props, &g_rt))) return false;
+    }
+    if (!g_brush && FAILED(g_rt->CreateSolidColorBrush(Col(RGB(0, 0, 0)), &g_brush)))
+        return false;
     IDWriteTextFormat* signFmt = nullptr;
     if (SUCCEEDED(g_dw->CreateTextFormat(L"Microsoft YaHei UI", nullptr,
                                          DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
@@ -93,7 +95,18 @@ bool Begin(HDC hdc, int width, int height) {
 }
 
 void End() {
-    if (g_rt) g_rt->EndDraw();
+    if (!g_rt) return;
+    HRESULT hr = g_rt->EndDraw();
+    if (hr == D2DERR_RECREATE_TARGET) {
+        // Display reset / RDP reconnect: drop the device resources so the next
+        // Begin() rebuilds them instead of silently drawing nothing.
+        if (g_brush) {
+            g_brush->Release();
+            g_brush = nullptr;
+        }
+        g_rt->Release();
+        g_rt = nullptr;
+    }
 }
 
 void FillRect(const RECT& rc, COLORREF color) {

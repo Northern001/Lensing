@@ -4,11 +4,11 @@
 
 ## 快照
 
-- 版本：**0.11.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.11.1-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`
-- 最新 Release：v0.11.0-demo（Pre-release），附带 `TurboGet-0.11.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`
+- 最新 Release：v0.11.1-demo（Pre-release），附带 `TurboGet-0.11.1-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 31 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **31/31**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.10.1**（浮条自动拉起 + 页面链接批量 + 令牌输入 + nativeMessaging），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条
@@ -41,6 +41,7 @@
 - 0.7.3：B 站 4K 探测——主世界读 `__INITIAL_STATE__` 的 bvid/cid，带页面 cookie 请求 playurl `qn=120&fnval=4048&fourk=1&platform=pc&high_quality=1`，把返回的全部画质加入列表；页面只播 1080P 也能选 4K（需账号权限）。4K 仍走 m4s 分段+ffmpeg；平台/UP 水印属源内容
 - 0.7.4：README/扩展 manifest 描述/扩展 README/弹窗提示去掉 B 站专属表述，统一为「网页媒体嗅探 / HLS/DASH / 分离音视频配对合并」；功能不变
 - 0.8.1：全仓库去 IDM 措辞：README/仓库描述/扩展 README/CHANGELOG/quickstart/STATUS/SUBMISSION/CLI help；内部菜单 IDM_*→CMD_*；功能不变，22/22
+- 0.11.1（修正）：①「已暂停」换暖橙（#CA5010 点/文字、#E98542 胶囊 + 深色百分比），并统一状态点/胶囊两处琥珀色；②修复持久化恢复把 cancelled 当 paused 的 bug（LoadTasks 增加 cancelled 分支，已用构造任务文件实测四态：done/paused/cancelled/error 渲染正确）；③D2D 设备丢失恢复（EndDraw==D2DERR_RECREATE_TARGET 时释放并重建 RT/画刷）；④DPI 切换字体改为退役延后释放（防对话框悬空句柄）；⑤最大化时 WM_DPICHANGED 不再改窗口矩形。扩展 0.11.1 仅对齐版本。测试 31/31
 - 0.11.0（渲染实验）：`src/d2d_util`（D2D/DWrite 渲染层，DCRenderTarget 绑定现有 DC，画刷/格式缓存，GDI 回退）；任务行/按钮/主窗口背景/状态栏/完成提示卡改 AA 自绘；manifest PerMonitorV2 + WM_DPICHANGED（重建字体/重排）；扩展版本对齐 0.11.0。Mica 暂缓（标准控件无法透出，等全自绘列表）；虚拟列表未替换（owner-draw 只绘可见行）。测试 31/31；人工截图核验主界面/选中态/下载中行
 - 0.10.2：平台表述全面统一为 Windows x64（win64）——README 顶部/环境/局限、GUI「关于」、CLI help、商店说明；Makefile 增加 64 位构建守卫（非 x86_64 直接报错）。测试 31/31
 - 0.10.1：修复浮条 “Failed to fetch”——扩展经 native messaging（com.turboget.host）自动拉起 gui 并重试；GUI 启动时写 manifest+HKCU 注册（Edge/Chrome），并识别 Edge 传入的 `chrome-extension://…` 首参为 host 模式（manifest 不能自定义参数）；sendDownload/接管/弹窗提交同一路径重试一次；令牌 401 与启动失败有明确文案。扩展 0.10.1（nativeMessaging 权限）。测试 31/31（此链路人工实测：关掉 GUI 点浮条 → GUI 自启 → 任务完成）
