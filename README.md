@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.12.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 38/38 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.13.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 41/41 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -36,6 +36,8 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | HLS/m3u8 视频下载（0.6.0；0.12.0 起分片并发 + 断点续传）：master/media 播放列表、AES-128、fMP4、byte-range；已完成分片保留在 `<输出>.parts`，中断后重跑跳过 | ✅ |
 | DASH/mpd 下载（0.12.0）：静态 MPD，SegmentTemplate（duration/SegmentTimeline、编号与时间模板）、SegmentList、多级 BaseURL；选最高带宽视频+音频轨并发下载，有 ffmpeg 时合并 MP4 | ✅ |
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
+| 整站抓取（0.13.0）：`turboget grab <url>` 广度优先抓取静态 HTML 链接，`--depth` / `--accept` / `--reject` / `--min-size` / `--max-size` / 页数文件数上限；默认同站，文件镜像到 `<目录>/<主机>/<路径>` | ✅ |
+| 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
@@ -72,6 +74,13 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 # 限速 2 MiB/s，走本地代理，并带上站点 Cookie
 ./turboget.exe https://example.com/big.iso --limit 2048 --proxy 127.0.0.1:7890 \
                --cookie "SESSID=abc; theme=dark"
+
+# 自适应连接数：从 1 个连接起步，按吞吐最多加到 8 个
+./turboget.exe https://example.com/big.iso -o big.iso --threads-min 1 --threads-max 8
+
+# 整站抓取：同站 2 层，只抓 zip/bin，8 KiB 以下的跳过，镜像到 dl/
+./turboget.exe grab https://example.com/downloads/ --depth 2 --accept zip,bin \
+               --min-size 8K --dir dl
 
 # 中断后继续：重新执行完全相同的命令即可
 ./turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512
@@ -127,9 +136,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.12.0-demo-win64.zip
+Unblock-File .\TurboGet-0.13.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.12.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.13.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -169,6 +178,26 @@ Get-FileHash .\TurboGet-0.12.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
 
 扩展的安装与限制见 [browser-extension/README.md](browser-extension/README.md)。
+
+## 整站抓取（0.13.0 新增）
+
+`turboget grab <url>` 从起始页开始广度优先爬取静态 HTML（只解析 `href/src`，不执行 JavaScript），把匹配规则的文件镜像到 `<dir>/<主机>/<URL 路径>`：
+
+| 参数 | 作用 |
+| :--- | :--- |
+| `--depth <n>` | HTML 页面跟进层数（默认 1；0 = 只抓起始页里的文件） |
+| `--accept <ext,..\|*>` | 允许的扩展名；默认归档/音视频/文档；`*` = 除 HTML 外全部 |
+| `--reject <ext,..>` | 排除的扩展名（优先于 accept） |
+| `--min-size` / `--max-size` | 先探测大小再过滤（支持 `K`/`M`/`G` 后缀） |
+| `--max-pages` / `--max-files` | 页面与文件数量上限（默认 100 / 200） |
+| `--any-host` | 允许跟到其它主机（默认只抓同站） |
+| `--dir <path>` | 输出根目录（默认当前目录） |
+
+下载选项（`-t`、`--retries`、`--limit`、`--proxy`、`--cookie`、`--header`、`--user`、`-f`）同样适用于抓取：页面和文件请求都带 Cookie/UA，文件默认带来源页 Referer；每个文件仍用多连接引擎（HLS/DASH 链接也会被自动识别）。已有文件默认跳过，存在 `.tgstate` 时继续断点续传。
+
+例子：`turboget grab https://example.com/docs/ --depth 2 --accept pdf,zip --max-files 50 --dir D:\Downloads\site`
+
+限制：只适合服务端渲染的静态站点；单页应用/登录后由 JS 生成的链接抓不到；一次下载一个文件（`-t` 给每个文件多连接），大规模镜像会比较慢。
 
 ## 文件名解析（0.3 新增）
 
@@ -257,7 +286,7 @@ Get-FileHash .\TurboGet-0.12.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 py tests/run_tests.py
 ```
 
-**38/38 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**41/41 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -282,6 +311,9 @@ py tests/run_tests.py
 | DASH SegmentTemplate duration | 选最高带宽表示、`$Number%05d$` 补零、音轨并存；无 ffmpeg/无法合并时视频落地并保留音频旁路文件 |
 | DASH SegmentTimeline | `$Time$` 与 `S@t/@d/@r` 展开正确，拼接后哈希一致 |
 | DASH SegmentList + BaseURL | `Initialization sourceURL` + `SegmentURL media`，BaseURL 继承（含末尾斜杠）解析正确 |
+| Site grab: depth/rules/mirror | 两层测试站点：`--depth 2 --accept zip,bin` 抓 4 个文件、镜像路径正确、哈希一致；第二次运行全部「already existed」；图片/txt 不下载 |
+| Site grab: depth 0 + size filter | `--depth 0` 只抓起始页文件；`--accept *` + `--min-size 8K` 跳过小图，汇总 1 saved / 2 skipped |
+| adaptive connection count | 限速服务器上从 1 个连接起步自动增开（服务端峰值并发 ≥2），文件哈希一致 |
 | API: merge video+audio (ffmpeg) | `audio=` 成对下载视频/音频，ffmpeg `-c copy` 合并后 ffprobe 能同时看到 video/audio 流，临时文件清理 |
 | API: reject 2-byte fake video | 视频地址返回 2 字节 `ok`（统计接口）时任务失败并说明原因，不生成垃圾输出 |
 | CLI update check (fake release) | 解析 GitHub Release 风格 JSON，发现新版本退出码 10，当前最新退出码 0 |
@@ -349,7 +381,8 @@ py tests/run_tests.py
 | 0.11.1（已完成） | 暂停色换暖橙；修复已取消任务恢复成暂停；D2D 设备丢失恢复/字体退役/最大化 DPI 保护 |
 | 0.11.2（已完成） | 登录态下载：扩展自动带浏览器 Cookie（含 HttpOnly）；新增 `/api/probe`，接管前先探测，失败保留浏览器下载 |
 | 0.12.0（已完成） | HLS 分片并发 + 断点续传；DASH/mpd 下载（SegmentTemplate/Timeline/SegmentList、多级 BaseURL、音视频合并）；扩展嗅探 `.mpd` |
-| 0.5 | 连接数自适应（threads-min/max）、跨进程文件名预留、SOCKS5（本地 SOCKS→HTTP CONNECT 桥）、安全测试、Site Grabber |
+| 0.13.0（已完成） | 整站抓取 `grab`（深度/规则/大小过滤/路径镜像）；自适应连接数（`--threads-min/max`，探测增益，无增益回退） |
+| 0.5 | 下载后处理（ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档）、FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、Site Grabber GUI |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
@@ -376,6 +409,7 @@ TurboGet/
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
 │   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
 │   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理；音视频配对任务
+│   ├── grab.cpp/h        # 整站抓取：静态 HTML 链接、规则/大小过滤、路径镜像
 │   ├── hls.cpp/h         # HLS 播放列表解析（AES-128/fMP4/byte-range）
 │   ├── dash.cpp/h        # DASH/mpd：XML、BaseURL、SegmentTemplate/Timeline/List、选轨
 │   ├── segdl.cpp/h       # 共享分段引擎：并发、逐段重试、.parts 续传、按序拼接
@@ -391,14 +425,14 @@ TurboGet/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 38 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
+│   └── run_tests.py      # 41 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.12.0-demo）
+├── VERSION               # 版本号单一来源（0.13.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

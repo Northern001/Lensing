@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [0.13.0-demo] - 2026-12-10
+
+**第三档前两项：Site Grabber 整站抓取 + 自适应连接数。**
+
+### Added
+
+- Site Grabber：`turboget grab <url>`——广度优先抓取静态 HTML（`--depth`，默认 1），提取 `href/src` 链接；`--accept` / `--reject` 扩展名规则（默认归档/媒体/文档；`*` 表示全部）、`--min-size` / `--max-size` 探测后过滤、`--max-pages` / `--max-files` 上限、默认同站（`--any-host` 放开）。文件镜像到 `<dir>/<host>/<url path>`，已存在跳过（存在 `.tgstate` 时续传），单个文件复用完整下载引擎（连接数/重试/限速/Cookie/Referer）；结束汇总 saved / already existed / skipped / failed
+- 自适应连接数：`--threads-min` / `--threads-max`（1–32）。从 min 起步，每隔约 3 s 探测「+1 连接」：吞吐提升 ≥12% 保留，否则回退并停止继续增长；错误突发或吞吐骤降时 −1；固定 `-t` 的行为完全不变
+
+### Changed
+
+- CLI 帮助增加 `grab` 子命令与自适应参数说明
+- 测试 38→41（新增整站抓取 2 例、自适应 1 例）
+- 扩展 0.13.0 仅版本对齐（无功能变化）
+
+### Notes
+
+- 本轮未做（明确留给后续）：下载后处理（ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档）与 FTP/FTPS；见 ROADMAP
+- 整站抓取只解析静态 HTML，不执行 JavaScript；默认只跟随同站链接，一次下载一个文件（每个文件自身多连接）
+
 ## [0.12.0-demo] - 2026-12-10
 
 **协议补齐：HLS 分片并发 + 断点续传，DASH/mpd 下载（含音视频合并）。**

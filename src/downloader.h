@@ -16,6 +16,11 @@ struct DownloadOptions {
     std::wstring outputPath;   // empty -> derive from the response (CD/URL/CT)
     std::wstring outputDir;    // directory used when deriving a name
     int threads = 8;
+    // When threadsMin > 0 and threadsMax >= threadsMin, the engine starts at
+    // threadsMin and grows/shrinks the pool between the two bounds based on
+    // measured throughput and error bursts (threads is ignored).
+    int threadsMin = 0;
+    int threadsMax = 0;
     uint64_t chunkSize = 0;  // bytes; 0 = auto (probe-based)
     int retries = 5;
     bool force = false;

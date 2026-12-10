@@ -700,6 +700,71 @@ def test_dash_segmentlist():
     check(sha256_file(out) == expected, "DASH SegmentList hash mismatch")
 
 
+def _make_grab_site():
+    files = {}
+    for name, size, seed in (("file1.zip", 16 << 10, 450), ("image.png", 4 << 10, 451),
+                             ("logo.png", 4 << 10, 452), ("file2.bin", 8 << 10, 453),
+                             ("file3.txt", 2 << 10, 454), ("file4.bin", 8 << 10, 455),
+                             ("file5.bin", 8 << 10, 456)):
+        _, h = make_file(name, size, seed)
+        files[name] = h
+    _write_text("grab_index.html", """<html><body>
+<a href="grab_a.html">A</a> <a href="grab_b.html">B</a>
+<a href="file1.zip">zip</a> <a href="image.png">img</a>
+<a href="mailto:x@example.com">mail</a>
+<img src="logo.png">
+</body></html>""")
+    _write_text("grab_a.html", '<html><body><a href="grab_deep.html">deep</a> '
+                               '<a href="file2.bin">b</a> <a href="file3.txt">t</a>'
+                               "</body></html>")
+    _write_text("grab_deep.html", '<html><body><a href="file4.bin">b</a></body></html>')
+    _write_text("grab_b.html", '<html><body><a href="file5.bin">b</a></body></html>')
+    return files
+
+
+def test_grab_site():
+    hashes = _make_grab_site()
+    out = os.path.join(OUT, "grab_site")
+    shutil.rmtree(out, ignore_errors=True)
+    with ServerCtx(SRV) as srv:
+        port = srv.httpd.server_address[1]
+        r = run(["grab", srv.url("grab_index.html"), "--depth", "2",
+                 "--accept", "zip,bin", "--dir", out], timeout=180)
+        r2 = run(["grab", srv.url("grab_index.html"), "--depth", "2",
+                  "--accept", "zip,bin", "--dir", out], timeout=180)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    hostdir = os.path.join(out, "127.0.0.1_%d" % port)
+    for name in ("file1.zip", "file2.bin", "file4.bin", "file5.bin"):
+        path = os.path.join(hostdir, name)
+        check(os.path.exists(path), "missing grabbed file %s" % name)
+        check(sha256_file(path) == hashes[name], "hash mismatch for %s" % name)
+    for name in ("file3.txt", "image.png", "logo.png"):
+        check(not os.path.exists(os.path.join(hostdir, name)),
+              "%s should have been filtered out" % name)
+    check("Done: 4 saved" in r.stdout, "unexpected summary: %s" % r.stdout[-400:])
+    check(r2.returncode == 0, "second run failed: %s" % r2.stderr)
+    check("4 already existed" in r2.stdout, "existing files not skipped: %s" % r2.stdout[-400:])
+
+
+def test_grab_filters():
+    _make_grab_site()
+    out = os.path.join(OUT, "grab_filter")
+    shutil.rmtree(out, ignore_errors=True)
+    with ServerCtx(SRV) as srv:
+        port = srv.httpd.server_address[1]
+        r = run(["grab", srv.url("grab_index.html"), "--depth", "0", "--accept", "*",
+                 "--min-size", "8K", "--dir", out], timeout=180)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    hostdir = os.path.join(out, "127.0.0.1_%d" % port)
+    check(os.path.exists(os.path.join(hostdir, "file1.zip")), "min-size kept the wrong files")
+    check(not os.path.exists(os.path.join(hostdir, "image.png")),
+          "image.png should be below the size threshold")
+    check(not os.path.exists(os.path.join(hostdir, "logo.png")),
+          "logo.png should be below the size threshold")
+    check("Done: 1 saved" in r.stdout and "2 skipped" in r.stdout,
+          "unexpected summary: %s" % r.stdout[-400:])
+
+
 def _ffmpeg_available():
     return bool(shutil.which("ffmpeg")) and bool(shutil.which("ffprobe"))
 
@@ -1029,6 +1094,22 @@ def test_api_token():
         proc.stderr.close()
 
 
+def test_adaptive_threads():
+    name = "adaptive.bin"
+    _, src_hash = make_file(name, 2 << 20, 500)
+    out = os.path.join(OUT, "adaptive_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV, throttle=128 * 1024) as srv:
+        r = run([srv.url(name), "-o", out, "-q", "--threads-min", "1",
+                 "--threads-max", "8"], timeout=180)
+        peak = srv.sc.max_inflight
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "hash mismatch with adaptive connections")
+    check("Adaptive connections:" in r.stdout, "no adaptive summary: %s" % r.stdout[-300:])
+    check(peak >= 2, "connections never grew (server peak %d)" % peak)
+
+
 def test_dynamic_split():
     name = "split.bin"
     _, src_hash = make_file(name, 12 << 20, 35)
@@ -1239,6 +1320,8 @@ TESTS = [
     ("DASH SegmentTemplate duration", test_dash_duration),
     ("DASH SegmentTimeline", test_dash_timeline),
     ("DASH SegmentList + BaseURL", test_dash_segmentlist),
+    ("Site grab: depth/rules/mirror", test_grab_site),
+    ("Site grab: depth 0 + size filter", test_grab_filters),
     ("API: merge video+audio (ffmpeg)", test_api_merge_audio),
     ("API: reject 2-byte fake video", test_api_pair_rejects_tiny_video),
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
@@ -1246,6 +1329,7 @@ TESTS = [
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),
+    ("adaptive connection count", test_adaptive_threads),
     ("dynamic range splitting", test_dynamic_split),
     ("HTTP proxy forwarding", test_http_proxy),
     ("wildcard batch [001-003]", test_wildcard_batch),

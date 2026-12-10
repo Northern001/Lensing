@@ -23,7 +23,7 @@
 - [x] GUI 内置本地 API（8765），浏览器扩展可直接投递任务
 - [x] Makefile 一次构建 CLI + GUI；GUI 图标资源与静态链接
 - [x] 动态细分（0.9.0）：worker 领到宽区间且队列已空时，把剩余区间折半放回队列，chunk 可由多个子区间拼完
-- [ ] 连接数自适应（顺延 0.5）：`--threads-min/--threads-max`，按吞吐与错误率增减；硬上限 32
+- [x] 连接数自适应（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增减、错误回退；硬上限 32
 - [x] 全局限速 `--limit <KiB/s>`（0.9.0）：共享排程令牌桶，所有 worker 合计不超限（HLS 同样受限）
 - [x] `tests/bench_report.py`（0.9.0）：矩阵（连接数 × 分片 × 限速），输出 Markdown 表（docs/bench-report.md）
 - [x] 验收：16/16 用例全过；16 MiB/2 MiB-per-conn 场景 8 连接 6.8x（≥5x）；GUI 手动验收通过
@@ -84,7 +84,7 @@
 
 - [ ] 并发收尾：多任务输出名预留的跨进程版本（GUI + 独立 serve 同时运行时）
 - [x] 动态细分（0.9.0）：区间折半工作窃取，缩短短板尾延迟
-- [ ] 连接数自适应：`--threads-min/--threads-max`
+- [x] 连接数自适应（0.13.0）：`--threads-min/--threads-max`
 - [x] 全局限速 `--limit <KiB/s>`（0.9.0）
 - [x] `tests/bench_report.py`（0.9.0）：连接数 × 分片 × 限速矩阵，输出 Markdown 表
 
@@ -168,6 +168,15 @@
 - [x] 扩展嗅探 `.mpd`；真实 Akamai Big Buck Bunny MPD 实测
 - [ ] SOCKS5：WinHTTP 只认 HTTP 代理；计划内置本地 SOCKS5→HTTP CONNECT 桥（未做，暂用系统级工具兜底）
 - [x] 测试 38/38（新增 HLS 并发/续传、DASH 三模板）
+
+## 0.13 大件（已完成前两项，v0.13.0-demo）
+
+- [x] Site Grabber `turboget grab`：静态 HTML 广度优先（`--depth`）、`--accept/--reject`、`--min-size/--max-size`、页/文件上限、同站默认（`--any-host`）、`<dir>/<host>/<path>` 镜像、跳过已存在（`.tgstate` 续传）、Cookie/Referer/限速
+- [x] 自适应连接数：`--threads-min/--threads-max`（1–32），周期探测 +1 连接、吞吐提升 ≥12% 保留，无增益回退并冻结；错误突发/吞吐骤降 −1
+- [x] 测试 41/41（新增整站抓取 2 例、自适应 1 例）
+- [ ] 下载后处理（计划）：ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档；CLI/API/GUI 的统一设计后再做
+- [ ] FTP/FTPS（计划）：WinHTTP 不支持 FTP，需要独立协议栈（FTP + Schannel FTPS）
+- [ ] Site Grabber GUI 向导（计划）
 
 ## 0.8 跨平台
 

@@ -622,12 +622,24 @@ DownloadResult Downloader::Run() {
             chunkRemain[(size_t)i] = e - s + 1;
         }
 
-    int workers = (int)std::min<uint64_t>((uint64_t)std::max(1, opt_.threads),
+    const bool adaptive = opt_.threadsMin > 0 && opt_.threadsMax >= opt_.threadsMin;
+    const int minWorkers =
+        adaptive ? std::max(1, std::min(32, opt_.threadsMin)) : std::max(1, opt_.threads);
+    const int maxWorkers =
+        adaptive ? std::max(minWorkers, std::min(32, opt_.threadsMax)) : minWorkers;
+    int workers = (int)std::min<uint64_t>((uint64_t)minWorkers,
                                           std::max<uint64_t>(1, (uint64_t)queue.size()));
     {
         char buf[256];
-        snprintf(buf, sizeof(buf), "[TurboGet] Plan: %llu chunks x %s, %d connections",
-                 (unsigned long long)chunkCount, util::FormatBytes(chunkSize).c_str(), workers);
+        if (adaptive)
+            snprintf(buf, sizeof(buf),
+                     "[TurboGet] Plan: %llu chunks x %s, adaptive %d-%d connections",
+                     (unsigned long long)chunkCount, util::FormatBytes(chunkSize).c_str(),
+                     minWorkers, maxWorkers);
+        else
+            snprintf(buf, sizeof(buf), "[TurboGet] Plan: %llu chunks x %s, %d connections",
+                     (unsigned long long)chunkCount, util::FormatBytes(chunkSize).c_str(),
+                     workers);
         PrintLine(buf);
     }
     if (doneChunks > 0) {
@@ -659,10 +671,13 @@ DownloadResult Downloader::Run() {
     std::atomic<uint64_t> bytesDone{doneBytes};
     std::atomic<uint64_t> chunksDone{doneChunks};
     std::atomic<uint64_t> splits{0};
+    std::atomic<uint64_t> errorBumps{0};
+    std::atomic<int> targetWorkers{workers};
+    std::atomic<int> peakWorkers{workers};
 
     g_cancelPtr = &abortFlag;
 
-    auto worker = [&]() {
+    auto worker = [&](int id) {
         std::fstream file(outPath, std::ios::in | std::ios::out | std::ios::binary);
         if (!file) {
             setFatal("cannot open output file for writing");
@@ -670,6 +685,7 @@ DownloadResult Downloader::Run() {
         }
         for (;;) {
             if (abortFlag.load() || fatalFlag.load()) return;
+            if (id >= targetWorkers.load()) return;  // retired by the supervisor
             SubTask task;
             bool have = false;
             {
@@ -735,6 +751,7 @@ DownloadResult Downloader::Run() {
                     break;
                 }
                 if (written > 0) bytesDone.fetch_sub(written);
+                errorBumps.fetch_add(1);
                 lastErr = err;
                 if (err.find("remote file changed") != std::string::npos) {
                     setFatal("remote file changed during the download; use --force to restart");
@@ -790,22 +807,129 @@ DownloadResult Downloader::Run() {
     prog.SetTotal(size);
     if (opt_.onProgress) opt_.onProgress(doneBytes, size);
 
-    std::atomic<int> running{workers};
+    std::atomic<int> running{0};
     std::vector<std::thread> pool;
-    pool.reserve((size_t)workers);
-    for (int i = 0; i < workers; ++i) {
-        pool.emplace_back([&]() {
-            worker();
+    pool.reserve((size_t)maxWorkers);
+    std::mutex poolMutex;
+    int nextWorkerId = 0;
+    auto spawnWorker = [&]() {
+        std::lock_guard<std::mutex> lk(poolMutex);
+        const int id = nextWorkerId++;
+        running.fetch_add(1);
+        pool.emplace_back([&, id]() {
+            worker(id);
             running.fetch_sub(1);
         });
+    };
+    for (int i = 0; i < workers; ++i) spawnWorker();
+
+    std::atomic<bool> supervisorDone{!adaptive};
+    std::thread supervisor;
+    if (adaptive) {
+        supervisor = std::thread([&]() {
+            using clock = std::chrono::steady_clock;
+            auto windowStart = clock::now();
+            auto lastChange = windowStart - std::chrono::seconds(30);
+            auto probeStart = windowStart;
+            uint64_t lastBytes = bytesDone.load();
+            double prevSpeed = 0.0;
+            double speedBeforeProbe = 0.0;
+            bool warm = true;
+            bool probing = false;   // one extra connection is being evaluated
+            bool frozen = false;    // no headroom: stop growing
+            auto retireOne = [&](const char* reason) {
+                if (targetWorkers.load() <= minWorkers) return;
+                targetWorkers.fetch_sub(1);
+                char buf[192];
+                snprintf(buf, sizeof(buf), "[TurboGet] Adaptive: -1 connection (%d, %s)",
+                         targetWorkers.load(), reason);
+                PrintLine(buf);
+            };
+            for (;;) {
+                for (int i = 0; i < 15; ++i) {
+                    if (abortFlag.load() || fatalFlag.load()) {
+                        supervisorDone.store(true);
+                        return;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                }
+                bool queueEmpty;
+                {
+                    std::lock_guard<std::mutex> lk(queueMutex);
+                    queueEmpty = queue.empty();
+                }
+                if (queueEmpty && running.load() == 0) {
+                    supervisorDone.store(true);
+                    return;
+                }
+                auto now = clock::now();
+                const double dt = std::chrono::duration<double>(now - windowStart).count();
+                if (dt <= 0.0) continue;
+                const uint64_t cur = bytesDone.load();
+                const double speed = (double)(cur - lastBytes) / dt;
+                lastBytes = cur;
+                windowStart = now;
+                if (warm) {
+                    warm = false;
+                    prevSpeed = speed;
+                    continue;
+                }
+                const uint64_t errors = errorBumps.exchange(0);
+                if (errors > 0 && targetWorkers.load() > minWorkers) {
+                    probing = false;
+                    lastChange = now;
+                    retireOne("errors");
+                } else if (probing && now - probeStart >= std::chrono::seconds(3)) {
+                    // Evaluate the extra connection: keep it only if it bought
+                    // at least ~12% more throughput, otherwise back off and
+                    // stop probing (the server/link has no headroom).
+                    probing = false;
+                    lastChange = now;
+                    if (speed >= speedBeforeProbe * 1.12) {
+                        // keep it; another probe may follow later
+                    } else {
+                        frozen = true;
+                        retireOne("no gain");
+                    }
+                } else if (!probing && !frozen && targetWorkers.load() < maxWorkers &&
+                           !queueEmpty && now - lastChange > std::chrono::milliseconds(2500)) {
+                    speedBeforeProbe = speed;
+                    probing = true;
+                    probeStart = now;
+                    lastChange = now;
+                    const int next = targetWorkers.fetch_add(1) + 1;
+                    if (next > peakWorkers.load()) peakWorkers.store(next);
+                    spawnWorker();
+                    char buf[192];
+                    snprintf(buf, sizeof(buf),
+                             "[TurboGet] Adaptive: +1 connection (%d, %s)", next,
+                             util::FormatSpeed(speed).c_str());
+                    PrintLine(buf);
+                } else if (!probing && targetWorkers.load() > minWorkers &&
+                           speed < prevSpeed * 0.5 && prevSpeed > 0) {
+                    lastChange = now;
+                    retireOne("speed drop");
+                }
+                prevSpeed = speed;
+            }
+        });
     }
-    while (running.load() > 0) {
+
+    while (running.load() > 0 || !supervisorDone.load()) {
         prog.Tick(bytesDone.load());
         if (opt_.onProgress) opt_.onProgress(bytesDone.load(), size);
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+    if (supervisor.joinable()) supervisor.join();
     for (auto& th : pool) th.join();
     g_cancelPtr = nullptr;
+    if (adaptive) {
+        char buf[192];
+        snprintf(buf, sizeof(buf),
+                 "[TurboGet] Adaptive connections: %d -> %d (peak %d)", workers,
+                 targetWorkers.load(), peakWorkers.load());
+        PrintLine(buf);
+    }
     prog.Finish(bytesDone.load());
     if (opt_.onProgress) opt_.onProgress(bytesDone.load(), size);
     if (splits.load() > 0) {

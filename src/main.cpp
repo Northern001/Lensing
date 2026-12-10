@@ -9,6 +9,7 @@
 
 #include "api_server.h"
 #include "downloader.h"
+#include "grab.h"
 #include "http_client.h"
 #include "update.h"
 #include "util.h"
@@ -24,12 +25,17 @@ void PrintUsage() {
         "\n"
         "Usage:\n"
         "  turboget <url> [options]\n"
+        "  turboget grab <url> [--depth <n>] [--accept <ext,ext|*>] [--dir <path>]\n"
         "  turboget serve [--port <n>] [--dir <path>] [download defaults]\n"
         "  turboget \"https://host/img_[001-200].png\"   # wildcard batch\n"
+        "\n"
+        "  Site grabber: `turboget grab --help` for depth/rules/size filters.\n"
         "\n"
         "Options:\n"
         "  -o, --output <file>      Output path (default: file name from URL)\n"
         "  -t, --threads <n>        Parallel connections, 1-32 (default 8)\n"
+        "      --threads-min <n>    Adaptive connections: start at n (1-32, with --threads-max)\n"
+        "      --threads-max <n>    Grow up to n when throughput rises, shrink on errors/drops\n"
         "  -c, --chunk-size <KiB>   Chunk size in KiB, 16-65536 (default 1024)\n"
         "      --retries <n>        Retries per chunk, 0-20 (default 5)\n"
         "      --limit <KiB/s>      Global speed cap for this task, 0 = off\n"
@@ -132,9 +138,12 @@ bool RunOnComplete(const std::wstring& spec) {
 }
 
 int RunMain(int argc, wchar_t** argv) {
+    if (argc >= 2 && std::wstring(argv[1]) == L"grab") return tg::RunGrabCli(argc, argv);
     std::wstring url;
     std::wstring output;
     int threads = 8;
+    int threadsMin = 0;
+    int threadsMax = 0;
     int chunkKiB = 0;
     int retries = 5;
     int limitKiB = 0;
@@ -195,6 +204,20 @@ int RunMain(int argc, wchar_t** argv) {
                 return 1;
             }
             threads = ClampInt(_wtoi(v.c_str()), 1, 32);
+        } else if (key == L"--threads-min") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            threadsMin = ClampInt(_wtoi(v.c_str()), 1, 32);
+        } else if (key == L"--threads-max") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            threadsMax = ClampInt(_wtoi(v.c_str()), 1, 32);
         } else if (key == L"-c" || key == L"--chunk-size") {
             std::wstring v;
             if (!takeValue(v)) {
@@ -315,6 +338,13 @@ int RunMain(int argc, wchar_t** argv) {
         }
     }
 
+    if ((threadsMin > 0) != (threadsMax > 0) ||
+        (threadsMin > 0 && threadsMax < threadsMin)) {
+        std::cerr << "[TurboGet] ERROR: --threads-min/--threads-max must both be set and "
+                     "max >= min\n";
+        return 1;
+    }
+
     if (checkUpdate || applyUpdate) {
         tg::HttpClient http;
         std::string initErr;
@@ -432,6 +462,8 @@ int RunMain(int argc, wchar_t** argv) {
         opt.outputPath = outPath;
         opt.outputDir = std::filesystem::current_path().wstring();
         opt.threads = threads;
+        opt.threadsMin = threadsMin;
+        opt.threadsMax = threadsMax;
         opt.chunkSize = (uint64_t)chunkKiB * 1024;
         opt.retries = retries;
         opt.limitBytesPerSec = (uint64_t)limitKiB * 1024;
