@@ -1,0 +1,148 @@
+请求格式有误，请检查链接。	La solicitud tiene un formato incorrecto. Comprueba el enlace.
+服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。	El servidor denegó el acceso: puede que necesites iniciar sesión, un Referer o una Cookie; si inicias sesión y lo reenvías desde la extensión del navegador, la Cookie se incluirá automáticamente.
+资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。	El recurso no existe, el enlace ya no es válido o la dirección requiere iniciar sesión; si inicias sesión y lo reenvías desde la extensión del navegador, la Cookie se incluirá automáticamente.
+请求超时，可稍后重试。	La solicitud agotó el tiempo de espera. Inténtalo de nuevo más tarde.
+请求的字节范围无效，可尝试重新下载。	El rango de bytes solicitado no es válido. Prueba a descargar de nuevo.
+服务器限流，请稍后重试或降低连接数。	El servidor está limitando las solicitudes. Reinténtalo más tarde o reduce el número de conexiones.
+服务器暂时不可用，稍后重试即可。	El servidor no está disponible temporalmente. Basta con reintentar más tarde.
+网络超时，检查网络或稍后重试。	Tiempo de espera de red agotado. Comprueba la red o reinténtalo más tarde.
+无法连接服务器，请检查网络、地址或端口。	No se puede conectar con el servidor. Comprueba la red, la dirección o el puerto.
+服务器响应异常，可重试或换镜像。	El servidor respondió de forma anómala. Reinténtalo o usa otro espejo.
+可点「继续/重试」从断点继续。	Pulsa Reanudar/Reintentar para continuar desde el punto de interrupción.
+排队	En cola
+下载中	Descargando
+已暂停	En pausa
+已完成	Completado
+失败	Fallido
+已取消	Cancelado
+HTTP 初始化失败：	Error al inicializar HTTP:
+TurboGet 下载管理器	Administrador de descargas TurboGet
+新建下载	Nuevo
+继续	Reanudar
+暂停	Pausa
+删除	Eliminar
+打开文件	Archivo
+打开目录	Carpeta
+设置	Ajustes
+粘贴下载链接…	Pega un enlace de descarga…
+下载	Descarga
+文件	Archivo
+大小	Tamaño
+进度	Progreso
+速度	Velocidad
+剩余	Restante
+状态	Estado
+地址	Dirección
+新建下载(&N)	Nuevo(&N)
+全部开始(&S)	Iniciar todo(&S)
+全部暂停(&A)	Pausar todo(&A)
+继续(&R)	Reanudar(&R)
+暂停(&P)	Pausa(&P)
+任务详情(&I)	Detalles de la tarea(&I)
+删除任务(&D)	Eliminar tarea(&D)
+清除已完成任务(&C)	Borrar tareas completadas(&C)
+退出(&X)	Salir(&X)
+任务(&T)	Tarea(&T)
+检查更新(&U)	Buscar actualizaciones(&U)
+关于 TurboGet(&A)	Acerca de TurboGet(&A)
+帮助(&H)	Ayuda(&H)
+请输入以 http:// 或 https:// 开头的地址。	Introduce una dirección que empiece por http:// o https://.
+保存目录不存在。	La carpeta de guardado no existe.
+请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。	Introduce direcciones que empiecen por http:// o https:// (separa varios enlaces con espacios o saltos de línea).
+任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d	Tareas %d    Descargando %d    Completadas %d    Velocidad total %ls    API local: %ls%d
+端口 	Puerto 
+关闭 	Cerrar 
+    失败原因：	    Motivo del error:
+正在检查更新…	Buscando actualizaciones…
+正在下载更新… 0%	Descargando actualización… 0%
+更新失败	Error de actualización
+扩展文件已随本次更新替换。\n\n	Los archivos de la extensión se han sustituido con esta actualización.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	La versión de la tienda se actualiza sola; en modo desarrollador, pulsa Recargar en TurboGet dentro de edge://extensions.\n\n
+现在打开扩展管理页吗？	¿Abrir ahora la página de extensiones?
+TurboGet 更新完成	Actualización de TurboGet completada
+显示主窗口	Mostrar ventana principal
+检查更新	Buscar actualizaciones
+退出	Salir
+系统将在 60 秒后关机（shutdown /a 取消）	El sistema se apagará en 60 segundos (shutdown /a para cancelar)
+系统即将进入睡眠	El sistema entrará en suspensión
+已执行完成动作命令	Comando de acción final ejecutado
+全部任务完成	Todas las tareas completadas
+完成动作启动失败	No se pudo iniciar la acción final
+下载完成	Descarga completada
+下载失败	Error de descarga
+还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？	Hay %d tareas descargándose. Si sales, se interrumpirán las descargas (los fragmentos ya descargados se conservan y se pueden reanudar). ¿Salir de todos modos?
+任务详情	Detalles de la tarea
+继续 / 重试	Reanudar / Reintentar
+复制地址	Copiar dirección
+关闭	Cerrar
+地址： 	Dirección: 
+输出： 	Salida: 
+（运行中解析）	(resolución en curso)
+状态： 	Estado: 
+大小： 	Tamaño: 
+    已下载： 	    Descargado: 
+速度： 	Velocidad: 
+    剩余： 	    Restante: 
+连接数： 	Conexiones: 
+（API 任务）	(tarea de API)
+分片： 	Fragmentos: 
+自动	Automático
+耗时： 	Duración: 
+（完成后计算）	(se calcula al terminar)
+错误/备注： 	Error/Notas: 
+建议： 	Sugerencia: 
+打开所在目录	Abrir carpeta contenedora
+复制下载地址	Copiar dirección de descarga
+重新下载	Descargar de nuevo
+删除任务	Eliminar tarea
+删除任务和文件	Eliminar tarea y archivo
+同时删除已下载的文件和续传状态？	¿Eliminar también el archivo descargado y el estado de reanudación?
+TurboGet 下载管理器\n版本 	Administrador de descargas TurboGet\nVersión 
+\n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nDescarga segmentada multiconexión · Reanudación · Integración con el navegador
+\n平台：Windows 10/11 x64（win64）	\nPlataforma: Windows 10/11 x64 (win64)
+关于 TurboGet	Acerca de TurboGet
+当前已是最新版本 v	Ya tienes la última versión v
+发现新版本 v	Nueva versión disponible v
+（当前 v	(actual v
+\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\n¿Descargar e instalar la actualización ahora? El programa se reiniciará y los archivos de la extensión también se sustituirán.
+发现 TurboGet 更新	Actualización de TurboGet disponible
+正在下载更新… 	Descargando actualización… 
+更新已下载并通过 SHA256 校验。\n\n	La actualización se ha descargado y ha superado la verificación SHA256.\n\n
+程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	El programa se reiniciará para completar la instalación; los archivos de la extensión también se sustituirán (la versión de la tienda se actualiza sola, 
+开发者模式请在 edge://extensions 重新加载 TurboGet）。	en modo desarrollador, recarga TurboGet en edge://extensions).
+更新就绪	Actualización lista
+下载地址	Dirección de descarga
+粘贴	Pegar
+保存到	Guardar en
+浏览...	Examinar...
+连接数	Conexiones
+分片	Fragmentos
+Referer（可选）	Referer (opcional)
+确定	Aceptar
+取消	Cancelar
+选择保存目录	Seleccionar carpeta de guardado
+默认下载目录	Carpeta de descargas predeterminada
+默认连接数	Conexiones predeterminadas
+同时下载任务数	Descargas simultáneas
+不限制	Sin límite
+启用本地 API（浏览器扩展）	Activar API local (extensión del navegador)
+端口	Puerto
+监视剪贴板中的下载链接	Vigilar los enlaces de descarga del portapapeles
+关闭窗口时最小化到托盘	Minimizar a la bandeja al cerrar la ventana
+任务完成后弹出通知	Notificar al completar una tarea
+代理	Proxy
+限速	Límite
+KiB/s（0=不限，所有连接共用）	KiB/s (0 = sin límite, compartido por todas las conexiones)
+API 令牌	Token de API
+扩展/脚本填相同值；留空=不校验	Vacío = sin verificación
+全部完成后	Al acabar
+不执行	No hacer nada
+关机	Apagar
+睡眠	Suspender
+运行命令	Ejecutar comando
+代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效	En el proxy escribe host:port (vacío = proxy del sistema); los cambios de puerto, activación o proxy requieren reiniciar
+下载目录不存在。	La carpeta de descargas no existe.
+选择默认下载目录	Seleccionar carpeta de descargas predeterminada
+本地 API 的开关或端口已修改，重启程序后生效。	La activación o el puerto de la API local han cambiado; se aplicarán al reiniciar el programa.
+跟随系统	Sistema
+界面语言	Idioma

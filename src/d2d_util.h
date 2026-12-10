@@ -21,6 +21,9 @@ void VLine(int x, int y0, int y1, COLORREF color);
 // align: 0 left, 1 center, 2 right; valign: 0 top, 1 center.
 void Text(const std::wstring& s, const RECT& rc, COLORREF color, int px, bool bold,
           int align = 0, int valign = 1, bool ellipsis = true);
+// Width of `s` with the same DirectWrite font used by Text() (0 if D2D is
+// unavailable, callers can fall back to GDI measuring).
+int MeasureText(const std::wstring& s, int px, bool bold);
 // Same, but with the Fluent icon font (Segoe Fluent Icons).
 void Glyph(const std::wstring& s, const RECT& rc, COLORREF color, int px, int align = 1,
            int valign = 1);

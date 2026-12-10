@@ -1,0 +1,148 @@
+请求格式有误，请检查链接。	Ungültiges Anforderungsformat. Bitte Link prüfen.
+服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。	Server verweigert den Zugriff: Anmeldung, Referer oder Cookie erforderlich; nach der Anmeldung sendet die Browsererweiterung das Cookie automatisch mit.
+资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。	Ressource nicht vorhanden, Link abgelaufen oder Anmeldung nötig; nach der Anmeldung sendet die Browsererweiterung das Cookie automatisch mit.
+请求超时，可稍后重试。	Zeitüberschreitung bei der Anforderung. Bitte später erneut versuchen.
+请求的字节范围无效，可尝试重新下载。	Ungültiger Byte-Bereich. Bitte erneut herunterladen.
+服务器限流，请稍后重试或降低连接数。	Server begrenzt die Anfragen. Später erneut versuchen oder Verbindungen reduzieren.
+服务器暂时不可用，稍后重试即可。	Server vorübergehend nicht verfügbar. Später erneut versuchen.
+网络超时，检查网络或稍后重试。	Netzwerk-Zeitüberschreitung. Netzwerk prüfen oder später erneut versuchen.
+无法连接服务器，请检查网络、地址或端口。	Verbindung zum Server nicht möglich. Netzwerk, Adresse oder Port prüfen.
+服务器响应异常，可重试或换镜像。	Ungewöhnliche Serverantwort. Erneut versuchen oder Mirror wechseln.
+可点「继续/重试」从断点继续。	Mit Fortsetzen/Wiederholen ab dem Unterbrechungspunkt weiterladen.
+排队	In Warteschlange
+下载中	Wird geladen
+已暂停	Angehalten
+已完成	Fertig
+失败	Fehlgeschlagen
+已取消	Abgebrochen
+HTTP 初始化失败：	HTTP-Initialisierung fehlgeschlagen:
+TurboGet 下载管理器	TurboGet Download-Manager
+新建下载	Neu
+继续	Fortsetzen
+暂停	Pause
+删除	Löschen
+打开文件	Datei
+打开目录	Ordner
+设置	Einstellungen
+粘贴下载链接…	Download-Link einfügen…
+下载	Download
+文件	Datei
+大小	Größe
+进度	Fortschritt
+速度	Tempo
+剩余	Rest
+状态	Status
+地址	Adresse
+新建下载(&N)	Neu(&N)
+全部开始(&S)	Alle starten(&S)
+全部暂停(&A)	Alle anhalten(&A)
+继续(&R)	Fortsetzen(&R)
+暂停(&P)	Pause(&P)
+任务详情(&I)	Details(&I)
+删除任务(&D)	Aufgabe löschen(&D)
+清除已完成任务(&C)	Fertige Aufgaben entfernen(&C)
+退出(&X)	Beenden(&X)
+任务(&T)	Aufgaben(&T)
+检查更新(&U)	Nach Updates suchen(&U)
+关于 TurboGet(&A)	Über TurboGet(&A)
+帮助(&H)	Hilfe(&H)
+请输入以 http:// 或 https:// 开头的地址。	Bitte eine Adresse eingeben, die mit http:// oder https:// beginnt.
+保存目录不存在。	Speicherordner existiert nicht.
+请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。	Bitte eine Adresse eingeben, die mit http:// oder https:// beginnt (mehrere Links durch Leerzeichen oder Zeilenumbruch trennen).
+任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d	Aufgaben %d    Aktiv %d    Fertig %d    Gesamt-Tempo %ls    Lokale API: %ls%d
+端口 	Port 
+关闭 	Schließen 
+    失败原因：	    Fehlerursache:
+正在检查更新…	Suche nach Updates…
+正在下载更新… 0%	Update wird geladen… 0%
+更新失败	Update fehlgeschlagen
+扩展文件已随本次更新替换。\n\n	Die Erweiterungsdateien wurden mit diesem Update ersetzt.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	Store-Version aktualisiert sich selbst; im Entwicklermodus TurboGet unter edge://extensions neu laden.\n\n
+现在打开扩展管理页吗？	Jetzt die Erweiterungsverwaltung öffnen?
+TurboGet 更新完成	TurboGet-Update abgeschlossen
+显示主窗口	Hauptfenster anzeigen
+检查更新	Nach Updates suchen
+退出	Beenden
+系统将在 60 秒后关机（shutdown /a 取消）	System wird in 60 Sekunden heruntergefahren (shutdown /a bricht ab)
+系统即将进入睡眠	System wechselt in den Standbymodus
+已执行完成动作命令	Abschlussbefehl ausgeführt
+全部任务完成	Alle Aufgaben abgeschlossen
+完成动作启动失败	Abschlussaktion konnte nicht gestartet werden
+下载完成	Download abgeschlossen
+下载失败	Download fehlgeschlagen
+还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？	Noch %d Aufgaben werden geladen. Beenden unterbricht sie (geladene Teile bleiben erhalten, Fortsetzen möglich). Wirklich beenden?
+任务详情	Aufgabendetails
+继续 / 重试	Fortsetzen / Wiederholen
+复制地址	Adresse kopieren
+关闭	Schließen
+地址： 	Adresse: 
+输出： 	Ausgabe: 
+（运行中解析）	(wird während der Ausführung ermittelt)
+状态： 	Status: 
+大小： 	Größe: 
+    已下载： 	    Geladen: 
+速度： 	Tempo: 
+    剩余： 	    Rest: 
+连接数： 	Verbindungen: 
+（API 任务）	(API-Aufgabe)
+分片： 	Teile: 
+自动	Automatisch
+耗时： 	Dauer: 
+（完成后计算）	(wird nach Abschluss berechnet)
+错误/备注： 	Fehler/Hinweis: 
+建议： 	Empfehlung: 
+打开所在目录	Ordner öffnen
+复制下载地址	Download-Adresse kopieren
+重新下载	Erneut laden
+删除任务	Aufgabe löschen
+删除任务和文件	Aufgabe und Datei löschen
+同时删除已下载的文件和续传状态？	Auch geladene Datei und Fortsetzungsstatus löschen?
+TurboGet 下载管理器\n版本 	TurboGet Download-Manager\nVersion 
+\n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nMehrverbindungs-Download · Fortsetzen · Browser-Übernahme
+\n平台：Windows 10/11 x64（win64）	\nPlattform: Windows 10/11 x64 (win64)
+关于 TurboGet	Über TurboGet
+当前已是最新版本 v	Neueste Version v
+发现新版本 v	Neue Version verfügbar: v
+（当前 v	(aktuell v
+\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nJetzt herunterladen und aktualisieren? Das Update startet das Programm neu, die Erweiterungsdateien werden ebenfalls ersetzt.
+发现 TurboGet 更新	TurboGet-Update verfügbar
+正在下载更新… 	Update wird geladen… 
+更新已下载并通过 SHA256 校验。\n\n	Update geladen und per SHA256 geprüft.\n\n
+程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	Das Programm wird neu gestartet, um die Installation abzuschließen; die Erweiterungsdateien werden ebenfalls ersetzt (Store-Version aktualisiert sich selbst,
+开发者模式请在 edge://extensions 重新加载 TurboGet）。	im Entwicklermodus TurboGet unter edge://extensions neu laden).
+更新就绪	Update bereit
+下载地址	Download-Adresse
+粘贴	Einfügen
+保存到	Speichern unter
+浏览...	Durchsuchen...
+连接数	Verbindungen
+分片	Teile
+Referer（可选）	Referer (optional)
+确定	OK
+取消	Abbrechen
+选择保存目录	Speicherordner wählen
+默认下载目录	Standard-Downloadordner
+默认连接数	Standard-Verbindungen
+同时下载任务数	Gleichzeitige Aufgaben
+不限制	Unbegrenzt
+启用本地 API（浏览器扩展）	Lokale API aktivieren (Browsererweiterung)
+端口	Port
+监视剪贴板中的下载链接	Download-Links in der Zwischenablage überwachen
+关闭窗口时最小化到托盘	Beim Schließen ins Infobereich minimieren
+任务完成后弹出通知	Benachrichtigung nach Abschluss anzeigen
+代理	Proxy
+限速	Limit
+KiB/s（0=不限，所有连接共用）	KiB/s (0=unbegrenzt, für alle Verbindungen)
+API 令牌	API-Token
+扩展/脚本填相同值；留空=不校验	Leer = keine Prüfung
+全部完成后	Danach
+不执行	Nichts tun
+关机	Herunterfahren
+睡眠	Standbymodus
+运行命令	Befehl ausführen
+代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效	Proxy als host:port (leer = Systemproxy); Neustart nach Änderungen
+下载目录不存在。	Downloadordner existiert nicht.
+选择默认下载目录	Standard-Downloadordner wählen
+本地 API 的开关或端口已修改，重启程序后生效。	Schalter oder Port der lokalen API geändert; erst nach Neustart wirksam.
+跟随系统	Systemeinstellung
+界面语言	Sprache

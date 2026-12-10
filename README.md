@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.13.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 41/41 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.14.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 42/42 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -38,6 +38,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 整站抓取（0.13.0）：`turboget grab <url>` 广度优先抓取静态 HTML 链接，`--depth` / `--accept` / `--reject` / `--min-size` / `--max-size` / 页数文件数上限；默认同站，文件镜像到 `<目录>/<主机>/<路径>` | ✅ |
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
+| 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
@@ -124,7 +125,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **批量链接**（0.5.0）：快速地址栏或新建下载一次粘贴多个 URL（空格/换行分隔）
 - **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分；扩展/API 任务也可暂停与继续（0.5.0）
 - **删除**：默认只删任务；右键菜单可「删除任务和文件」
-- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令）
+- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令；0.14.0 起还有 界面语言）
 - **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
 - **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
@@ -136,9 +137,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.13.0-demo-win64.zip
+Unblock-File .\TurboGet-0.14.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.13.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.14.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -178,6 +179,14 @@ Get-FileHash .\TurboGet-0.13.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
 
 扩展的安装与限制见 [browser-extension/README.md](browser-extension/README.md)。
+
+## 界面语言（0.14.0 新增）
+
+设置 →「界面语言」可选 **跟随系统 / 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Français / Español / Português / Русский / Italiano / Polski**（12 种）。选择立即作用于主窗口、菜单、列表头、托盘与提示，已打开的对话框在下次打开时更新；选择写入 `TurboGet.ini` 的 `lang=`（`auto` 跟随 Windows 显示语言）。
+
+- 字符串以中文源串为键：`src/lang/zh-CN.txt` + `src/lang/<code>.tsv`（每行 `源串<TAB>译文`），`py scripts/gen_i18n.py` 生成 `src/i18n.cpp`；新增语言只需补一份 148 行的 TSV
+- 缺项自动回退英文，再回退中文；工具条/快速栏按钮与列表列宽按实际文字测量，长语言不会被省略号截断
+- 暂不含阿拉伯语/希伯来语等 RTL 语言（需要镜像布局）；CLI 输出不随此设置变化
 
 ## 整站抓取（0.13.0 新增）
 
@@ -286,7 +295,7 @@ Get-FileHash .\TurboGet-0.13.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 py tests/run_tests.py
 ```
 
-**41/41 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**42/42 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -314,6 +323,7 @@ py tests/run_tests.py
 | Site grab: depth/rules/mirror | 两层测试站点：`--depth 2 --accept zip,bin` 抓 4 个文件、镜像路径正确、哈希一致；第二次运行全部「already existed」；图片/txt 不下载 |
 | Site grab: depth 0 + size filter | `--depth 0` 只抓起始页文件；`--accept *` + `--min-size 8K` 跳过小图，汇总 1 saved / 2 skipped |
 | adaptive connection count | 限速服务器上从 1 个连接起步自动增开（服务端峰值并发 ≥2），文件哈希一致 |
+| i18n tables complete | 11 份翻译表与中文源串逐行对齐（148 行），`%d/%ls/%s` 占位符一致 |
 | API: merge video+audio (ffmpeg) | `audio=` 成对下载视频/音频，ffmpeg `-c copy` 合并后 ffprobe 能同时看到 video/audio 流，临时文件清理 |
 | API: reject 2-byte fake video | 视频地址返回 2 字节 `ok`（统计接口）时任务失败并说明原因，不生成垃圾输出 |
 | CLI update check (fake release) | 解析 GitHub Release 风格 JSON，发现新版本退出码 10，当前最新退出码 0 |
@@ -382,6 +392,7 @@ py tests/run_tests.py
 | 0.11.2（已完成） | 登录态下载：扩展自动带浏览器 Cookie（含 HttpOnly）；新增 `/api/probe`，接管前先探测，失败保留浏览器下载 |
 | 0.12.0（已完成） | HLS 分片并发 + 断点续传；DASH/mpd 下载（SegmentTemplate/Timeline/SegmentList、多级 BaseURL、音视频合并）；扩展嗅探 `.mpd` |
 | 0.13.0（已完成） | 整站抓取 `grab`（深度/规则/大小过滤/路径镜像）；自适应连接数（`--threads-min/max`，探测增益，无增益回退） |
+| 0.14.0（已完成） | 多语言界面：12 种语言即时切换、跟随系统；TSV 翻译表 + 生成脚本；按钮/列宽按文字自适应；快速栏去掉「回车」冗余提示 |
 | 0.5 | 下载后处理（ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档）、FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、Site Grabber GUI |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -391,6 +402,7 @@ py tests/run_tests.py
 - **HLS/DASH 续传边界：** 0.12.0 起 HLS 分片与 DASH 分片都并发下载并支持续传（已完成分片在 `<输出>.parts`，重跑跳过）；但直播 HLS、动态 MPD（`type=dynamic`）、DRM/ContentProtection、DASH SegmentBase/on-demand 与多 Period 暂不支持；播放列表/清单发生变化（分片数、总时长等）会自动重新下载。普通文件任务仍用 `.tgstate` 续传（0.9.0 起带 ETag/If-Range 校验）。
 - **SOCKS5：** 网络层是 WinHTTP，只支持 HTTP 代理；SOCKS5 可先用系统级工具（Clash 混合端口等）转成 HTTP 代理给 TurboGet 使用，内置 SOCKS→CONNECT 本地桥列入后续版本。
 - **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
+- **界面语言：** GUI 提供 12 种语言并可跟随系统；阿拉伯语/希伯来语等 RTL 语言与 CLI 本地化未做；翻译表在 `src/lang/*.tsv`，修正后运行 `py scripts/gen_i18n.py`。
 - **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` 或 GUI 设置显式指定（注意 WinHTTP 对纯回环地址会自动绕过代理）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
@@ -403,6 +415,8 @@ TurboGet/
 ├── src/
 │   ├── main.cpp          # CLI 解析、serve 子命令、结果汇总
 │   ├── gui.cpp           # 原生 Win32 桌面 GUI（主窗口/新建下载/设置/托盘）
+│   ├── i18n.cpp/h        # 界面多语言（T() 查表，英文回退）
+│   ├── lang/             # 翻译表：zh-CN.txt + 11 份 <code>.tsv（gen_i18n.py 生成 i18n.cpp）
 │   ├── app.ico           # 程序图标（多尺寸）
 │   ├── turboget.rc       # 资源脚本（图标）
 │   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验
@@ -425,14 +439,14 @@ TurboGet/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 41 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
+│   └── run_tests.py      # 42 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.13.0-demo）
+├── VERSION               # 版本号单一来源（0.14.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

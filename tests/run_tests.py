@@ -1094,6 +1094,23 @@ def test_api_token():
         proc.stderr.close()
 
 
+def test_i18n_tables():
+    lang_dir = os.path.join(BASE, "src", "lang")
+    keys = open(os.path.join(lang_dir, "zh-CN.txt"), encoding="utf-8").read().splitlines()
+    codes = ["zh-TW", "en", "ja", "ko", "de", "fr", "es", "pt", "ru", "it", "pl"]
+    for code in codes:
+        path = os.path.join(lang_dir, code + ".tsv")
+        lines = open(path, encoding="utf-8").read().splitlines()
+        check(len(lines) == len(keys),
+              "%s has %d lines, expected %d" % (code, len(lines), len(keys)))
+        for i, (key, line) in enumerate(zip(keys, lines)):
+            check("\t" in line, "%s line %d: missing tab" % (code, i + 1))
+            k, v = line.split("\t", 1)
+            check(k == key, "%s line %d: key mismatch" % (code, i + 1))
+            check(re.findall(r"%(?:ls|d|s)", k) == re.findall(r"%(?:ls|d|s)", v),
+                  "%s line %d: format placeholders differ" % (code, i + 1))
+
+
 def test_adaptive_threads():
     name = "adaptive.bin"
     _, src_hash = make_file(name, 2 << 20, 500)
@@ -1329,6 +1346,7 @@ TESTS = [
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),
+    ("i18n tables complete", test_i18n_tables),
     ("adaptive connection count", test_adaptive_threads),
     ("dynamic range splitting", test_dynamic_split),
     ("HTTP proxy forwarding", test_http_proxy),

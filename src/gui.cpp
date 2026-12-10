@@ -26,6 +26,7 @@
 #include "api_server.h"
 #include "downloader.h"
 #include "http_client.h"
+#include "i18n.h"
 #include "util.h"
 #include "d2d_util.h"
 #include "native_host.h"
@@ -35,6 +36,8 @@
 namespace fs = std::filesystem;
 
 namespace {
+
+using i18n::T;
 
 constexpr int WM_APP_TASK_FINISHED = WM_APP + 1;
 constexpr int WM_APP_TRAY = WM_APP + 2;
@@ -135,6 +138,7 @@ struct RowData {
 
 struct Config {
     std::wstring dir;
+    std::wstring lang = L"auto";  // "auto" or zh-CN/en/zh-TW/ja/ko/de/fr/es/pt/ru/it/pl
     int threads = 8;
     int maxConcurrent = 3;
     bool apiEnabled = true;
@@ -188,22 +192,22 @@ std::wstring ErrorHint(const std::wstring& message) {
     int code = 0;
     size_t p = m.find("HTTP ");
     if (p != std::string::npos) code = atoi(m.c_str() + p + 5);
-    if (code == 400) return L"请求格式有误，请检查链接。";
+    if (code == 400) return T(L"请求格式有误，请检查链接。");
     if (code == 401 || code == 403)
-        return L"服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。";
+        return T(L"服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。");
     if (code == 404)
-        return L"资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。";
-    if (code == 408) return L"请求超时，可稍后重试。";
-    if (code == 416) return L"请求的字节范围无效，可尝试重新下载。";
-    if (code == 429) return L"服务器限流，请稍后重试或降低连接数。";
-    if (code >= 500) return L"服务器暂时不可用，稍后重试即可。";
+        return T(L"资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。");
+    if (code == 408) return T(L"请求超时，可稍后重试。");
+    if (code == 416) return T(L"请求的字节范围无效，可尝试重新下载。");
+    if (code == 429) return T(L"服务器限流，请稍后重试或降低连接数。");
+    if (code >= 500) return T(L"服务器暂时不可用，稍后重试即可。");
     if (m.find("timeout") != std::string::npos || m.find("timed out") != std::string::npos ||
         m.find("12002") != std::string::npos)
-        return L"网络超时，检查网络或稍后重试。";
+        return T(L"网络超时，检查网络或稍后重试。");
     if (m.find("12029") != std::string::npos || m.find("12007") != std::string::npos)
-        return L"无法连接服务器，请检查网络、地址或端口。";
-    if (m.find("12152") != std::string::npos) return L"服务器响应异常，可重试或换镜像。";
-    return L"可点「继续/重试」从断点继续。";
+        return T(L"无法连接服务器，请检查网络、地址或端口。");
+    if (m.find("12152") != std::string::npos) return T(L"服务器响应异常，可重试或换镜像。");
+    return T(L"可点「继续/重试」从断点继续。");
 }
 
 std::wstring GetClipboardText(HWND owner) {
@@ -269,6 +273,7 @@ Config LoadConfig() {
         std::string key = line.substr(0, eq);
         std::string val = line.substr(eq + 1);
         if (key == "dir") c.dir = util::U82W(val);
+        else if (key == "lang") c.lang = util::U82W(val);
         else if (key == "threads") c.threads = std::max(1, std::min(32, atoi(val.c_str())));
         else if (key == "maxConcurrent") c.maxConcurrent = std::max(0, std::min(10, atoi(val.c_str())));
         else if (key == "apiEnabled") c.apiEnabled = val == "1";
@@ -293,6 +298,7 @@ void SaveConfig(const Config& c) {
     std::ofstream out(fs::path(ConfigPath()), std::ios::binary | std::ios::trunc);
     if (!out) return;
     out << "dir=" << util::W2U8(c.dir) << "\n";
+    out << "lang=" << util::W2U8(c.lang) << "\n";
     out << "threads=" << c.threads << "\n";
     out << "maxConcurrent=" << c.maxConcurrent << "\n";
     out << "apiEnabled=" << (c.apiEnabled ? 1 : 0) << "\n";
@@ -312,12 +318,12 @@ void SaveConfig(const Config& c) {
 
 const wchar_t* StateText(int s) {
     switch (s) {
-        case TS_QUEUED: return L"排队";
-        case TS_RUNNING: return L"下载中";
-        case TS_PAUSED: return L"已暂停";
-        case TS_DONE: return L"已完成";
-        case TS_ERROR: return L"失败";
-        case TS_CANCELLED: return L"已取消";
+        case TS_QUEUED: return T(L"排队");
+        case TS_RUNNING: return T(L"下载中");
+        case TS_PAUSED: return T(L"已暂停");
+        case TS_DONE: return T(L"已完成");
+        case TS_ERROR: return T(L"失败");
+        case TS_CANCELLED: return T(L"已取消");
         default: return L"";
     }
 }
@@ -606,6 +612,7 @@ private:
     bool OnCreate();
     void CreateControls();
     void CreateMenuBar();
+    void RetranslateUi();
     void Layout();
     void StartApiServer();
     void CheckClipboard();
@@ -714,12 +721,13 @@ int App::Run(HINSTANCE hInst, int show) {
     if (g_dpi <= 0) g_dpi = 96;
 
     cfg_ = LoadConfig();
+    i18n::SetLanguage(i18n::Resolve(cfg_.lang));
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     {
         std::string herr;
         if (!http_.Init(herr, cfg_.proxy)) {
-            std::wstring m = L"HTTP 初始化失败：" + util::U82W(herr);
+            std::wstring m = T(L"HTTP 初始化失败：") + util::U82W(herr);
             GuiLog(m.c_str());
             MessageBoxW(nullptr, m.c_str(), L"TurboGet", MB_OK | MB_ICONERROR);
             return 1;
@@ -798,7 +806,7 @@ int App::Run(HINSTANCE hInst, int show) {
         if (x + w > wa.right) x = wa.right - w;
         if (y + h > wa.bottom) y = wa.bottom - h;
     }
-    hwnd_ = CreateWindowExW(0, L"TurboGetMainWnd", L"TurboGet 下载管理器",
+    hwnd_ = CreateWindowExW(0, L"TurboGetMainWnd", T(L"TurboGet 下载管理器"),
                             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
                             y, w, h, nullptr, nullptr, hInst, this);
     if (!hwnd_) {
@@ -878,22 +886,22 @@ void App::CreateControls() {
                                  S(72), S(54), hwnd_, (HMENU)(INT_PTR)id, hInst_, data);
         return b;
     };
-    btnAdd_ = mkBtn(IDC_ADD, L"新建下载", L"\xE710", true);
-    btnResume_ = mkBtn(IDC_RESUME, L"继续", L"\xE768", false);
-    btnPause_ = mkBtn(IDC_PAUSE, L"暂停", L"\xE769", false);
-    btnRemove_ = mkBtn(IDC_REMOVE, L"删除", L"\xE74D", false);
-    btnOpenFile_ = mkBtn(IDC_OPENFILE, L"打开文件", L"\xE8E5", false);
-    btnOpenDir_ = mkBtn(IDC_OPENDIR, L"打开目录", L"\xE8B7", false);
-    btnSettings_ = mkBtn(IDC_SETTINGS, L"设置", L"\xE713", false);
+    btnAdd_ = mkBtn(IDC_ADD, T(L"新建下载"), L"\xE710", true);
+    btnResume_ = mkBtn(IDC_RESUME, T(L"继续"), L"\xE768", false);
+    btnPause_ = mkBtn(IDC_PAUSE, T(L"暂停"), L"\xE769", false);
+    btnRemove_ = mkBtn(IDC_REMOVE, T(L"删除"), L"\xE74D", false);
+    btnOpenFile_ = mkBtn(IDC_OPENFILE, T(L"打开文件"), L"\xE8E5", false);
+    btnOpenDir_ = mkBtn(IDC_OPENDIR, T(L"打开目录"), L"\xE8B7", false);
+    btnSettings_ = mkBtn(IDC_SETTINGS, T(L"设置"), L"\xE713", false);
 
     editQuick_ = CreateWindowExW(0, L"EDIT", L"",
                                  WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 0, 0, 10,
                                  S(30), hwnd_, (HMENU)(INT_PTR)IDC_QUICKEDIT, hInst_, nullptr);
     SendMessageW(editQuick_, WM_SETFONT, (WPARAM)font_, TRUE);
     SendMessageW(editQuick_, 0x1501 /*EM_SETCUEBANNER*/, TRUE,
-                 (LPARAM)L"粘贴下载链接，回车开始");
+                 (LPARAM)T(L"粘贴下载链接…"));
     SetWindowSubclass(editQuick_, QuickEditSubclass, 1, 0);
-    btnQuickGo_ = mkBtn(IDC_QUICKGO, L"下载", L"\xE896", true, true);
+    btnQuickGo_ = mkBtn(IDC_QUICKGO, T(L"下载"), L"\xE896", true, true);
     if (auto* qd = (TGButtonData*)GetWindowLongPtrW(btnQuickGo_, GWLP_USERDATA))
         qd->backdrop = kWinCard;
 
@@ -911,8 +919,8 @@ void App::CreateControls() {
         const wchar_t* name;
         int width;
     } cols[] = {
-        {L"文件", 260}, {L"大小", 90}, {L"进度", 170}, {L"速度", 100}, {L"剩余", 80},
-        {L"状态", 90}, {L"地址", 260},
+        {T(L"文件"), 260}, {T(L"大小"), 90}, {T(L"进度"), 170}, {T(L"速度"), 100}, {T(L"剩余"), 80},
+        {T(L"状态"), 90}, {T(L"地址"), 260},
     };
     for (int i = 0; i < 7; ++i) {
         LVCOLUMNW col{};
@@ -923,26 +931,72 @@ void App::CreateControls() {
     }
 }
 
+void App::RetranslateUi() {
+    SetWindowTextW(hwnd_, T(L"TurboGet 下载管理器"));
+    struct BtnRef {
+        HWND h;
+        const wchar_t* text;
+    };
+    const BtnRef btns[] = {
+        {btnAdd_, T(L"新建下载")},       {btnResume_, T(L"继续")},
+        {btnPause_, T(L"暂停")},         {btnRemove_, T(L"删除")},
+        {btnOpenFile_, T(L"打开文件")},  {btnOpenDir_, T(L"打开目录")},
+        {btnSettings_, T(L"设置")},      {btnQuickGo_, T(L"下载")},
+    };
+    for (const auto& b : btns) {
+        if (!b.h) continue;
+        if (auto* data = (TGButtonData*)GetWindowLongPtrW(b.h, GWLP_USERDATA)) {
+            data->label = b.text;
+            InvalidateRect(b.h, nullptr, TRUE);
+        }
+    }
+    if (editQuick_)
+        SendMessageW(editQuick_, 0x1501 /*EM_SETCUEBANNER*/, TRUE,
+                     (LPARAM)T(L"粘贴下载链接…"));
+    HMENU old = GetMenu(hwnd_);
+    SetMenu(hwnd_, nullptr);
+    if (old) DestroyMenu(old);
+    CreateMenuBar();
+    if (list_) {
+        const wchar_t* heads[] = {T(L"文件"), T(L"大小"), T(L"进度"), T(L"速度"),
+                                  T(L"剩余"), T(L"状态"), T(L"地址")};
+        for (int i = 0; i < 7; ++i) {
+            LVCOLUMNW col{};
+            col.mask = LVCF_TEXT;
+            col.pszText = (LPWSTR)heads[i];
+            ListView_SetColumn(list_, i, &col);
+        }
+    }
+    if (trayAdded_) {
+        StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), T(L"TurboGet 下载管理器"));
+        Shell_NotifyIconW(NIM_MODIFY, &nid_);
+    }
+    UpdateButtons();
+    UpdateStatus();
+    Layout();
+    InvalidateRect(hwnd_, nullptr, TRUE);
+}
+
 void App::CreateMenuBar() {
     HMENU menu = CreateMenu();
     HMENU task = CreatePopupMenu();
-    AppendMenuW(task, MF_STRING, IDC_ADD, L"新建下载(&N)");
-    AppendMenuW(task, MF_STRING, CMD_TASK_STARTALL, L"全部开始(&S)");
-    AppendMenuW(task, MF_STRING, CMD_TASK_PAUSEALL, L"全部暂停(&A)");
+    AppendMenuW(task, MF_STRING, IDC_ADD, T(L"新建下载(&N)"));
+    AppendMenuW(task, MF_STRING, CMD_TASK_STARTALL, T(L"全部开始(&S)"));
+    AppendMenuW(task, MF_STRING, CMD_TASK_PAUSEALL, T(L"全部暂停(&A)"));
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(task, MF_STRING, IDC_RESUME, L"继续(&R)");
-    AppendMenuW(task, MF_STRING, IDC_PAUSE, L"暂停(&P)");
-    AppendMenuW(task, MF_STRING, CMD_CTX_DETAILS, L"任务详情(&I)");
-    AppendMenuW(task, MF_STRING, IDC_REMOVE, L"删除任务(&D)");
-    AppendMenuW(task, MF_STRING, CMD_TASK_CLEARDONE, L"清除已完成任务(&C)");
+    AppendMenuW(task, MF_STRING, IDC_RESUME, T(L"继续(&R)"));
+    AppendMenuW(task, MF_STRING, IDC_PAUSE, T(L"暂停(&P)"));
+    AppendMenuW(task, MF_STRING, CMD_CTX_DETAILS, T(L"任务详情(&I)"));
+    AppendMenuW(task, MF_STRING, IDC_REMOVE, T(L"删除任务(&D)"));
+    AppendMenuW(task, MF_STRING, CMD_TASK_CLEARDONE, T(L"清除已完成任务(&C)"));
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(task, MF_STRING, CMD_EXIT, L"退出(&X)");
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)task, L"任务(&T)");
+    AppendMenuW(task, MF_STRING, CMD_EXIT, T(L"退出(&X)"));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)task, T(L"任务(&T)"));
 
     HMENU help = CreatePopupMenu();
-    AppendMenuW(help, MF_STRING, CMD_CHECK_UPDATE, L"检查更新(&U)");
-    AppendMenuW(help, MF_STRING, CMD_ABOUT, L"关于 TurboGet(&A)");
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, L"帮助(&H)");
+    AppendMenuW(help, MF_STRING, CMD_CHECK_UPDATE, T(L"检查更新(&U)"));
+    AppendMenuW(help, MF_STRING, CMD_ABOUT, T(L"关于 TurboGet(&A)"));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, T(L"帮助(&H)"));
     SetMenu(hwnd_, menu);
 }
 
@@ -993,9 +1047,27 @@ void App::Layout() {
     const int bh = S(54);
     int x = m;
     int y = S(10);
-    auto place = [&](HWND h, int w) {
-        MoveWindow(h, x, y, S(w), bh, TRUE);
-        x += S(w) + gap;
+    auto measure = [&](HFONT f, const wchar_t* text) {
+        HDC dc = GetDC(hwnd_);
+        HGDIOBJ old = SelectObject(dc, f);
+        SIZE sz{};
+        GetTextExtentPoint32W(dc, text, (int)wcslen(text), &sz);
+        SelectObject(dc, old);
+        ReleaseDC(hwnd_, dc);
+        return (int)sz.cx;
+    };
+    auto labelOf = [&](HWND h) -> const wchar_t* {
+        auto* d = (TGButtonData*)GetWindowLongPtrW(h, GWLP_USERDATA);
+        return d ? d->label.c_str() : L"";
+    };
+    auto buttonTextW = [&](const wchar_t* s) {
+        int w = d2d::MeasureText(s, S(15), false);
+        return w > 0 ? w : measure(smallFont_, s);
+    };
+    auto place = [&](HWND h, int minW) {
+        int w = std::max(S(minW), buttonTextW(labelOf(h)) + S(14));
+        MoveWindow(h, x, y, w, bh, TRUE);
+        x += w + gap;
     };
     place(btnAdd_, 92);
     x += S(8);
@@ -1005,12 +1077,12 @@ void App::Layout() {
     x += S(12);
     place(btnOpenFile_, 80);
     place(btnOpenDir_, 80);
-    int setW = S(66);
+    int setW = std::max(S(66), buttonTextW(labelOf(btnSettings_)) + S(14));
     MoveWindow(btnSettings_, rc.right - m - setW, y, setW, bh, TRUE);
 
     int quickTop = y + bh + S(10);
     quickRect_ = RECT{m, quickTop, rc.right - m, quickTop + S(46)};
-    int goW = S(84);
+    int goW = std::max(S(84), buttonTextW(labelOf(btnQuickGo_)) + S(46));
     int goH = S(32);
     int inner = S(7);
     MoveWindow(btnQuickGo_, quickRect_.right - inner - goW, quickTop + inner, goW, goH, TRUE);
@@ -1032,7 +1104,14 @@ void App::Layout() {
     int avail = cw - S(4);
     int wFile = std::max(S(180), avail * 30 / 100);
     int rest = avail - wFile;
-    int baseSize = S(90), baseProg = S(170), baseSpeed = S(100), baseEta = S(80), baseState = S(90);
+    auto colMin = [&](const wchar_t* name, int basePx) {
+        return std::max(S(basePx), measure(listFont_, name) + S(18));
+    };
+    int baseSize = colMin(T(L"大小"), 90);
+    int baseProg = colMin(T(L"进度"), 170);
+    int baseSpeed = colMin(T(L"速度"), 100);
+    int baseEta = colMin(T(L"剩余"), 80);
+    int baseState = colMin(T(L"状态"), 90);
     int baseSum = baseSize + baseProg + baseSpeed + baseEta + baseState;
     int urlMin = S(110);
     int wSize = baseSize, wProg = baseProg, wSpeed = baseSpeed, wEta = baseEta, wState = baseState;
@@ -1086,12 +1165,12 @@ std::shared_ptr<GuiTask> App::FindTask(int id) {
 void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uint64_t chunk,
                             std::wstring referer) {
     if (!IsHttpUrlW(url)) {
-        MessageBoxW(hwnd_, L"请输入以 http:// 或 https:// 开头的地址。", L"TurboGet",
+        MessageBoxW(hwnd_, T(L"请输入以 http:// 或 https:// 开头的地址。"), L"TurboGet",
                     MB_OK | MB_ICONWARNING);
         return;
     }
     if (!fs::exists(fs::path(dir))) {
-        MessageBoxW(hwnd_, L"保存目录不存在。", L"TurboGet", MB_OK | MB_ICONWARNING);
+        MessageBoxW(hwnd_, T(L"保存目录不存在。"), L"TurboGet", MB_OK | MB_ICONWARNING);
         return;
     }
     auto t = std::make_shared<GuiTask>();
@@ -1129,7 +1208,7 @@ int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int
         ++added;
     }
     if (!added)
-        MessageBoxW(hwnd_, L"请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。",
+        MessageBoxW(hwnd_, T(L"请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。"),
                     L"TurboGet", MB_OK | MB_ICONWARNING);
     return added;
 }
@@ -1340,7 +1419,7 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
                 t->sha = util::U82W(r.sha256Hex);
             } else if (r.cancelled) {
                 t->state.store(TS_PAUSED);
-                t->message = L"已暂停";
+                t->message = T(L"已暂停");
             } else {
                 t->state.store(TS_ERROR);
                 t->message = util::U82W(r.error);
@@ -1792,15 +1871,15 @@ void App::UpdateStatus() {
     }
     wchar_t buf[320];
     std::wstring speed = util::U82W(util::FormatSpeed(totalSpeed));
-    swprintf(buf, 320, L"任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d",
+    swprintf(buf, 320, T(L"任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d"),
              (int)(tasks_.size() + apiViews_.size()), running, done, speed.c_str(),
-             cfg_.apiEnabled ? L"端口 " : L"关闭 ", cfg_.port);
+             cfg_.apiEnabled ? T(L"端口 ") : T(L"关闭 "), cfg_.port);
     std::wstring line = buf;
     if (!updateStatus_.empty()) line = updateStatus_ + L"    " + line;
     RowData r;
     if (GetRow(SelectedKey(), r) && r.state == TS_ERROR && !r.message.empty()) {
         std::wstring msg = r.message.size() > 90 ? r.message.substr(0, 90) + L"…" : r.message;
-        line += L"    失败原因：" + msg;
+        line += T(L"    失败原因：") + msg;
     }
     if (line == statusText_) return;
     statusText_ = line;
@@ -1810,7 +1889,7 @@ void App::UpdateStatus() {
 void App::CheckUpdates(bool manual) {
     if (updateChecking_.exchange(true)) return;
     if (manual) {
-        updateStatus_ = L"正在检查更新…";
+        updateStatus_ = T(L"正在检查更新…");
         UpdateStatus();
     }
     HWND hwnd = hwnd_;
@@ -1831,7 +1910,7 @@ void App::CheckUpdates(bool manual) {
 void App::StartUpdateDownload(const tg::UpdateInfo& info) {
     updateBusy_ = true;
     pendingUpdate_ = info;
-    updateStatus_ = L"正在下载更新… 0%";
+    updateStatus_ = T(L"正在下载更新… 0%");
     UpdateStatus();
     HWND hwnd = hwnd_;
     std::thread([hwnd, info]() {
@@ -1862,7 +1941,7 @@ void App::ApplyPendingUpdate() {
         updateBusy_ = false;
         updateStatus_.clear();
         UpdateStatus();
-        MessageBoxW(hwnd_, util::U82W(err).c_str(), L"更新失败", MB_OK | MB_ICONERROR);
+        MessageBoxW(hwnd_, util::U82W(err).c_str(), T(L"更新失败"), MB_OK | MB_ICONERROR);
         return;
     }
     exiting_ = true;
@@ -1874,12 +1953,12 @@ void App::ShowExtensionUpdateNotice() {
     std::error_code ec;
     if (!fs::exists(marker, ec)) return;
     fs::remove(marker, ec);
-    int r = MessageBoxW(
-        hwnd_,
-        L"扩展文件已随本次更新替换。\n\n"
-        L"商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n"
-        L"现在打开扩展管理页吗？",
-        L"TurboGet 更新完成", MB_YESNO | MB_ICONINFORMATION);
+    std::wstring extMsg = std::wstring(T(L"扩展文件已随本次更新替换。\n\n")) +
+                          T(L"商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet "
+                            "点“重新加载”。\n\n") +
+                          T(L"现在打开扩展管理页吗？");
+    int r = MessageBoxW(hwnd_, extMsg.c_str(), T(L"TurboGet 更新完成"),
+                        MB_YESNO | MB_ICONINFORMATION);
     if (r == IDYES) {
         ShellExecuteW(nullptr, L"open", L"msedge.exe", L"edge://extensions", nullptr,
                       SW_SHOWNORMAL);
@@ -1907,7 +1986,7 @@ void App::AddTray() {
     nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid_.uCallbackMessage = WM_APP_TRAY;
     nid_.hIcon = icon_;
-    StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), L"TurboGet 下载管理器");
+    StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), T(L"TurboGet 下载管理器"));
     trayAdded_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
 }
 
@@ -1920,10 +1999,10 @@ void App::RemoveTray() {
 void App::ShowTrayMenu() {
     if (!trayAdded_) return;
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, CMD_CTX_OPEN, L"显示主窗口");
-    AppendMenuW(m, MF_STRING, CMD_CHECK_UPDATE, L"检查更新");
+    AppendMenuW(m, MF_STRING, CMD_CTX_OPEN, T(L"显示主窗口"));
+    AppendMenuW(m, MF_STRING, CMD_CHECK_UPDATE, T(L"检查更新"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, CMD_EXIT, L"退出");
+    AppendMenuW(m, MF_STRING, CMD_EXIT, T(L"退出"));
     POINT pt;
     GetCursorPos(&pt);
     SetForegroundWindow(hwnd_);
@@ -1944,13 +2023,13 @@ void App::RunOnCompleteAction() {
     std::wstring note;
     if (cfg_.onComplete == L"shutdown") {
         cmd = L"shutdown.exe /s /t 60";
-        note = L"系统将在 60 秒后关机（shutdown /a 取消）";
+        note = T(L"系统将在 60 秒后关机（shutdown /a 取消）");
     } else if (cfg_.onComplete == L"sleep") {
         cmd = L"rundll32.exe powrprof.dll,SetSuspendState 0,1,0";
-        note = L"系统即将进入睡眠";
+        note = T(L"系统即将进入睡眠");
     } else if (cfg_.onComplete.rfind(L"run:", 0) == 0 && cfg_.onComplete.size() > 4) {
         cmd = L"cmd.exe /c " + cfg_.onComplete.substr(4);
-        note = L"已执行完成动作命令";
+        note = T(L"已执行完成动作命令");
     } else {
         return;
     }
@@ -1963,9 +2042,9 @@ void App::RunOnCompleteAction() {
                        nullptr, &si, &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
-        ShowToast(L"全部任务完成", note, false);
+        ShowToast(T(L"全部任务完成"), note, false);
     } else {
-        ShowToast(L"全部任务完成", L"完成动作启动失败", true);
+        ShowToast(T(L"全部任务完成"), T(L"完成动作启动失败"), true);
     }
 }
 
@@ -1988,9 +2067,9 @@ void App::MaybeRunOnComplete() {
     RunOnCompleteAction();
 }
 
-void App::ShowDoneToast(const std::wstring& name) { ShowToast(L"下载完成", name, false); }
+void App::ShowDoneToast(const std::wstring& name) { ShowToast(T(L"下载完成"), name, false); }
 
-void App::ShowFailToast(const std::wstring& name) { ShowToast(L"下载失败", name, true); }
+void App::ShowFailToast(const std::wstring& name) { ShowToast(T(L"下载失败"), name, true); }
 
 void App::ShowToast(const std::wstring& title, const std::wstring& name, bool error) {
     toastTitle_ = title;
@@ -2096,7 +2175,7 @@ bool App::ConfirmExit() {
         if (v.snap.state == "running") ++running;
     if (running > 0) {
         wchar_t msg[180];
-        swprintf(msg, 180, L"还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？",
+        swprintf(msg, 180, T(L"还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？"),
                  running);
         if (MessageBoxW(hwnd_, msg, L"TurboGet", MB_YESNO | MB_ICONQUESTION) != IDYES) return false;
     }
@@ -2401,18 +2480,18 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(c, WM_SETFONT, (WPARAM)f, TRUE);
                 return c;
             };
-            mk(L"STATIC", L"任务详情", SS_LEFT, 16, 12, 200, 24, 0);
+            mk(L"STATIC", T(L"任务详情"), SS_LEFT, 16, 12, 200, 24, 0);
             d->edit = mk(L"EDIT", d->text.c_str(),
                          ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_BORDER, 16, 48, 500, 280, 0);
-            HWND retry = mk(L"BUTTON", L"继续 / 重试", 0, 16, 344, 110, 32, 2201);
+            HWND retry = mk(L"BUTTON", T(L"继续 / 重试"), 0, 16, 344, 110, 32, 2201);
             RowData r;
             d->app->GetRow(d->key, r);
             EnableWindow(retry, (d->key > 0 && (r.state == TS_PAUSED || r.state == TS_ERROR)) ||
                                     (d->key < 0 && (r.state == TS_CANCELLED || r.state == TS_ERROR)));
-            mk(L"BUTTON", L"打开文件", 0, 136, 344, 100, 32, 2202);
-            mk(L"BUTTON", L"复制地址", 0, 246, 344, 100, 32, 2203);
-            mk(L"BUTTON", L"关闭", BS_DEFPUSHBUTTON, 420, 344, 96, 32, IDOK);
-            SetWindowTextW(h, L"任务详情");
+            mk(L"BUTTON", T(L"打开文件"), 0, 136, 344, 100, 32, 2202);
+            mk(L"BUTTON", T(L"复制地址"), 0, 246, 344, 100, 32, 2203);
+            mk(L"BUTTON", T(L"关闭"), BS_DEFPUSHBUTTON, 420, 344, 96, 32, IDOK);
+            SetWindowTextW(h, T(L"任务详情"));
             SetTimer(h, 1, 500, nullptr);
             return 0;
         }
@@ -2488,25 +2567,25 @@ std::wstring App::DetailsText(int key) {
     if (!GetRow(key, r)) return L"";
     auto bytes = [](uint64_t n) { return util::U82W(util::FormatBytes(n)); };
     std::wostringstream w;
-    w << L"地址： " << r.url << L"\r\n";
-    w << L"输出： " << (r.output.empty() ? L"（运行中解析）" : r.output) << L"\r\n";
-    w << L"状态： " << StateText(r.state) << L"\r\n";
-    w << L"大小： " << bytes(r.total) << L"    已下载： " << bytes(r.done);
+    w << T(L"地址： ") << r.url << L"\r\n";
+    w << T(L"输出： ") << (r.output.empty() ? T(L"（运行中解析）") : r.output) << L"\r\n";
+    w << T(L"状态： ") << StateText(r.state) << L"\r\n";
+    w << T(L"大小： ") << bytes(r.total) << T(L"    已下载： ") << bytes(r.done);
     if (r.total) w << L"（" << (int)(100.0 * (double)r.done / (double)r.total) << L"%）";
     w << L"\r\n";
     if (r.speed > 1) {
-        w << L"速度： " << util::U82W(util::FormatSpeed(r.speed));
+        w << T(L"速度： ") << util::U82W(util::FormatSpeed(r.speed));
         if (r.state == TS_RUNNING && r.total > r.done)
-            w << L"    剩余： " << util::U82W(FormatEta((double)(r.total - r.done) / r.speed));
+            w << T(L"    剩余： ") << util::U82W(FormatEta((double)(r.total - r.done) / r.speed));
         w << L"\r\n";
     }
-    w << L"连接数： " << (r.threads ? std::to_wstring(r.threads) : L"（API 任务）") << L"\r\n";
-    w << L"分片： " << (r.chunk ? util::U82W(util::FormatBytes(r.chunk)) : L"自动") << L"\r\n";
-    w << L"耗时： " << util::U82W(util::FormatDuration(r.seconds)) << L"\r\n";
-    w << L"SHA-256： " << (r.sha.empty() ? L"（完成后计算）" : r.sha) << L"\r\n";
-    if (!r.message.empty()) w << L"错误/备注： " << r.message << L"\r\n";
+    w << T(L"连接数： ") << (r.threads ? std::to_wstring(r.threads) : T(L"（API 任务）")) << L"\r\n";
+    w << T(L"分片： ") << (r.chunk ? util::U82W(util::FormatBytes(r.chunk)) : T(L"自动")) << L"\r\n";
+    w << T(L"耗时： ") << util::U82W(util::FormatDuration(r.seconds)) << L"\r\n";
+    w << L"SHA-256： " << (r.sha.empty() ? T(L"（完成后计算）") : r.sha) << L"\r\n";
+    if (!r.message.empty()) w << T(L"错误/备注： ") << r.message << L"\r\n";
     if (r.state == TS_ERROR && !r.message.empty())
-        w << L"建议： " << ErrorHint(r.message) << L"\r\n";
+        w << T(L"建议： ") << ErrorHint(r.message) << L"\r\n";
     return w.str();
 }
 
@@ -2537,7 +2616,7 @@ void App::ShowDetails(int key) {
     int x = pr.left + (pr.right - pr.left - dw) / 2;
     int y = pr.top + (pr.bottom - pr.top - dh) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetDetailsDlg",
-                               L"任务详情", WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, dw, dh,
+                               T(L"任务详情"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, dw, dh,
                                hwnd_, nullptr, hInst_, &d);
     if (!dlg) return;
     ShowWindow(dlg, SW_SHOW);
@@ -2559,15 +2638,15 @@ void App::ShowContextMenu(int x, int y) {
     RowData r;
     if (!GetRow(SelectedKey(), r)) return;
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, CMD_CTX_OPEN, L"打开文件");
-    AppendMenuW(m, MF_STRING, CMD_CTX_DIR, L"打开所在目录");
-    AppendMenuW(m, MF_STRING, CMD_CTX_COPY, L"复制下载地址");
-    AppendMenuW(m, MF_STRING, CMD_CTX_DETAILS, L"任务详情");
+    AppendMenuW(m, MF_STRING, CMD_CTX_OPEN, T(L"打开文件"));
+    AppendMenuW(m, MF_STRING, CMD_CTX_DIR, T(L"打开所在目录"));
+    AppendMenuW(m, MF_STRING, CMD_CTX_COPY, T(L"复制下载地址"));
+    AppendMenuW(m, MF_STRING, CMD_CTX_DETAILS, T(L"任务详情"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | ((!r.api && r.state != TS_DONE) ? 0 : MF_GRAYED), CMD_CTX_REDL,
-                L"重新下载");
-    AppendMenuW(m, MF_STRING, CMD_CTX_DEL, L"删除任务");
-    AppendMenuW(m, MF_STRING, CMD_CTX_DELFILE, L"删除任务和文件");
+                T(L"重新下载"));
+    AppendMenuW(m, MF_STRING, CMD_CTX_DEL, T(L"删除任务"));
+    AppendMenuW(m, MF_STRING, CMD_CTX_DELFILE, T(L"删除任务和文件"));
     int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, hwnd_, nullptr);
     DestroyMenu(m);
     switch (cmd) {
@@ -2578,7 +2657,7 @@ void App::ShowContextMenu(int x, int y) {
         case CMD_CTX_REDL: RedownloadSelected(); break;
         case CMD_CTX_DEL: RemoveSelected(false); break;
         case CMD_CTX_DELFILE: {
-            if (MessageBoxW(hwnd_, L"同时删除已下载的文件和续传状态？", L"TurboGet",
+            if (MessageBoxW(hwnd_, T(L"同时删除已下载的文件和续传状态？"), L"TurboGet",
                             MB_YESNO | MB_ICONWARNING) == IDYES)
                 RemoveSelected(true);
             break;
@@ -2665,11 +2744,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
                     break;
                 case CMD_ABOUT: {
-                    std::wstring text = L"TurboGet 下载管理器\n版本 " +
+                    std::wstring text = T(L"TurboGet 下载管理器\n版本 ") +
                                         util::U82W(tg::kVersion) +
-                                        L"\n\n多连接分段下载 · 断点续传 · 浏览器接管" +
-                                        L"\n平台：Windows 10/11 x64（win64）";
-                    MessageBoxW(hwnd_, text.c_str(), L"关于 TurboGet", MB_OK | MB_ICONINFORMATION);
+                                        T(L"\n\n多连接分段下载 · 断点续传 · 浏览器接管") +
+                                        T(L"\n平台：Windows 10/11 x64（win64）");
+                    MessageBoxW(hwnd_, text.c_str(), T(L"关于 TurboGet"), MB_OK | MB_ICONINFORMATION);
                     break;
                 }
                 default: break;
@@ -2792,7 +2871,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             if (!m) return 0;
             if (!m->info.ok) {
                 if (m->manual)
-                    MessageBoxW(hwnd_, util::U82W(m->info.error).c_str(), L"检查更新",
+                    MessageBoxW(hwnd_, util::U82W(m->info.error).c_str(), T(L"检查更新"),
                                 MB_OK | MB_ICONERROR);
                 else
                     GuiLog(util::U82W(m->info.error).c_str());
@@ -2800,23 +2879,23 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (!m->info.available) {
                 if (m->manual) {
-                    std::wstring text = L"当前已是最新版本 v" + util::U82W(m->info.latestVersion);
-                    MessageBoxW(hwnd_, text.c_str(), L"检查更新", MB_OK | MB_ICONINFORMATION);
+                    std::wstring text = T(L"当前已是最新版本 v") + util::U82W(m->info.latestVersion);
+                    MessageBoxW(hwnd_, text.c_str(), T(L"检查更新"), MB_OK | MB_ICONINFORMATION);
                 }
                 return 0;
             }
             std::wstring text =
-                L"发现新版本 v" + util::U82W(m->info.latestVersion) + L"（当前 v" +
+                T(L"发现新版本 v") + util::U82W(m->info.latestVersion) + T(L"（当前 v") +
                 util::U82W(tg::kVersion) + L"）\n\n" + util::U82W(m->info.releaseUrl) +
-                L"\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。";
-            if (MessageBoxW(hwnd_, text.c_str(), L"发现 TurboGet 更新",
+                T(L"\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。");
+            if (MessageBoxW(hwnd_, text.c_str(), T(L"发现 TurboGet 更新"),
                             MB_YESNO | MB_ICONQUESTION) == IDYES) {
                 StartUpdateDownload(m->info);
             }
             return 0;
         }
         case WM_APP_UPDATE_PROGRESS: {
-            updateStatus_ = L"正在下载更新… " + std::to_wstring((int)wp) + L"%";
+            updateStatus_ = T(L"正在下载更新… ") + std::to_wstring((int)wp) + L"%";
             UpdateStatus();
             return 0;
         }
@@ -2827,16 +2906,17 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             UpdateStatus();
             if (!m) return 0;
             if (!m->ok) {
-                MessageBoxW(hwnd_, util::U82W(m->error).c_str(), L"更新失败",
+                MessageBoxW(hwnd_, util::U82W(m->error).c_str(), T(L"更新失败"),
                             MB_OK | MB_ICONERROR);
                 return 0;
             }
             pendingZip_ = m->zip;
-            MessageBoxW(hwnd_,
-                        L"更新已下载并通过 SHA256 校验。\n\n"
-                        L"程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，"
-                        L"开发者模式请在 edge://extensions 重新加载 TurboGet）。",
-                        L"更新就绪", MB_OK | MB_ICONINFORMATION);
+            std::wstring readyMsg =
+                std::wstring(T(L"更新已下载并通过 SHA256 校验。\n\n")) +
+                T(L"程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，") +
+                T(L"开发者模式请在 edge://extensions 重新加载 TurboGet）。");
+            MessageBoxW(hwnd_, readyMsg.c_str(), T(L"更新就绪"),
+                        MB_OK | MB_ICONINFORMATION);
             ApplyPendingUpdate();
             return 0;
         }
@@ -2915,14 +2995,14 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_CREATE: {
             d->hwnd = h;
-            SetWindowTextW(h, L"新建下载");
+            SetWindowTextW(h, T(L"新建下载"));
             HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
             d->font = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                   DEFAULT_PITCH, L"Microsoft YaHei UI");
-            auto label = [&](const wchar_t* text, int x, int y, int w) {
+            auto label = [&](const wchar_t* text, int x, int y, int w, int hgt = 22) {
                 HWND c = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE, S(x), S(y),
-                                         S(w), S(22), h, nullptr, inst, nullptr);
+                                         S(w), S(hgt), h, nullptr, inst, nullptr);
                 SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
             };
             auto edit = [&](int id, int x, int y, int w, const std::wstring& val) {
@@ -2933,20 +3013,20 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
                 return c;
             };
-            label(L"下载地址", 16, 16, 120);
+            label(T(L"下载地址"), 16, 16, 300);
             d->eUrl = edit(2001, 16, 40, 500, d->url);
-            HWND paste = CreateWindowExW(0, L"BUTTON", L"粘贴", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                                         S(524), S(40), S(76), S(30), h, (HMENU)2002, inst, nullptr);
+            HWND paste = CreateWindowExW(0, L"BUTTON", T(L"粘贴"), WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                                         S(524), S(40), S(112), S(30), h, (HMENU)2002, inst, nullptr);
             SendMessageW(paste, WM_SETFONT, (WPARAM)d->font, TRUE);
 
-            label(L"保存到", 16, 82, 120);
+            label(T(L"保存到"), 16, 82, 300);
             d->eDir = edit(2003, 16, 106, 500, d->dir);
-            HWND browse = CreateWindowExW(0, L"BUTTON", L"浏览...",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(524), S(106), S(76),
+            HWND browse = CreateWindowExW(0, L"BUTTON", T(L"浏览..."),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(524), S(106), S(112),
                                           S(30), h, (HMENU)2004, inst, nullptr);
             SendMessageW(browse, WM_SETFONT, (WPARAM)d->font, TRUE);
 
-            label(L"连接数", 16, 148, 80);
+            label(T(L"连接数"), 16, 148, 110);
             d->cThreads = CreateWindowExW(0, L"COMBOBOX", L"",
                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
                                           S(16), S(172), S(120), S(200), h, (HMENU)2005, inst,
@@ -2959,25 +3039,26 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (_wtoi(threads[i]) == d->app->Cfg().threads) sel = i;
             SendMessageW(d->cThreads, CB_SETCURSEL, sel, 0);
 
-            label(L"分片", 156, 148, 80);
+            label(T(L"分片"), 156, 148, 110);
             d->cChunk = CreateWindowExW(0, L"COMBOBOX", L"",
                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
                                         S(156), S(172), S(150), S(200), h, (HMENU)2006, inst,
                                         nullptr);
             SendMessageW(d->cChunk, WM_SETFONT, (WPARAM)d->font, TRUE);
-            const wchar_t* chunks[] = {L"自动", L"256 KiB", L"512 KiB", L"1 MiB", L"2 MiB",
+            SendMessageW(d->cChunk, CB_ADDSTRING, 0, (LPARAM)T(T(L"自动")));
+            const wchar_t* chunks[] = {L"256 KiB", L"512 KiB", L"1 MiB", L"2 MiB",
                                        L"4 MiB"};
             for (auto* s : chunks) SendMessageW(d->cChunk, CB_ADDSTRING, 0, (LPARAM)s);
             SendMessageW(d->cChunk, CB_SETCURSEL, 0, 0);
 
-            label(L"Referer（可选）", 322, 148, 160);
+            label(T(L"Referer（可选）"), 322, 148, 160);
             d->eRef = edit(2007, 322, 172, 278, d->referer);
 
-            HWND ok = CreateWindowExW(0, L"BUTTON", L"确定",
+            HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
                                       S(420), S(250), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
-            HWND cancel = CreateWindowExW(0, L"BUTTON", L"取消",
+            HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(520), S(250),
                                           S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
@@ -2996,7 +3077,7 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 GetWindowTextW(eUrl, buf, 2048);
                 std::wstring url = TrimW(buf);
                 if (!IsHttpUrlW(url)) {
-                    MessageBoxW(h, L"请输入以 http:// 或 https:// 开头的地址。", L"新建下载",
+                    MessageBoxW(h, T(L"请输入以 http:// 或 https:// 开头的地址。"), T(L"新建下载"),
                                 MB_OK | MB_ICONWARNING);
                     SetFocus(eUrl);
                     return 0;
@@ -3004,7 +3085,7 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 GetWindowTextW(eDir, buf, 2048);
                 std::wstring dir = TrimW(buf);
                 if (!fs::exists(fs::path(dir))) {
-                    MessageBoxW(h, L"保存目录不存在。", L"新建下载", MB_OK | MB_ICONWARNING);
+                    MessageBoxW(h, T(L"保存目录不存在。"), T(L"新建下载"), MB_OK | MB_ICONWARNING);
                     return 0;
                 }
                 GetWindowTextW(eRef, buf, 2048);
@@ -3033,7 +3114,7 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (id == 2004) {
                 BROWSEINFOW bi{};
                 bi.hwndOwner = h;
-                bi.lpszTitle = L"选择保存目录";
+                bi.lpszTitle = T(L"选择保存目录");
                 bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
                 LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
                 if (pidl) {
@@ -3080,7 +3161,7 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetAddDlg",
-                               L"新建下载", WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h,
+                               T(L"新建下载"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h,
                                app.Hwnd(), nullptr, app.HInst(), &d);
     if (!dlg) return false;
     ShowWindow(dlg, SW_SHOW);
@@ -3112,6 +3193,7 @@ struct SettingsDlgData {
     HWND chkNotify = nullptr;
     HWND eProxy = nullptr, eLimit = nullptr, eToken = nullptr;
     HWND cOnComplete = nullptr, eOnComplete = nullptr;
+    HWND cLang = nullptr;
     HFONT font = nullptr;
 };
 
@@ -3125,14 +3207,14 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_CREATE: {
             d->hwnd = h;
-            SetWindowTextW(h, L"设置");
+            SetWindowTextW(h, T(L"设置"));
             HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
             d->font = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                                   DEFAULT_PITCH, L"Microsoft YaHei UI");
-            auto label = [&](const wchar_t* text, int x, int y, int w) {
+            auto label = [&](const wchar_t* text, int x, int y, int w, int hgt = 22) {
                 HWND c = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE, S(x), S(y),
-                                         S(w), S(22), h, nullptr, inst, nullptr);
+                                         S(w), S(hgt), h, nullptr, inst, nullptr);
                 SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
             };
             auto edit = [&](int id, int x, int y, int w, const std::wstring& val) {
@@ -3143,17 +3225,17 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
                 return c;
             };
-            label(L"默认下载目录", 16, 16, 140);
-            d->eDir = edit(2101, 16, 40, 420, d->cfg.dir);
-            HWND browse = CreateWindowExW(0, L"BUTTON", L"浏览...",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(446), S(40), S(88),
+            label(T(L"默认下载目录"), 16, 16, 600);
+            d->eDir = edit(2101, 16, 40, 470, d->cfg.dir);
+            HWND browse = CreateWindowExW(0, L"BUTTON", T(L"浏览..."),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(496), S(40), S(125),
                                           S(30), h, (HMENU)2102, inst, nullptr);
             SendMessageW(browse, WM_SETFONT, (WPARAM)d->font, TRUE);
 
-            label(L"默认连接数", 16, 86, 100);
+            label(T(L"默认连接数"), 16, 86, 230);
             d->cThreads = CreateWindowExW(0, L"COMBOBOX", L"",
                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-                                          S(16), S(110), S(100), S(200), h, (HMENU)2103, inst,
+                                          S(16), S(110), S(150), S(200), h, (HMENU)2103, inst,
                                           nullptr);
             SendMessageW(d->cThreads, WM_SETFONT, (WPARAM)d->font, TRUE);
             const wchar_t* threads[] = {L"1", L"2", L"4", L"8", L"16", L"32"};
@@ -3163,10 +3245,10 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (_wtoi(threads[i]) == d->cfg.threads) ti = i;
             SendMessageW(d->cThreads, CB_SETCURSEL, ti, 0);
 
-            label(L"同时下载任务数", 136, 86, 120);
+            label(T(L"同时下载任务数"), 260, 86, 220);
             d->cMax = CreateWindowExW(0, L"COMBOBOX", L"",
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-                                      S(136), S(110), S(100), S(260), h, (HMENU)2104, inst,
+                                      S(260), S(110), S(160), S(260), h, (HMENU)2104, inst,
                                       nullptr);
             SendMessageW(d->cMax, WM_SETFONT, (WPARAM)d->font, TRUE);
             for (int i = 1; i <= 10; ++i) {
@@ -3174,63 +3256,65 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 swprintf(s, 8, L"%d", i);
                 SendMessageW(d->cMax, CB_ADDSTRING, 0, (LPARAM)s);
             }
-            SendMessageW(d->cMax, CB_ADDSTRING, 0, (LPARAM)L"不限制");
+            SendMessageW(d->cMax, CB_ADDSTRING, 0, (LPARAM)T(L"不限制"));
             int maxSel = d->cfg.maxConcurrent <= 0 ? 10 : std::min(9, d->cfg.maxConcurrent - 1);
             SendMessageW(d->cMax, CB_SETCURSEL, maxSel, 0);
 
-            d->chkApi = CreateWindowExW(0, L"BUTTON", L"启用本地 API（浏览器扩展）",
+            d->chkApi = CreateWindowExW(0, L"BUTTON", T(L"启用本地 API（浏览器扩展）"),
                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                                        S(16), S(156), S(300), S(24), h, (HMENU)2105, inst,
+                                        S(16), S(156), S(430), S(24), h, (HMENU)2105, inst,
                                         nullptr);
             SendMessageW(d->chkApi, WM_SETFONT, (WPARAM)d->font, TRUE);
             SendMessageW(d->chkApi, BM_SETCHECK, d->cfg.apiEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
-            label(L"端口", 340, 156, 40);
-            d->ePort = edit(2106, 386, 152, 90,
+            label(T(L"端口"), 455, 156, 55);
+            d->ePort = edit(2106, 510, 152, 100,
                             std::to_wstring(d->cfg.port));
 
-            d->chkClip = CreateWindowExW(0, L"BUTTON", L"监视剪贴板中的下载链接",
+            d->chkClip = CreateWindowExW(0, L"BUTTON", T(L"监视剪贴板中的下载链接"),
                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                                         S(16), S(194), S(300), S(24), h, (HMENU)2107, inst,
+                                         S(16), S(194), S(560), S(24), h, (HMENU)2107, inst,
                                          nullptr);
             SendMessageW(d->chkClip, WM_SETFONT, (WPARAM)d->font, TRUE);
             SendMessageW(d->chkClip, BM_SETCHECK, d->cfg.clipboardWatch ? BST_CHECKED : BST_UNCHECKED,
                          0);
 
-            d->chkTray = CreateWindowExW(0, L"BUTTON", L"关闭窗口时最小化到托盘",
+            d->chkTray = CreateWindowExW(0, L"BUTTON", T(L"关闭窗口时最小化到托盘"),
                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                                         S(16), S(232), S(300), S(24), h, (HMENU)2108, inst,
+                                         S(16), S(232), S(560), S(24), h, (HMENU)2108, inst,
                                          nullptr);
             SendMessageW(d->chkTray, WM_SETFONT, (WPARAM)d->font, TRUE);
             SendMessageW(d->chkTray, BM_SETCHECK, d->cfg.closeToTray ? BST_CHECKED : BST_UNCHECKED,
                          0);
 
-            d->chkNotify = CreateWindowExW(0, L"BUTTON", L"任务完成后弹出通知",
+            d->chkNotify = CreateWindowExW(0, L"BUTTON", T(L"任务完成后弹出通知"),
                                            WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                                           S(16), S(270), S(300), S(24), h, (HMENU)2109, inst,
+                                           S(16), S(270), S(560), S(24), h, (HMENU)2109, inst,
                                            nullptr);
             SendMessageW(d->chkNotify, WM_SETFONT, (WPARAM)d->font, TRUE);
             SendMessageW(d->chkNotify, BM_SETCHECK, d->cfg.notifyDone ? BST_CHECKED : BST_UNCHECKED,
                          0);
 
-            label(L"代理", 16, 312, 40);
-            d->eProxy = edit(2110, 60, 308, 380, d->cfg.proxy);
+            label(T(L"代理"), 16, 312, 60);
+            d->eProxy = edit(2110, 80, 308, 530, d->cfg.proxy);
 
-            label(L"限速", 16, 350, 40);
-            d->eLimit = edit(2111, 60, 346, 60, std::to_wstring(d->cfg.limitKiB));
-            label(L"KiB/s（0=不限，所有连接共用）", 130, 350, 380);
+            label(T(L"限速"), 16, 350, 70);
+            d->eLimit = edit(2111, 90, 346, 80, std::to_wstring(d->cfg.limitKiB));
+            label(T(L"KiB/s（0=不限，所有连接共用）"), 180, 350, 440);
 
-            label(L"API 令牌", 16, 388, 70);
-            d->eToken = edit(2112, 92, 384, 200, util::U82W(d->cfg.apiToken));
-            label(L"扩展/脚本填相同值；留空=不校验", 302, 388, 250);
+            label(T(L"API 令牌"), 16, 388, 90);
+            d->eToken = edit(2112, 110, 384, 260, util::U82W(d->cfg.apiToken));
+            label(T(L"扩展/脚本填相同值；留空=不校验"), 380, 388, 240);
 
-            label(L"全部完成后", 16, 428, 80);
+            label(T(L"全部完成后"), 16, 428, 110);
             d->cOnComplete = CreateWindowExW(0, L"COMBOBOX", L"",
                                              WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-                                             S(100), S(424), S(120), S(200), h, (HMENU)2113, inst,
+                                             S(130), S(424), S(180), S(200), h, (HMENU)2113, inst,
                                              nullptr);
             SendMessageW(d->cOnComplete, WM_SETFONT, (WPARAM)d->font, TRUE);
-            const wchar_t* acts[] = {L"不执行", L"关机", L"睡眠", L"运行命令"};
-            for (auto* a : acts) SendMessageW(d->cOnComplete, CB_ADDSTRING, 0, (LPARAM)a);
+            SendMessageW(d->cOnComplete, CB_ADDSTRING, 0, (LPARAM)T(T(L"不执行")));
+            SendMessageW(d->cOnComplete, CB_ADDSTRING, 0, (LPARAM)T(T(L"关机")));
+            SendMessageW(d->cOnComplete, CB_ADDSTRING, 0, (LPARAM)T(T(L"睡眠")));
+            SendMessageW(d->cOnComplete, CB_ADDSTRING, 0, (LPARAM)T(T(L"运行命令")));
             {
                 int sel = 0;
                 std::wstring runCmd;
@@ -3243,18 +3327,35 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     runCmd = d->cfg.onComplete.substr(4);
                 }
                 SendMessageW(d->cOnComplete, CB_SETCURSEL, sel, 0);
-                d->eOnComplete = edit(2114, 228, 424, 312, runCmd);
+                d->eOnComplete = edit(2114, 280, 424, 340, runCmd);
             }
 
-            label(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效", 16, 462,
-                  520);
+            label(T(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效"), 16, 462,
+                  600);
 
-            HWND ok = CreateWindowExW(0, L"BUTTON", L"确定",
+            label(T(L"界面语言"), 16, 500, 160);
+            d->cLang = CreateWindowExW(0, L"COMBOBOX", L"",
+                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+                                       S(180), S(496), S(220), S(400), h, (HMENU)2115, inst,
+                                       nullptr);
+            SendMessageW(d->cLang, WM_SETFONT, (WPARAM)d->font, TRUE);
+            SendMessageW(d->cLang, CB_ADDSTRING, 0, (LPARAM)T(L"跟随系统"));
+            for (int l = (int)i18n::Lang::ZhCN; l < (int)i18n::Lang::Count; ++l)
+                SendMessageW(d->cLang, CB_ADDSTRING, 0,
+                             (LPARAM)i18n::NativeName((i18n::Lang)l));
+            {
+                int sel = 0;
+                if (d->cfg.lang != L"auto")
+                    sel = (int)i18n::Resolve(d->cfg.lang);
+                SendMessageW(d->cLang, CB_SETCURSEL, sel, 0);
+            }
+
+            HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                      S(340), S(490), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      S(440), S(532), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
-            HWND cancel = CreateWindowExW(0, L"BUTTON", L"取消",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(490),
+            HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(540), S(532),
                                           S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
             return 0;
@@ -3266,7 +3367,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 GetWindowTextW(d->eDir, buf, 2048);
                 std::wstring dir = TrimW(buf);
                 if (!fs::exists(fs::path(dir))) {
-                    MessageBoxW(h, L"下载目录不存在。", L"设置", MB_OK | MB_ICONWARNING);
+                    MessageBoxW(h, T(L"下载目录不存在。"), T(L"设置"), MB_OK | MB_ICONWARNING);
                     return 0;
                 }
                 d->cfg.dir = dir;
@@ -3305,6 +3406,10 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                     d->cfg.onComplete = act;
                 }
+                {
+                    int li = (int)SendMessageW(d->cLang, CB_GETCURSEL, 0, 0);
+                    d->cfg.lang = li <= 0 ? L"auto" : i18n::Code((i18n::Lang)li);
+                }
                 d->ok = true;
                 DestroyWindow(h);
                 return 0;
@@ -3316,7 +3421,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (id == 2102) {
                 BROWSEINFOW bi{};
                 bi.hwndOwner = h;
-                bi.lpszTitle = L"选择默认下载目录";
+                bi.lpszTitle = T(L"选择默认下载目录");
                 bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
                 LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
                 if (pidl) {
@@ -3357,11 +3462,11 @@ bool ShowSettingsDialog(App& app) {
     d.cfg = app.Cfg();
     RECT pr;
     GetWindowRect(app.Hwnd(), &pr);
-    int w = S(560), h = S(574);
+    int w = S(640), h = S(616);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetSettingsDlg",
-                               L"设置", WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h, app.Hwnd(),
+                               T(L"设置"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h, app.Hwnd(),
                                nullptr, app.HInst(), &d);
     if (!dlg) return false;
     ShowWindow(dlg, SW_SHOW);
@@ -3382,13 +3487,18 @@ bool ShowSettingsDialog(App& app) {
 }
 
 void App::ApplySettings(const Config& c) {
+    const bool langChanged = c.lang != cfg_.lang;
     bool apiChanged = c.apiEnabled != cfg_.apiEnabled || c.port != cfg_.port;
     cfg_ = c;
     SaveConfig(cfg_);
+    if (langChanged) {
+        i18n::SetLanguage(i18n::Resolve(cfg_.lang));
+        RetranslateUi();
+    }
     if (!cfg_.notifyDone && toast_) DestroyWindow(toast_);
     UpdateStatus();
     if (apiChanged && cfg_.apiEnabled)
-        MessageBoxW(hwnd_, L"本地 API 的开关或端口已修改，重启程序后生效。", L"TurboGet",
+        MessageBoxW(hwnd_, T(L"本地 API 的开关或端口已修改，重启程序后生效。"), L"TurboGet",
                     MB_OK | MB_ICONINFORMATION);
 }
 
@@ -3425,7 +3535,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int show) {
 
     HANDLE single = CreateMutexW(nullptr, FALSE, L"TurboGetGUI");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        HWND existing = FindWindowW(nullptr, L"TurboGet 下载管理器");
+        HWND existing = FindWindowW(nullptr, T(L"TurboGet 下载管理器"));
         if (existing) {
             ShowWindow(existing, SW_SHOW);
             ShowWindow(existing, SW_RESTORE);

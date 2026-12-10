@@ -82,6 +82,21 @@ IDWriteTextFormat* Format(const std::wstring& family, int px, bool bold) {
 
 }  // namespace
 
+int MeasureText(const std::wstring& s, int px, bool bold) {
+    if (s.empty() || !Ensure()) return 0;
+    IDWriteTextFormat* fmt = Format(L"Microsoft YaHei UI", px, bold);
+    if (!fmt) return 0;
+    IDWriteTextLayout* layout = nullptr;
+    if (FAILED(g_dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), fmt, 100000.0f, 1000.0f,
+                                     &layout)) ||
+        !layout)
+        return 0;
+    DWRITE_TEXT_METRICS m{};
+    layout->GetMetrics(&m);
+    layout->Release();
+    return (int)(m.widthIncludingTrailingWhitespace + 0.999f);
+}
+
 bool Begin(HDC hdc, int width, int height) {
     if (!Ensure()) return false;
     if (width <= 0 || height <= 0) return false;

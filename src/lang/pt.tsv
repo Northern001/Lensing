@@ -1,0 +1,148 @@
+请求格式有误，请检查链接。	A solicitação está em um formato inválido. Verifique o link.
+服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。	O servidor negou o acesso: pode ser necessário fazer login, usar Referer ou Cookie; ao fazer login e reenviar pela extensão do navegador, a Cookie é incluída automaticamente.
+资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。	O recurso não existe, o link expirou ou o endereço exige login; ao fazer login e reenviar pela extensão do navegador, a Cookie é incluída automaticamente.
+请求超时，可稍后重试。	A solicitação expirou. Tente novamente mais tarde.
+请求的字节范围无效，可尝试重新下载。	O intervalo de bytes solicitado é inválido. Tente baixar novamente.
+服务器限流，请稍后重试或降低连接数。	O servidor está limitando as solicitações. Tente mais tarde ou reduza o número de conexões.
+服务器暂时不可用，稍后重试即可。	O servidor está temporariamente indisponível. Basta tentar de novo mais tarde.
+网络超时，检查网络或稍后重试。	Tempo de rede esgotado. Verifique a rede ou tente novamente mais tarde.
+无法连接服务器，请检查网络、地址或端口。	Não foi possível conectar ao servidor. Verifique a rede, o endereço ou a porta.
+服务器响应异常，可重试或换镜像。	Resposta anormal do servidor. Tente novamente ou use outro espelho.
+可点「继续/重试」从断点继续。	Clique em Retomar/Tentar novamente para continuar do ponto de interrupção.
+排队	Na fila
+下载中	Baixando
+已暂停	Pausado
+已完成	Concluído
+失败	Falhou
+已取消	Cancelado
+HTTP 初始化失败：	Falha ao inicializar HTTP:
+TurboGet 下载管理器	Gerenciador de downloads TurboGet
+新建下载	Novo
+继续	Retomar
+暂停	Pausar
+删除	Excluir
+打开文件	Arquivo
+打开目录	Pasta
+设置	Configurações
+粘贴下载链接…	Cole um link de download…
+下载	Download
+文件	Arquivo
+大小	Tamanho
+进度	Progresso
+速度	Velocidade
+剩余	Restante
+状态	Status
+地址	Endereço
+新建下载(&N)	Novo(&N)
+全部开始(&S)	Iniciar tudo(&S)
+全部暂停(&A)	Pausar tudo(&A)
+继续(&R)	Retomar(&R)
+暂停(&P)	Pausar(&P)
+任务详情(&I)	Detalhes da tarefa(&I)
+删除任务(&D)	Excluir tarefa(&D)
+清除已完成任务(&C)	Limpar tarefas concluídas(&C)
+退出(&X)	Sair(&X)
+任务(&T)	Tarefa(&T)
+检查更新(&U)	Verificar atualizações(&U)
+关于 TurboGet(&A)	Sobre o TurboGet(&A)
+帮助(&H)	Ajuda(&H)
+请输入以 http:// 或 https:// 开头的地址。	Insira um endereço que comece com http:// ou https://.
+保存目录不存在。	A pasta de salvamento não existe.
+请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。	Insira endereços que comecem com http:// ou https:// (separe vários links com espaços ou quebras de linha).
+任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d	Tarefas %d    Baixando %d    Concluídas %d    Velocidade total %ls    API local: %ls%d
+端口 	Porta 
+关闭 	Fechar 
+    失败原因：	    Motivo da falha:
+正在检查更新…	Verificando atualizações…
+正在下载更新… 0%	Baixando atualização… 0%
+更新失败	Falha na atualização
+扩展文件已随本次更新替换。\n\n	Os arquivos da extensão foram substituídos nesta atualização.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	A versão da loja é atualizada automaticamente; no modo desenvolvedor, clique em Recarregar no TurboGet em edge://extensions.\n\n
+现在打开扩展管理页吗？	Abrir a página de extensões agora?
+TurboGet 更新完成	Atualização do TurboGet concluída
+显示主窗口	Mostrar janela principal
+检查更新	Verificar atualizações
+退出	Sair
+系统将在 60 秒后关机（shutdown /a 取消）	O sistema será desligado em 60 segundos (shutdown /a para cancelar)
+系统即将进入睡眠	O sistema entrará em suspensão
+已执行完成动作命令	Comando de ação final executado
+全部任务完成	Todas as tarefas concluídas
+完成动作启动失败	Falha ao iniciar a ação final
+下载完成	Download concluído
+下载失败	Falha no download
+还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？	Ainda há %d tarefas sendo baixadas. Sair vai interromper os downloads (os fragmentos já baixados são mantidos e podem ser retomados). Deseja sair mesmo assim?
+任务详情	Detalhes da tarefa
+继续 / 重试	Retomar / Tentar novamente
+复制地址	Copiar endereço
+关闭	Fechar
+地址： 	Endereço: 
+输出： 	Saída: 
+（运行中解析）	(resolvendo)
+状态： 	Status: 
+大小： 	Tamanho: 
+    已下载： 	    Baixado: 
+速度： 	Velocidade: 
+    剩余： 	    Restante: 
+连接数： 	Conexões: 
+（API 任务）	(tarefa de API)
+分片： 	Fragmentos: 
+自动	Automático
+耗时： 	Duração: 
+（完成后计算）	(calculado ao concluir)
+错误/备注： 	Erro/Observações: 
+建议： 	Sugestão: 
+打开所在目录	Abrir pasta do arquivo
+复制下载地址	Copiar endereço do download
+重新下载	Baixar novamente
+删除任务	Excluir tarefa
+删除任务和文件	Excluir tarefa e arquivo
+同时删除已下载的文件和续传状态？	Excluir também o arquivo baixado e o estado de retomada?
+TurboGet 下载管理器\n版本 	Gerenciador de downloads TurboGet\nVersão 
+\n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nDownload segmentado multiconexão · Retomada · Integração com o navegador
+\n平台：Windows 10/11 x64（win64）	\nPlataforma: Windows 10/11 x64 (win64)
+关于 TurboGet	Sobre o TurboGet
+当前已是最新版本 v	Você já tem a versão mais recente v
+发现新版本 v	Nova versão disponível v
+（当前 v	(atual v
+\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nBaixar e instalar a atualização agora? A atualização vai reiniciar o programa e os arquivos da extensão também serão substituídos.
+发现 TurboGet 更新	Atualização do TurboGet disponível
+正在下载更新… 	Baixando atualização… 
+更新已下载并通过 SHA256 校验。\n\n	A atualização foi baixada e passou na verificação SHA256.\n\n
+程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	O programa será reiniciado para concluir a instalação; os arquivos da extensão também serão substituídos (a versão da loja é atualizada automaticamente, 
+开发者模式请在 edge://extensions 重新加载 TurboGet）。	no modo desenvolvedor, recarregue o TurboGet em edge://extensions).
+更新就绪	Atualização pronta
+下载地址	Endereço do download
+粘贴	Colar
+保存到	Salvar em
+浏览...	Procurar...
+连接数	Conexões
+分片	Fragmentos
+Referer（可选）	Referer (opcional)
+确定	OK
+取消	Cancelar
+选择保存目录	Selecionar pasta de salvamento
+默认下载目录	Pasta de downloads padrão
+默认连接数	Conexões padrão
+同时下载任务数	Downloads simultâneos
+不限制	Sem limite
+启用本地 API（浏览器扩展）	Ativar API local (extensão do navegador)
+端口	Porta
+监视剪贴板中的下载链接	Monitorar links de download na área de transferência
+关闭窗口时最小化到托盘	Minimizar para a bandeja ao fechar a janela
+任务完成后弹出通知	Notificar ao concluir uma tarefa
+代理	Proxy
+限速	Limite
+KiB/s（0=不限，所有连接共用）	KiB/s (0 = sem limite, compartilhado por todas as conexões)
+API 令牌	Token da API
+扩展/脚本填相同值；留空=不校验	Vazio = sem verificação
+全部完成后	Ao concluir
+不执行	Não fazer nada
+关机	Desligar
+睡眠	Suspender
+运行命令	Executar comando
+代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效	No proxy use host:port (vazio = proxy do sistema); mudanças de porta, ativação ou proxy exigem reiniciar
+下载目录不存在。	A pasta de downloads não existe.
+选择默认下载目录	Selecionar pasta de downloads padrão
+本地 API 的开关或端口已修改，重启程序后生效。	A ativação ou a porta da API local mudou; terá efeito após reiniciar o programa.
+跟随系统	Sistema
+界面语言	Idioma

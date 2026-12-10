@@ -1,0 +1,148 @@
+请求格式有误，请检查链接。	Nieprawidłowy format żądania: sprawdź link.
+服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。	Serwer odmówił dostępu: może być wymagane logowanie, Referer lub Cookie; po zalogowaniu wyślij ponownie z rozszerzenia przeglądarki, aby Cookie zostały dołączone automatycznie.
+资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。	Zasób nie istnieje, link wygasł lub adres wymaga logowania; po zalogowaniu wyślij ponownie z rozszerzenia przeglądarki, aby Cookie zostały dołączone automatycznie.
+请求超时，可稍后重试。	Przekroczono czas żądania: spróbuj ponownie później.
+请求的字节范围无效，可尝试重新下载。	Nieprawidłowy zakres bajtów: spróbuj pobrać ponownie.
+服务器限流，请稍后重试或降低连接数。	Serwer ogranicza liczbę żądań: spróbuj później lub zmniejsz liczbę połączeń.
+服务器暂时不可用，稍后重试即可。	Serwer jest tymczasowo niedostępny: spróbuj ponownie później.
+网络超时，检查网络或稍后重试。	Przekroczono czas sieci: sprawdź połączenie lub spróbuj później.
+无法连接服务器，请检查网络、地址或端口。	Nie można połączyć się z serwerem: sprawdź sieć, adres lub port.
+服务器响应异常，可重试或换镜像。	Nieprawidłowa odpowiedź serwera: ponów próbę lub użyj innego serwera.
+可点「继续/重试」从断点继续。	Kliknij «Wznów/Ponów», aby kontynuować od miejsca przerwania.
+排队	W kolejce
+下载中	Pobieranie
+已暂停	Wstrzymano
+已完成	Ukończono
+失败	Błąd
+已取消	Anulowano
+HTTP 初始化失败：	Błąd inicjalizacji HTTP:
+TurboGet 下载管理器	TurboGet Menedżer pobierania
+新建下载	Nowy
+继续	Wznów
+暂停	Pauza
+删除	Usuń
+打开文件	Plik
+打开目录	Folder
+设置	Ustawienia
+粘贴下载链接…	Wklej link do pobrania…
+下载	Pobieranie
+文件	Plik
+大小	Rozmiar
+进度	Postęp
+速度	Prędkość
+剩余	Pozostało
+状态	Stan
+地址	Adres
+新建下载(&N)	Nowy(&N)
+全部开始(&S)	Uruchom wszystkie(&S)
+全部暂停(&A)	Wstrzymaj wszystkie(&A)
+继续(&R)	Wznów(&R)
+暂停(&P)	Pauza(&P)
+任务详情(&I)	Szczegóły zadania(&I)
+删除任务(&D)	Usuń zadanie(&D)
+清除已完成任务(&C)	Wyczyść ukończone zadania(&C)
+退出(&X)	Zakończ(&X)
+任务(&T)	Zadanie(&T)
+检查更新(&U)	Sprawdź aktualizacje(&U)
+关于 TurboGet(&A)	O TurboGet(&A)
+帮助(&H)	Pomoc(&H)
+请输入以 http:// 或 https:// 开头的地址。	Podaj adres zaczynający się od http:// lub https://.
+保存目录不存在。	Folder zapisu nie istnieje.
+请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。	Podaj adres zaczynający się od http:// lub https:// (wiele linków oddziel spacją lub znakiem nowego wiersza).
+任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d	Zadania %d    Pobieranie %d    Ukończone %d    Łączna prędkość %ls    Lokalne API: %ls%d
+端口 	Port 
+关闭 	Zamknij 
+    失败原因：	    Przyczyna błędu:
+正在检查更新…	Sprawdzanie aktualizacji…
+正在下载更新… 0%	Pobieranie aktualizacji… 0%
+更新失败	Aktualizacja nie powiodła się
+扩展文件已随本次更新替换。\n\n	Pliki rozszerzenia zostały zastąpione przez tę aktualizację.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	Wersja ze sklepu aktualizuje się sama; w trybie deweloperskim kliknij „Załaduj ponownie” przy TurboGet na stronie edge://extensions.\n\n
+现在打开扩展管理页吗？	Czy otworzyć teraz stronę zarządzania rozszerzeniami?
+TurboGet 更新完成	TurboGet został zaktualizowany
+显示主窗口	Pokaż okno główne
+检查更新	Sprawdź aktualizacje
+退出	Zakończ
+系统将在 60 秒后关机（shutdown /a 取消）	System wyłączy się za 60 sekund (anuluj poleceniem shutdown /a)
+系统即将进入睡眠	System przechodzi w stan uśpienia
+已执行完成动作命令	Polecenie akcji końcowej zostało wykonane
+全部任务完成	Wszystkie zadania ukończone
+完成动作启动失败	Nie udało się uruchomić akcji końcowej
+下载完成	Pobieranie ukończone
+下载失败	Pobieranie nie powiodło się
+还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？	Trwa pobieranie jeszcze %d zadań. Zamknięcie przerwie pobieranie (pobrane fragmenty zostaną zachowane, wznawianie będzie możliwe). Na pewno zamknąć?
+任务详情	Szczegóły zadania
+继续 / 重试	Wznów / Ponów
+复制地址	Kopiuj adres
+关闭	Zamknij
+地址： 	Adres: 
+输出： 	Dane wyjściowe: 
+（运行中解析）	(ustalane w trakcie działania)
+状态： 	Stan: 
+大小： 	Rozmiar: 
+    已下载： 	    Pobrano: 
+速度： 	Prędkość: 
+    剩余： 	    Pozostało: 
+连接数： 	Połączenia: 
+（API 任务）	(zadanie API)
+分片： 	Fragmenty: 
+自动	Automatycznie
+耗时： 	Czas: 
+（完成后计算）	(obliczany po ukończeniu)
+错误/备注： 	Błąd/uwagi: 
+建议： 	Sugestia: 
+打开所在目录	Otwórz folder
+复制下载地址	Kopiuj adres pobierania
+重新下载	Pobierz ponownie
+删除任务	Usuń zadanie
+删除任务和文件	Usuń zadanie i pliki
+同时删除已下载的文件和续传状态？	Usunąć także pobrane pliki i stan wznawiania?
+TurboGet 下载管理器\n版本 	TurboGet Menedżer pobierania\nWersja 
+\n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nPobieranie segmentowe wielopołączeniowe · Wznawianie od miejsca przerwania · Przejmowanie linków z przeglądarki
+\n平台：Windows 10/11 x64（win64）	\nPlatforma: Windows 10/11 x64 (win64)
+关于 TurboGet	O TurboGet
+当前已是最新版本 v	Masz już najnowszą wersję v
+发现新版本 v	Dostępna nowa wersja v
+（当前 v	(obecna wersja v
+\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nCzy chcesz teraz pobrać i zainstalować aktualizację? Program zostanie uruchomiony ponownie, a pliki rozszerzenia również zostaną zastąpione.
+发现 TurboGet 更新	Dostępna aktualizacja TurboGet
+正在下载更新… 	Pobieranie aktualizacji… 
+更新已下载并通过 SHA256 校验。\n\n	Aktualizacja została pobrana i zweryfikowana przez SHA256.\n\n
+程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	Program zostanie ponownie uruchomiony, aby dokończyć instalację; pliki rozszerzenia również zostaną zastąpione (wersja ze sklepu aktualizuje się sama,
+开发者模式请在 edge://extensions 重新加载 TurboGet）。	w trybie deweloperskim wczytaj TurboGet ponownie na stronie edge://extensions).
+更新就绪	Aktualizacja gotowa
+下载地址	Adres pobierania
+粘贴	Wklej
+保存到	Zapisz w
+浏览...	Przeglądaj...
+连接数	Połączenia
+分片	Fragmenty
+Referer（可选）	Referer (opcjonalnie)
+确定	OK
+取消	Anuluj
+选择保存目录	Wybierz folder zapisu
+默认下载目录	Domyślny folder pobierania
+默认连接数	Domyślna liczba połączeń
+同时下载任务数	Liczba równoczesnych pobrań
+不限制	Bez limitu
+启用本地 API（浏览器扩展）	Włącz lokalne API (rozszerzenie przeglądarki)
+端口	Port
+监视剪贴板中的下载链接	Monitoruj linki do pobrania w schowku
+关闭窗口时最小化到托盘	Przy zamykaniu okna minimalizuj do zasobnika
+任务完成后弹出通知	Powiadamiaj po ukończeniu zadania
+代理	Proxy
+限速	Limit
+KiB/s（0=不限，所有连接共用）	KiB/s (0 = bez limitu, wspólne dla wszystkich połączeń)
+API 令牌	Token API
+扩展/脚本填相同值；留空=不校验	Puste = bez sprawdzania
+全部完成后	Po zakończeniu
+不执行	Nie wykonuj akcji
+关机	Wyłącz komputer
+睡眠	Uśpij komputer
+运行命令	Uruchom polecenie
+代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效	Proxy w formacie host:port (puste = proxy systemowe); zmiany portu, przełączników lub proxy wymagają ponownego uruchomienia
+下载目录不存在。	Folder pobierania nie istnieje.
+选择默认下载目录	Wybierz domyślny folder pobierania
+本地 API 的开关或端口已修改，重启程序后生效。	Zmieniono przełącznik lub port lokalnego API: zadziała po ponownym uruchomieniu programu.
+跟随系统	Systemowy
+界面语言	Język

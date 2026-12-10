@@ -1,0 +1,148 @@
+请求格式有误，请检查链接。	Malformed request; please check the link.
+服务器拒绝访问：可能需要登录、Referer 或 Cookie；登录后从浏览器扩展重新发送会自动带上 Cookie。	Access denied by the server: sign-in, Referer or Cookie may be required; resend from the browser extension after signing in to include cookies automatically.
+资源不存在、链接已失效，或该地址需要登录；登录后从浏览器扩展重新发送会自动带上 Cookie。	The resource does not exist, the link has expired, or the address requires sign-in; resend from the browser extension after signing in to include cookies automatically.
+请求超时，可稍后重试。	The request timed out; try again later.
+请求的字节范围无效，可尝试重新下载。	The requested byte range is invalid; try downloading again.
+服务器限流，请稍后重试或降低连接数。	The server is rate limiting; try again later or reduce the number of connections.
+服务器暂时不可用，稍后重试即可。	The server is temporarily unavailable; try again later.
+网络超时，检查网络或稍后重试。	Network timed out; check the network or try again later.
+无法连接服务器，请检查网络、地址或端口。	Cannot connect to the server; check the network, address or port.
+服务器响应异常，可重试或换镜像。	Unexpected server response; retry or switch to a mirror.
+可点「继续/重试」从断点继续。	Click Resume/Retry to continue from where it stopped.
+排队	Queued
+下载中	Downloading
+已暂停	Paused
+已完成	Completed
+失败	Failed
+已取消	Cancelled
+HTTP 初始化失败：	HTTP initialization failed:
+TurboGet 下载管理器	TurboGet Download Manager
+新建下载	New download
+继续	Resume
+暂停	Pause
+删除	Delete
+打开文件	Open file
+打开目录	Open folder
+设置	Settings
+粘贴下载链接…	Paste a download link…
+下载	Download
+文件	File
+大小	Size
+进度	Progress
+速度	Speed
+剩余	Remaining
+状态	Status
+地址	Address
+新建下载(&N)	New Download(&N)
+全部开始(&S)	Start All(&S)
+全部暂停(&A)	Pause All(&A)
+继续(&R)	Resume(&R)
+暂停(&P)	Pause(&P)
+任务详情(&I)	Task Details(&I)
+删除任务(&D)	Delete Task(&D)
+清除已完成任务(&C)	Clear Completed Tasks(&C)
+退出(&X)	Exit(&X)
+任务(&T)	Task(&T)
+检查更新(&U)	Check for Updates(&U)
+关于 TurboGet(&A)	About TurboGet(&A)
+帮助(&H)	Help(&H)
+请输入以 http:// 或 https:// 开头的地址。	Enter an address starting with http:// or https://.
+保存目录不存在。	The save folder does not exist.
+请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。	Enter addresses starting with http:// or https:// (separate multiple links with spaces or line breaks).
+任务 %d    下载中 %d    已完成 %d    总速度 %ls    本地 API：%ls%d	Tasks %d    Downloading %d    Completed %d    Total speed %ls    Local API: %ls%d
+端口 	Port 
+关闭 	Close 
+    失败原因：	    Failure reason: 
+正在检查更新…	Checking for updates…
+正在下载更新… 0%	Downloading update… 0%
+更新失败	Update failed
+扩展文件已随本次更新替换。\n\n	The extension files were replaced by this update.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	The Store version updates automatically; in developer mode, click Reload for TurboGet at edge://extensions.\n\n
+现在打开扩展管理页吗？	Open the extension management page now?
+TurboGet 更新完成	TurboGet update complete
+显示主窗口	Show main window
+检查更新	Check for updates
+退出	Exit
+系统将在 60 秒后关机（shutdown /a 取消）	The system will shut down in 60 seconds (shutdown /a to cancel)
+系统即将进入睡眠	The system is going to sleep
+已执行完成动作命令	Completion action command executed
+全部任务完成	All tasks completed
+完成动作启动失败	Failed to start the completion action
+下载完成	Download complete
+下载失败	Download failed
+还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？	%d task(s) are still downloading. Exiting will interrupt the downloads (downloaded parts are kept and can be resumed). Exit anyway?
+任务详情	Task details
+继续 / 重试	Resume / Retry
+复制地址	Copy address
+关闭	Close
+地址： 	Address: 
+输出： 	Output: 
+（运行中解析）	(parsed while running)
+状态： 	Status: 
+大小： 	Size: 
+    已下载： 	    Downloaded: 
+速度： 	Speed: 
+    剩余： 	    Remaining: 
+连接数： 	Connections: 
+（API 任务）	(API task)
+分片： 	Segments: 
+自动	Auto
+耗时： 	Elapsed: 
+（完成后计算）	(calculated when done)
+错误/备注： 	Error/Notes: 
+建议： 	Suggestion: 
+打开所在目录	Open containing folder
+复制下载地址	Copy download address
+重新下载	Download again
+删除任务	Delete task
+删除任务和文件	Delete task and file
+同时删除已下载的文件和续传状态？	Also delete the downloaded file and resume state?
+TurboGet 下载管理器\n版本 	TurboGet Download Manager\nVersion 
+\n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nMulti-connection segmented downloads · Resume support · Browser integration
+\n平台：Windows 10/11 x64（win64）	\nPlatform: Windows 10/11 x64 (win64)
+关于 TurboGet	About TurboGet
+当前已是最新版本 v	You are running the latest version v
+发现新版本 v	New version available v
+（当前 v	(current v
+\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nDownload and update now? The update restarts the app and replaces the extension files too.
+发现 TurboGet 更新	TurboGet update available
+正在下载更新… 	Downloading update… 
+更新已下载并通过 SHA256 校验。\n\n	The update was downloaded and passed SHA256 verification.\n\n
+程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	The app will restart to complete the installation; the extension files are replaced too (the Store version updates automatically, 
+开发者模式请在 edge://extensions 重新加载 TurboGet）。	in developer mode, click Reload for TurboGet at edge://extensions).
+更新就绪	Update ready
+下载地址	Download address
+粘贴	Paste
+保存到	Save to
+浏览...	Browse...
+连接数	Connections
+分片	Segments
+Referer（可选）	Referer (optional)
+确定	OK
+取消	Cancel
+选择保存目录	Choose save folder
+默认下载目录	Default download folder
+默认连接数	Default connections
+同时下载任务数	Concurrent downloads
+不限制	Unlimited
+启用本地 API（浏览器扩展）	Enable local API (browser extension)
+端口	Port
+监视剪贴板中的下载链接	Watch the clipboard for download links
+关闭窗口时最小化到托盘	Minimize to tray when closing the window
+任务完成后弹出通知	Show a notification when a task completes
+代理	Proxy
+限速	Limit
+KiB/s（0=不限，所有连接共用）	KiB/s (0 = unlimited, shared by all connections)
+API 令牌	API token
+扩展/脚本填相同值；留空=不校验	Empty = no check
+全部完成后	When done
+不执行	Do nothing
+关机	Shut down
+睡眠	Sleep
+运行命令	Run command
+代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效	Enter host:port for the proxy (leave empty to use the system proxy); port/switch/proxy changes apply after a restart
+下载目录不存在。	The download folder does not exist.
+选择默认下载目录	Choose default download folder
+本地 API 的开关或端口已修改，重启程序后生效。	The local API switch or port was changed; it takes effect after restarting the app.
+跟随系统	System default
+界面语言	Interface language
