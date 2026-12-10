@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [0.9.0-demo] - 2026-12-10
+
+**可靠性收尾：安全续传、代理/Cookie、API 令牌；调度补限速、动态细分与基准报告。**
+
+### Added
+
+- 安全续传（ETag/If-Range）：`.tgstate` 记录 ETag / Last-Modified；续传前比对验证器，资源已变则拒绝并提示 `--force`；分片请求携带 `If-Range`，服务器返回 200（验证器不匹配）时立即报错，绝不把新旧内容拼进同一个文件
+- 限速：CLI `--limit <KiB/s>`、GUI 设置「限速」、API `limit=`；serve 的 `--limit` 作为任务默认值；按精确排程共享令牌，多连接合计不超限；HLS 分段同样受限
+- 代理：CLI / `serve` 的 `--proxy host:port`（可带 `http://` 前缀，留空沿用系统代理）、GUI 设置 `proxy=`；WinHTTP 会话级代理，对该会话所有请求生效
+- Cookie：CLI `--cookie "a=b; c=d"`、API `cookie=`（等价于 `header=Cookie: ...` 的便捷写法）
+- 本地 API 令牌：`serve --token <s>`、GUI 设置「API 令牌」；启用后所有 API 调用必须附 `token=<s>`，否则返回 401；扩展弹窗底部新增「令牌」输入框，自动附加到每个请求
+- 动态细分：worker 领到宽区间且队列已空时，把剩余区间折半放回队列交给空闲连接；一个 chunk 可由多个子区间拼完（状态文件仍按整 chunk 记录，续传不受影响）
+- `tests/bench_report.py`：连接数 × 分片 × 限速矩阵，输出 Markdown 报告（`docs/bench-report.md`）
+
+### Changed
+
+- 测试 22 → 27：新增「资源变更拒绝续传」「限速生效」「API 令牌」「动态细分」「HTTP 代理转发」五个用例
+- 扩展 0.9.0：弹窗新增令牌输入；所有本地 API 请求自动附带 `token`
+- GUI 设置新增 代理 / 限速 / API 令牌 三行（改动需重启程序生效）；quickstart、README、STATUS、ROADMAP 同步
+
 ## [0.8.1-demo] - 2026-12-10
 
 **措辞清理：移除全部 IDM 品牌引用，功能不变。**

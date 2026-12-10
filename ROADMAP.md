@@ -22,10 +22,10 @@
 - [x] GUI 设置与体验：`TurboGet.ini`、同时任务数、剪贴板监视、关闭到托盘、托盘菜单、失败原因状态栏
 - [x] GUI 内置本地 API（8765），浏览器扩展可直接投递任务
 - [x] Makefile 一次构建 CLI + GUI；GUI 图标资源与静态链接
-- [ ] 动态细分（顺延 0.5）：worker 领到大片时，若队列空且自身进度落后，把剩余区间折半放回队列
+- [x] 动态细分（0.9.0）：worker 领到宽区间且队列已空时，把剩余区间折半放回队列，chunk 可由多个子区间拼完
 - [ ] 连接数自适应（顺延 0.5）：`--threads-min/--threads-max`，按吞吐与错误率增减；硬上限 32
-- [ ] 全局限速 `--limit <KiB/s>`（顺延 0.5）：令牌桶，所有 worker 共享
-- [ ] `tests/bench_report.py`（顺延 0.5）：矩阵（1/2/4/8/16 连接 × 分片 256K/1M/4M × 限速/不限速），输出 Markdown 表
+- [x] 全局限速 `--limit <KiB/s>`（0.9.0）：共享排程令牌桶，所有 worker 合计不超限（HLS 同样受限）
+- [x] `tests/bench_report.py`（0.9.0）：矩阵（连接数 × 分片 × 限速），输出 Markdown 表（docs/bench-report.md）
 - [x] 验收：16/16 用例全过；16 MiB/2 MiB-per-conn 场景 8 连接 6.8x（≥5x）；GUI 手动验收通过
 
 ## 0.4.5 GUI 与 API 任务表合并（已完成，v0.4.5-demo）
@@ -83,18 +83,19 @@
 主题：断点续传的语义正确性、错误分类、代理与安全；并收尾 GUI 与调度遗留项。
 
 - [ ] 并发收尾：多任务输出名预留的跨进程版本（GUI + 独立 serve 同时运行时）
-- [ ] 动态细分（0.4 顺延）：worker 领到大片时，若队列空且自身进度落后，把剩余区间折半放回队列
-- [ ] 连接数自适应（0.4 顺延）：`--threads-min/--threads-max`；全局限速 `--limit <KiB/s>`
-- [ ] `tests/bench_report.py`（0.4 顺延）：连接数 × 分片 × 限速矩阵，输出 Markdown 表
+- [x] 动态细分（0.9.0）：区间折半工作窃取，缩短短板尾延迟
+- [ ] 连接数自适应：`--threads-min/--threads-max`
+- [x] 全局限速 `--limit <KiB/s>`（0.9.0）
+- [x] `tests/bench_report.py`（0.9.0）：连接数 × 分片 × 限速矩阵，输出 Markdown 表
 
-- [ ] ETag / Last-Modified 记录进状态文件；续传发 `If-Range`，资源变化时拒绝续传并明确提示
-- [ ] 重试分类：4xx 不重试（408/429 除外）；429 尊重 `Retry-After`；5xx/超时指数退避
-- [ ] 代理：`--proxy host:port` / 环境变量；README 补 WinHTTP 代理说明
-- [ ] Cookie：`--cookie` 与 API `cookie=`；扩展可选 `chrome.cookies` 转发（新增权限需用户确认）
-- [ ] 本地 API 安全：启动 token（`--token`，扩展面板可配）；CORS 收紧到扩展来源；拒绝非本机来源
+- [x] ETag / Last-Modified 记录进状态文件；续传发 `If-Range`，资源变化时拒绝续传并明确提示（0.9.0）
+- [x] 重试分类：4xx 不重试（408/429 除外）；429 尊重 `Retry-After`；5xx/超时指数退避（0.5.2）
+- [x] 代理：`--proxy host:port`（0.9.0，CLI/serve/GUI；环境变量不读取，回环地址 WinHTTP 自动绕过）
+- [x] Cookie：`--cookie` 与 API `cookie=`（0.9.0）；扩展 `chrome.cookies` 转发未做
+- [x] 本地 API 安全：启动 token（`--token`，扩展面板可配，0.9.0）；CORS 收紧到扩展来源仍待做（token 走查询参数以免预检）
 - [ ] 安全测试：`output=../` 路径穿越、header 注入、超长 URL、任务 ID 越权
 - [ ] HTTP/2 与 IPv6 实测；chunked（未知长度）不可续传的文档化
-- [ ] 验收：新增「下载中资源被替换」「429 退避」「token 拒绝」用例
+- [x] 验收：新增「下载中资源被替换」「限速」「token 拒绝」「动态细分」「代理转发」用例（0.9.0，27/27）
 
 ## 0.6.0 视频抓取（已完成，v0.6.0-demo）
 

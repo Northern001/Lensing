@@ -19,6 +19,10 @@ TurboGet {{VERSION}} 免安装包（Windows x64）
 2) 本地服务（给浏览器扩展用）
    双击 start-server.bat（可把下载目录作为参数，如：start-server.bat D:\Downloads）
    默认端口 8765，窗口保持打开。GUI 内置同样的 API，二选一即可。
+   可选参数（写在 bat 里或直接命令行）：
+     --limit 4096     所有任务合计限速 KiB/s
+     --proxy host:port  走代理下载
+     --token mySecret   要求 API 调用携带令牌（扩展弹窗底部填同值）
 
 3) 安装浏览器扩展（Edge 或 Chrome）
    Edge:   edge://extensions  -> 打开“开发人员模式” -> “加载解压缩的扩展” -> 选择 browser-extension 目录
@@ -27,10 +31,11 @@ TurboGet {{VERSION}} 免安装包（Windows x64）
 
 4) 命令行（可选）
    turboget.exe <url> [-o 文件] [-t 连接数] [-c 分片KiB] [--header "K: V"]
+                    [--limit KiB/s] [--proxy host:port] [--cookie "a=b"]
 
 注意
    - 仅 Windows 10/11 x64；程序为静态链接，无需安装运行时
    - 与其它浏览器接管扩展二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
-   - GUI 任务列表只在内存中（重启不保留）；浏览器扩展的任务暂不显示在 GUI 列表
+   - GUI 任务列表会保存到 TurboGet.tasks，重启后保留；扩展任务也显示在同一列表
    - 详细说明见 README.md 与 browser-extension/README.md

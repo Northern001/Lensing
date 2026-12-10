@@ -137,6 +137,9 @@ struct Config {
     bool clipboardWatch = false;
     bool closeToTray = true;
     bool notifyDone = true;  // completion toast; on by default, can be disabled
+    std::wstring proxy;       // empty = system proxy; "host:port" otherwise
+    int limitKiB = 0;         // global speed cap; 0 = unlimited
+    std::string apiToken;     // when set, local API calls need token=<value>
     int winX = -1, winY = -1, winW = 0, winH = 0;  // last window position/size
 };
 
@@ -265,6 +268,9 @@ Config LoadConfig() {
         else if (key == "clipboardWatch") c.clipboardWatch = val == "1";
         else if (key == "closeToTray") c.closeToTray = val == "1";
         else if (key == "notifyDone") c.notifyDone = val == "1";
+        else if (key == "proxy") c.proxy = util::U82W(val);
+        else if (key == "limit") c.limitKiB = std::max(0, std::min(1024 * 1024, atoi(val.c_str())));
+        else if (key == "apiToken") c.apiToken = val;
         else if (key == "winX") c.winX = atoi(val.c_str());
         else if (key == "winY") c.winY = atoi(val.c_str());
         else if (key == "winW") c.winW = atoi(val.c_str());
@@ -285,6 +291,9 @@ void SaveConfig(const Config& c) {
     out << "clipboardWatch=" << (c.clipboardWatch ? 1 : 0) << "\n";
     out << "closeToTray=" << (c.closeToTray ? 1 : 0) << "\n";
     out << "notifyDone=" << (c.notifyDone ? 1 : 0) << "\n";
+    out << "proxy=" << util::W2U8(c.proxy) << "\n";
+    out << "limit=" << c.limitKiB << "\n";
+    out << "apiToken=" << c.apiToken << "\n";
     out << "winX=" << c.winX << "\n";
     out << "winY=" << c.winY << "\n";
     out << "winW=" << c.winW << "\n";
@@ -655,7 +664,7 @@ int App::Run(HINSTANCE hInst, int show) {
 
     {
         std::string herr;
-        if (!http_.Init(herr)) {
+        if (!http_.Init(herr, cfg_.proxy)) {
             std::wstring m = L"HTTP 初始化失败：" + util::U82W(herr);
             GuiLog(m.c_str());
             MessageBoxW(nullptr, m.c_str(), L"TurboGet", MB_OK | MB_ICONERROR);
@@ -960,7 +969,7 @@ void App::Layout() {
 void App::StartApiServer() {
     if (!cfg_.apiEnabled) return;
     std::string err;
-    if (!apiHttp_.Init(err)) return;
+    if (!apiHttp_.Init(err, cfg_.proxy)) return;
     tg::ServeOptions so;
     so.port = cfg_.port;
     so.downloadDir = cfg_.dir;
@@ -968,6 +977,8 @@ void App::StartApiServer() {
     so.chunkSize = 0;
     so.maxConcurrent = cfg_.maxConcurrent;
     so.queueExternally = true;
+    so.token = cfg_.apiToken;
+    so.limitBytesPerSec = (uint64_t)cfg_.limitKiB * 1024;
     apiHandle_ = tg::StartApiServer(apiHttp_, so);
 }
 
@@ -1181,6 +1192,7 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     o.chunkSize = t->chunkSize;
     o.quiet = true;
     o.autoRename = true;  // 避免覆盖同名文件；续传时 outputPath 已固定，不受影响
+    o.limitBytesPerSec = (uint64_t)cfg_.limitKiB * 1024;
     o.extraHeaders = t->headers;
     std::weak_ptr<GuiTask> weak = t;
     o.onProgress = [weak](uint64_t done, uint64_t total) {
@@ -2808,6 +2820,7 @@ struct SettingsDlgData {
     HWND hwnd = nullptr, eDir = nullptr, ePort = nullptr;
     HWND cThreads = nullptr, cMax = nullptr, chkApi = nullptr, chkClip = nullptr, chkTray = nullptr;
     HWND chkNotify = nullptr;
+    HWND eProxy = nullptr, eLimit = nullptr, eToken = nullptr;
     HFONT font = nullptr;
 };
 
@@ -2908,14 +2921,26 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(d->chkNotify, BM_SETCHECK, d->cfg.notifyDone ? BST_CHECKED : BST_UNCHECKED,
                          0);
 
-            label(L"修改 API 端口/开关后需重启程序生效", 16, 310, 400);
+            label(L"代理", 16, 312, 40);
+            d->eProxy = edit(2110, 60, 308, 380, d->cfg.proxy);
+
+            label(L"限速", 16, 350, 40);
+            d->eLimit = edit(2111, 60, 346, 60, std::to_wstring(d->cfg.limitKiB));
+            label(L"KiB/s（0=不限，所有连接共用）", 130, 350, 380);
+
+            label(L"API 令牌", 16, 388, 70);
+            d->eToken = edit(2112, 92, 384, 200, util::U82W(d->cfg.apiToken));
+            label(L"扩展/脚本填相同值；留空=不校验", 302, 388, 250);
+
+            label(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效", 16, 424,
+                  520);
 
             HWND ok = CreateWindowExW(0, L"BUTTON", L"确定",
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                      S(340), S(348), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      S(340), S(452), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
             HWND cancel = CreateWindowExW(0, L"BUTTON", L"取消",
-                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(348),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP, S(440), S(452),
                                           S(90), S(32), h, (HMENU)IDCANCEL, inst, nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
             return 0;
@@ -2948,6 +2973,12 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     SendMessageW(d->chkTray, BM_GETCHECK, 0, 0) == BST_CHECKED;
                 d->cfg.notifyDone =
                     SendMessageW(d->chkNotify, BM_GETCHECK, 0, 0) == BST_CHECKED;
+                GetWindowTextW(d->eProxy, buf, 2048);
+                d->cfg.proxy = TrimW(buf);
+                GetWindowTextW(d->eLimit, buf, 2048);
+                d->cfg.limitKiB = std::max(0, std::min(1024 * 1024, _wtoi(buf)));
+                GetWindowTextW(d->eToken, buf, 2048);
+                d->cfg.apiToken = util::W2U8(TrimW(buf));
                 d->ok = true;
                 DestroyWindow(h);
                 return 0;
@@ -3000,7 +3031,7 @@ bool ShowSettingsDialog(App& app) {
     d.cfg = app.Cfg();
     RECT pr;
     GetWindowRect(app.Hwnd(), &pr);
-    int w = S(560), h = S(440);
+    int w = S(560), h = S(498);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetSettingsDlg",

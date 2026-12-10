@@ -28,6 +28,7 @@ class Scenario:
         self.keepalive = False      # if True, do not close after each response
         self.disposition = ""       # Content-Disposition sent with every file
         self.content_type = ""      # override Content-Type (optional)
+        self.etag = ""              # ETag header; enables If-Range semantics
         self.lock = threading.Lock()
         self.attempts = {}          # range start -> request count
 
@@ -69,6 +70,11 @@ class Handler(BaseHTTPRequestHandler):
 
         start = end = None
         range_header = self.headers.get("Range")
+        # If-Range semantics: when the validator does not match, ignore the
+        # Range header and send the whole (current) body with a 200.
+        if range_header and sc.etag and self.headers.get("If-Range"):
+            if self.headers.get("If-Range") != sc.etag:
+                range_header = None
         if range_header and sc.mode == "ranges":
             m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
             if m and (m.group(1) or m.group(2)):
@@ -166,6 +172,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", sc.disposition)
         if sc.content_type:
             self.send_header("Content-Type", sc.content_type)
+        if sc.etag:
+            self.send_header("ETag", sc.etag)
 
     def _stream(self, f, n, drop=False):
         sc = self.server.scenario

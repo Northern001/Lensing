@@ -1,23 +1,29 @@
 // TurboGet browser bridge: hands URLs to the local TurboGet serve API.
 // Works in Edge and Chrome (Manifest V3).
 
-const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false };
+const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false, token: "" };
 
 async function getSettings() {
   const stored = await chrome.storage.sync.get(DEFAULTS);
   return { ...DEFAULTS, ...stored };
 }
 
-async function apiBase() {
+// Builds an API URL with the optional access token (serve --token / GUI 设置).
+async function apiUrl(path, params) {
   const s = await getSettings();
-  return `http://127.0.0.1:${s.port}`;
+  const u = new URL(`http://127.0.0.1:${s.port}${path}`);
+  if (params) {
+    for (const [k, v] of params) u.searchParams.append(k, v);
+  }
+  if (s.token) u.searchParams.set("token", s.token);
+  return u.toString();
 }
 
 async function serverOnline(timeoutMs = 1500) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(`${await apiBase()}/api/ping`, {
+    const res = await fetch(await apiUrl("/api/ping"), {
       signal: controller.signal,
       cache: "no-store",
     });
@@ -33,7 +39,7 @@ const BADGE_ALARM = "tg-badge";
 
 async function listActiveTasks() {
   try {
-    const res = await fetch(`${await apiBase()}/api/tasks`, { cache: "no-store" });
+    const res = await fetch(await apiUrl("/api/tasks"), { cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     return (data.tasks || []).filter((t) => t.state === "running" || t.state === "queued");
@@ -82,13 +88,13 @@ function notify(title, message) {
 
 async function sendDownload(url, options = {}) {
   const s = await getSettings();
-  const params = new URLSearchParams();
-  params.set("url", url);
-  params.set("threads", String(options.threads ?? s.threads));
-  params.set("chunk", String(options.chunkKiB ?? s.chunkKiB));
-  if (options.referer) params.append("header", "Referer: " + options.referer);
-  if (options.force) params.set("force", "1");
-  const res = await fetch(`${await apiBase()}/api/download?${params.toString()}`);
+  const params = [];
+  params.push(["url", url]);
+  params.push(["threads", String(options.threads ?? s.threads)]);
+  params.push(["chunk", String(options.chunkKiB ?? s.chunkKiB)]);
+  if (options.referer) params.push(["header", "Referer: " + options.referer]);
+  if (options.force) params.push(["force", "1"]);
+  const res = await fetch(await apiUrl("/api/download", params));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || "API error");

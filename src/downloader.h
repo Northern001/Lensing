@@ -21,6 +21,7 @@ struct DownloadOptions {
     bool force = false;
     bool quiet = false;
     bool autoRename = false;   // on collision append " (n)" instead of failing
+    uint64_t limitBytesPerSec = 0;  // aggregate speed cap, 0 = unlimited
     HeaderList extraHeaders;
     // Optional live feedback (background API mode). Called from worker threads.
     std::function<void(uint64_t done, uint64_t total)> onProgress;

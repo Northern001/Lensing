@@ -11,3 +11,4 @@ TurboGet.ini
 gui.log
 *.d
 TurboGet.tasks
+tests/_work_bench/

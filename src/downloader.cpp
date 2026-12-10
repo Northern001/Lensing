@@ -19,6 +19,7 @@
 #include "progress.h"
 #include "filename.h"
 #include "hls.h"
+#include "ratelimit.h"
 #include "sha256.h"
 #include "util.h"
 
@@ -56,6 +57,8 @@ void EnsureCtrlHandler() {
 //   size <total bytes>
 //   chunk <chunk bytes>
 //   count <chunk count>
+//   etag <opaque validator>     (optional; used to detect changed resources)
+//   mtime <http-date>           (optional fallback validator)
 //   c12;            <- one completed-chunk record per line (';' terminator so
 //   c13;               a line torn by a crash is simply ignored)
 // ---------------------------------------------------------------------------
@@ -68,6 +71,8 @@ struct StateData {
     StateStatus status = StateStatus::None;
     std::string error;
     std::vector<uint64_t> done;
+    std::string etag;   // UTF-8 validator captured when the state was written
+    std::string mtime;  // UTF-8 Last-Modified fallback
 };
 
 std::wstring StatePathOf(const std::wstring& out) { return out + L".tgstate"; }
@@ -160,6 +165,10 @@ StateData ReadState(const std::wstring& path, const std::string& urlUtf8, uint64
             haveChunk = util::ParseU64(line.substr(6), sChunk);
         } else if (line.rfind("count ", 0) == 0) {
             haveCount = util::ParseU64(line.substr(6), sCount);
+        } else if (line.rfind("etag ", 0) == 0) {
+            st.etag = line.substr(5);
+        } else if (line.rfind("mtime ", 0) == 0) {
+            st.mtime = line.substr(6);
         } else if (line.size() >= 3 && line.front() == 'c' && line.back() == ';') {
             uint64_t idx = 0;
             if (util::ParseU64(line.substr(1, line.size() - 2), idx) && idx < chunkCount)
@@ -284,7 +293,8 @@ uint64_t ChooseAutoChunk(const ProbeResult& pr, const DownloadOptions& opt, Http
 }
 
 bool WriteStateHeader(const std::wstring& path, const std::string& urlUtf8, uint64_t size,
-                      uint64_t chunkSize, uint64_t chunkCount) {
+                      uint64_t chunkSize, uint64_t chunkCount, const std::string& etag,
+                      const std::string& mtime) {
     std::ofstream out(fs::path(path), std::ios::binary | std::ios::trunc);
     if (!out) return false;
     out << kStateMagic << "\n";
@@ -292,6 +302,8 @@ bool WriteStateHeader(const std::wstring& path, const std::string& urlUtf8, uint
     out << "size " << size << "\n";
     out << "chunk " << chunkSize << "\n";
     out << "count " << chunkCount << "\n";
+    if (!etag.empty()) out << "etag " << etag << "\n";
+    if (!mtime.empty()) out << "mtime " << mtime << "\n";
     out.flush();
     return (bool)out;
 }
@@ -382,6 +394,15 @@ DownloadResult Downloader::Run() {
         return res;
     }
 
+    // ---- Speed limit ---------------------------------------------------------
+    RateLimiter limiter(opt_.limitBytesPerSec);
+    if (limiter.active()) {
+        char buf[160];
+        snprintf(buf, sizeof(buf), "[TurboGet] Limit: %s (all connections)",
+                 util::FormatSpeed((double)opt_.limitBytesPerSec).c_str());
+        PrintLine(buf);
+    }
+
     // ---- Fallback: server ignores Range --------------------------------------
     if (!pr.rangeSupported || !pr.hasSize) {
         PrintLine("[TurboGet] Fallback: byte ranges unavailable; using one connection (no resume).");
@@ -421,6 +442,7 @@ DownloadResult Downloader::Run() {
                 file.write(data, (std::streamsize)n);
                 if (!file) return false;
                 written.fetch_add(n);
+                limiter.Consume(n, abortFlag);
                 return true;
             },
             abortFlag, err, opt_.extraHeaders);
@@ -495,6 +517,35 @@ DownloadResult Downloader::Run() {
         PrintLine("[TurboGet] Note: previous partial data missing, restarting from scratch.");
     }
 
+    // Safe resume: the state file records the ETag / Last-Modified seen when
+    // the download started. If the current probe disagrees, the resource was
+    // replaced and mixing old bytes with new would corrupt the result.
+    std::wstring ifRange;
+    const std::string prEtagU8 = util::W2U8(pr.etag);
+    const std::string prMtimeU8 = util::W2U8(pr.lastModified);
+    if (st.status == StateStatus::Valid && outExists && !opt_.force) {
+        bool changed = false;
+        if (!st.etag.empty() && !prEtagU8.empty())
+            changed = st.etag != prEtagU8;
+        else if (!st.mtime.empty() && !prMtimeU8.empty())
+            changed = st.mtime != prMtimeU8;
+        if (changed) {
+            res.error =
+                "remote file changed since the partial download (ETag/Last-Modified mismatch); "
+                "use --force to restart from scratch";
+            res.exitCode = 2;
+            stamp();
+            return res;
+        }
+        if (!st.etag.empty())
+            ifRange = util::U82W(st.etag);
+        else if (!st.mtime.empty())
+            ifRange = util::U82W(st.mtime);
+        if (!ifRange.empty())
+            PrintLine("[TurboGet] Resume: sending If-Range (" +
+                      (st.etag.empty() ? std::string("Last-Modified") : std::string("ETag")) + ")");
+    }
+
     bool fresh = opt_.force || st.status != StateStatus::Valid || !outExists;
 
     if (fresh) {
@@ -514,7 +565,8 @@ DownloadResult Downloader::Run() {
             stamp();
             return res;
         }
-        if (!WriteStateHeader(statePathW, opt_.urlUtf8, size, chunkSize, chunkCount)) {
+        if (!WriteStateHeader(statePathW, opt_.urlUtf8, size, chunkSize, chunkCount, prEtagU8,
+                              prMtimeU8)) {
             res.error = "cannot write resume state file";
             res.exitCode = 1;
             stamp();
@@ -546,9 +598,23 @@ DownloadResult Downloader::Run() {
         }
     }
 
-    std::deque<uint64_t> queue;
+    // Work items are byte ranges, not whole chunks: a worker that runs out of
+    // queued work can split its range in half and hand the tail to a peer, so
+    // the last chunk is no longer downloaded by a single connection.
+    struct SubTask {
+        uint64_t chunk = 0;
+        uint64_t start = 0;
+        uint64_t end = 0;
+    };
+    std::deque<SubTask> queue;
+    std::vector<uint64_t> chunkRemain((size_t)chunkCount, 0);
     for (uint64_t i = 0; i < chunkCount; ++i)
-        if (!doneFlag[(size_t)i]) queue.push_back(i);
+        if (!doneFlag[(size_t)i]) {
+            uint64_t s = i * chunkSize;
+            uint64_t e = std::min(s + chunkSize, size) - 1;
+            queue.push_back({i, s, e});
+            chunkRemain[(size_t)i] = e - s + 1;
+        }
 
     int workers = (int)std::min<uint64_t>((uint64_t)std::max(1, opt_.threads),
                                           std::max<uint64_t>(1, (uint64_t)queue.size()));
@@ -586,6 +652,7 @@ DownloadResult Downloader::Run() {
     std::mutex stateMutex;
     std::atomic<uint64_t> bytesDone{doneBytes};
     std::atomic<uint64_t> chunksDone{doneChunks};
+    std::atomic<uint64_t> splits{0};
 
     g_cancelPtr = &abortFlag;
 
@@ -597,15 +664,28 @@ DownloadResult Downloader::Run() {
         }
         for (;;) {
             if (abortFlag.load() || fatalFlag.load()) return;
-            uint64_t idx = 0;
+            SubTask task;
+            bool have = false;
             {
                 std::lock_guard<std::mutex> lk(queueMutex);
-                if (queue.empty()) return;
-                idx = queue.front();
-                queue.pop_front();
+                if (!queue.empty()) {
+                    task = queue.front();
+                    queue.pop_front();
+                    have = true;
+                    // Queue ran dry and this range is wide: split it so an
+                    // idle peer can work on the tail (dynamic subdivision).
+                    uint64_t len = task.end - task.start + 1;
+                    if (queue.empty() && len >= 1024 * 1024) {
+                        uint64_t mid = task.start + len / 2;
+                        queue.push_back({task.chunk, mid, task.end});
+                        task.end = mid - 1;
+                        splits.fetch_add(1);
+                    }
+                }
             }
-            const uint64_t start = idx * chunkSize;
-            const uint64_t end = std::min(start + chunkSize, size) - 1;
+            if (!have) return;
+            const uint64_t start = task.start;
+            const uint64_t end = task.end;
 
             bool chunkOk = false;
             bool permanent = false;
@@ -640,15 +720,20 @@ DownloadResult Downloader::Run() {
                         }
                         written += n;
                         bytesDone.fetch_add(n);
+                        limiter.Consume(n, abortFlag);
                         return true;
                     },
-                    abortFlag, err, opt_.extraHeaders, &retryAfter);
+                    abortFlag, err, opt_.extraHeaders, &retryAfter, ifRange);
                 if (ok) {
                     chunkOk = true;
                     break;
                 }
                 if (written > 0) bytesDone.fetch_sub(written);
                 lastErr = err;
+                if (err.find("remote file changed") != std::string::npos) {
+                    setFatal("remote file changed during the download; use --force to restart");
+                    return;
+                }
                 if (writeFailed) {
                     setFatal("local write error: " + err);
                     return;
@@ -667,7 +752,7 @@ DownloadResult Downloader::Run() {
                 if (permanent)
                     setFatal(lastErr);
                 else
-                    setFatal("chunk " + std::to_string(idx) + " failed after " +
+                    setFatal("chunk " + std::to_string(task.chunk) + " failed after " +
                              std::to_string(opt_.retries) + " retries: " + lastErr);
                 return;
             }
@@ -678,14 +763,20 @@ DownloadResult Downloader::Run() {
             }
             {
                 std::lock_guard<std::mutex> lk(stateMutex);
-                stateOut << 'c' << idx << ";\n";
-                stateOut.flush();
-                if (!stateOut) {
-                    setFatal("failed to persist resume state");
-                    return;
+                uint64_t expect = end - start + 1;
+                uint64_t& remain = chunkRemain[(size_t)task.chunk];
+                remain = remain >= expect ? remain - expect : 0;
+                if (remain == 0) {
+                    // Whole chunk covered (possibly by several split ranges).
+                    stateOut << 'c' << task.chunk << ";\n";
+                    stateOut.flush();
+                    if (!stateOut) {
+                        setFatal("failed to persist resume state");
+                        return;
+                    }
+                    chunksDone.fetch_add(1);
                 }
             }
-            chunksDone.fetch_add(1);
         }
     };
 
@@ -711,6 +802,12 @@ DownloadResult Downloader::Run() {
     g_cancelPtr = nullptr;
     prog.Finish(bytesDone.load());
     if (opt_.onProgress) opt_.onProgress(bytesDone.load(), size);
+    if (splits.load() > 0) {
+        char buf[128];
+        snprintf(buf, sizeof(buf), "[TurboGet] Dynamic split: +%llu parallel ranges",
+                 (unsigned long long)splits.load());
+        PrintLine(buf);
+    }
 
     stateOut.flush();
     stateOut.close();

@@ -17,6 +17,7 @@
 #include <sstream>
 #include <vector>
 
+#include "ratelimit.h"
 #include "sha256.h"
 #include "util.h"
 
@@ -525,6 +526,7 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
                             : 0;
     if (opt.onProgress) opt.onProgress(0, estimate);
     uint64_t firstSize = 0;
+    RateLimiter limiter(opt.limitBytesPerSec);
 
     auto fetchOne = [&](const std::string& segUrl, bool hasRange, uint64_t off, uint64_t len,
                         const std::vector<unsigned char>& dataIv, std::vector<unsigned char>& data,
@@ -549,6 +551,7 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
             return res;
         }
         file.write((const char*)data.data(), (std::streamsize)data.size());
+        limiter.Consume(data.size(), cancel);
         done += data.size();
     }
 
@@ -583,6 +586,7 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
             stamp();
             return res;
         }
+        limiter.Consume(data.size(), cancel);
         if (i == 0 && data.size() > firstSize) firstSize = data.size();
         done += data.size();
         if (estimate == 0 && firstSize > 0)

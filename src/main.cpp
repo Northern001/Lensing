@@ -29,6 +29,9 @@ void PrintUsage() {
         "  -t, --threads <n>        Parallel connections, 1-32 (default 8)\n"
         "  -c, --chunk-size <KiB>   Chunk size in KiB, 16-65536 (default 1024)\n"
         "      --retries <n>        Retries per chunk, 0-20 (default 5)\n"
+        "      --limit <KiB/s>      Global speed cap for this task, 0 = off\n"
+        "      --proxy <host:port>  HTTP proxy (default: system proxy settings)\n"
+        "      --cookie \"a=b; c=d\"  Cookie header for the request\n"
         "      --expect-sha256 <h>  Verify the SHA-256 of the result\n"
         "      --header \"K: V\"      Extra request header (repeatable, e.g. Referer)\n"
         "  -f, --force              Overwrite existing file / restart fresh\n"
@@ -40,6 +43,8 @@ void PrintUsage() {
         "Serve mode (browser integration):\n"
         "      --port <n>           Local API port (default 8765, loopback only)\n"
         "      --dir <path>         Download directory (default: %USERPROFILE%\\Downloads)\n"
+        "      --token <text>       Require token=<text> on every API call\n"
+        "      --limit <KiB/s>      Default speed cap for API tasks, 0 = off\n"
         "  API: /api/ping, /api/download, /api/tasks, /api/tasks/<id>, .../cancel\n"
         "\n"
         "Exit codes:\n"
@@ -88,15 +93,19 @@ int RunMain(int argc, wchar_t** argv) {
     int threads = 8;
     int chunkKiB = 0;
     int retries = 5;
+    int limitKiB = 0;
     std::string expectSha;
     bool force = false;
     bool quiet = false;
+    std::wstring proxy;
+    std::string cookieVal;
     tg::HeaderList extraHeaders;
     bool serveMode = false;
     bool checkUpdate = false;
     bool applyUpdate = false;
     int servePort = 8765;
     std::wstring serveDir;
+    std::string apiToken;
 
     for (int i = 1; i < argc; ++i) {
         std::wstring arg = argv[i];
@@ -154,6 +163,40 @@ int RunMain(int argc, wchar_t** argv) {
                 return 1;
             }
             retries = ClampInt(_wtoi(v.c_str()), 0, 20);
+        } else if (key == L"--limit") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            limitKiB = ClampInt(_wtoi(v.c_str()), 0, 1024 * 1024);
+        } else if (key == L"--proxy") {
+            if (!takeValue(proxy)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+        } else if (key == L"--cookie") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            cookieVal = util::W2U8(v);
+            if (cookieVal.find_first_of("\r\n") != std::string::npos) {
+                std::cerr << "[TurboGet] ERROR: invalid cookie value\n";
+                return 1;
+            }
+        } else if (key == L"--token") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            apiToken = util::W2U8(v);
+            if (apiToken.find_first_of("\r\n") != std::string::npos) {
+                std::cerr << "[TurboGet] ERROR: invalid token\n";
+                return 1;
+            }
         } else if (key == L"--expect-sha256") {
             std::wstring v;
             if (!takeValue(v)) {
@@ -205,7 +248,7 @@ int RunMain(int argc, wchar_t** argv) {
     if (checkUpdate || applyUpdate) {
         tg::HttpClient http;
         std::string initErr;
-        if (!http.Init(initErr)) {
+        if (!http.Init(initErr, proxy)) {
             std::cerr << "更新检查失败: " << initErr << "\n";
             return 5;
         }
@@ -249,7 +292,7 @@ int RunMain(int argc, wchar_t** argv) {
     if (serveMode) {
         tg::HttpClient http;
         std::string err;
-        if (!http.Init(err)) {
+        if (!http.Init(err, proxy)) {
             std::cerr << "[TurboGet] ERROR: " << err << "\n";
             return 1;
         }
@@ -259,6 +302,8 @@ int RunMain(int argc, wchar_t** argv) {
         so.threads = threads;
         so.chunkSize = (uint64_t)chunkKiB * 1024;
         so.retries = retries;
+        so.token = apiToken;
+        so.limitBytesPerSec = (uint64_t)limitKiB * 1024;
         return tg::RunApiServer(http, so);
     }
 
@@ -286,10 +331,12 @@ int RunMain(int argc, wchar_t** argv) {
 
     tg::HttpClient http;
     std::string err;
-    if (!http.Init(err)) {
+    if (!http.Init(err, proxy)) {
         std::cerr << "[TurboGet] ERROR: " << err << "\n";
         return 1;
     }
+
+    if (!cookieVal.empty()) extraHeaders.emplace_back("Cookie", cookieVal);
 
     tg::DownloadOptions opt;
     opt.url = url;
@@ -299,6 +346,7 @@ int RunMain(int argc, wchar_t** argv) {
     opt.threads = threads;
     opt.chunkSize = (uint64_t)chunkKiB * 1024;
     opt.retries = retries;
+    opt.limitBytesPerSec = (uint64_t)limitKiB * 1024;
     opt.force = force;
     opt.quiet = quiet;
     opt.extraHeaders = extraHeaders;

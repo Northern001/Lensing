@@ -1,5 +1,5 @@
 // TurboGet popup: submit URLs, watch tasks, tune settings.
-const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false };
+const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false, token: "" };
 const hasChrome = typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync;
 const EXT_VERSION =
   typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getManifest
@@ -111,10 +111,14 @@ async function saveSettings(patch) {
 }
 
 async function api(path, params) {
-  let qs = "";
-  if (params instanceof URLSearchParams) qs = "?" + params.toString();
-  else if (params) qs = "?" + new URLSearchParams(params).toString();
-  const res = await fetch(`http://127.0.0.1:${settings.port}${path}${qs}`, { cache: "no-store" });
+  const u = new URL(`http://127.0.0.1:${settings.port}${path}`);
+  if (params instanceof URLSearchParams) {
+    for (const [k, v] of params) u.searchParams.append(k, v);
+  } else if (params) {
+    for (const [k, v] of Object.entries(params)) u.searchParams.append(k, v);
+  }
+  if (settings.token) u.searchParams.set("token", settings.token);
+  const res = await fetch(u.toString(), { cache: "no-store" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -647,6 +651,7 @@ async function submit() {
 async function init() {
   await loadSettings();
   $("port").value = settings.port;
+  $("token").value = settings.token || "";
   $("threads").value = String(settings.threads);
   $("chunk").value = String(settings.chunkKiB);
   $("takeover").checked = !!settings.takeover;
@@ -678,6 +683,12 @@ async function init() {
     const p = Math.max(1, Math.min(65535, Number($("port").value) || 8765));
     $("port").value = p;
     await saveSettings({ port: p });
+    if (await ping()) refreshTasks();
+  });
+  $("token").addEventListener("change", async () => {
+    const t = $("token").value.trim();
+    $("token").value = t;
+    await saveSettings({ token: t });
     if (await ping()) refreshTasks();
   });
 

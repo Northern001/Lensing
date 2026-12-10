@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.8.1-demo** · Windows 10/11 · C++17 · MIT · 22/22 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.9.0-demo** · Windows 10/11 · C++17 · MIT · 27/27 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -36,6 +36,10 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | HLS/m3u8 视频下载（0.6.0）：master/media 播放列表、AES-128、fMP4、byte-range | ✅ |
 | 网页媒体嗅探（0.7.0–0.8.0）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
+| 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
+| 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
+| API 令牌（0.9.0）：`serve --token` / GUI 设置；扩展弹窗填同值令牌即可继续工作 | ✅ |
+| 动态细分（0.9.0）：队列见底时把剩余大区间折半给空闲连接，缩短短板尾延迟；`tests/bench_report.py` 输出基准矩阵 | ✅ |
 | 桌面 GUI（0.4；0.4.2 起 Win11 风格重做；0.4.5 起显示扩展任务；0.5.0 持久化/详情/多选/批量/剩余时间）：工具条 + 快速地址栏、圆角卡片/进度、托盘、内置 API | ✅ |
 
 ## 安装与运行
@@ -51,10 +55,15 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 
 # 基本用法
 ./turboget.exe <url> [-o 输出文件] [-t 连接数] [-c 分片KiB] [--retries n]
+                    [--limit KiB/s] [--proxy host:port] [--cookie "a=b"]
                     [--expect-sha256 hex] [-f] [-q]
 
 # 示例：8 连接、每片 512 KiB 下载
 ./turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512 -q
+
+# 限速 2 MiB/s，走本地代理，并带上站点 Cookie
+./turboget.exe https://example.com/big.iso --limit 2048 --proxy 127.0.0.1:7890 \
+               --cookie "SESSID=abc; theme=dark"
 
 # 中断后继续：重新执行完全相同的命令即可
 ./turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512
@@ -68,6 +77,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 
 # 浏览器接管（0.2）：先启动本地 API，再在 Edge/Chrome 加载 browser-extension/
 ./turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet
+
+# 可选的 serve 级默认值：所有 API 任务限速 / 走代理 / 要求访问令牌
+./turboget.exe serve --limit 4096 --proxy 127.0.0.1:7890 --token mySecret
 ```
 
 分片默认自动：先下载 256 KiB 采样测速，再从 256 KiB–4 MiB 中选值，并按线程数保证至少约 `2×线程数` 片；
@@ -95,7 +107,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **批量链接**（0.5.0）：快速地址栏或新建下载一次粘贴多个 URL（空格/换行分隔）
 - **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分；扩展/API 任务也可暂停与继续（0.5.0）
 - **删除**：默认只删任务；右键菜单可「删除任务和文件」
-- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘）
+- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌）
 - **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
 - **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
@@ -107,9 +119,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.8.1-demo-win64.zip
+Unblock-File .\TurboGet-0.9.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.8.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.9.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -236,7 +248,7 @@ Get-FileHash .\TurboGet-0.8.1-demo-win64.zip -Algorithm SHA256   # 与 Release �
 py tests/run_tests.py
 ```
 
-**22/22 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**27/27 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -259,6 +271,11 @@ py tests/run_tests.py
 | API: merge video+audio (ffmpeg) | `audio=` 成对下载视频/音频，ffmpeg `-c copy` 合并后 ffprobe 能同时看到 video/audio 流，临时文件清理 |
 | API: reject 2-byte fake video | 视频地址返回 2 字节 `ok`（统计接口）时任务失败并说明原因，不生成垃圾输出 |
 | CLI update check (fake release) | 解析 GitHub Release 风格 JSON，发现新版本退出码 10，当前最新退出码 0 |
+| ETag change rejects resume | 中断后服务器文件被替换（ETag 变化）：续传被拒绝（退出码 2）并提示 `--force`；强制重下得到新内容 |
+| speed limit (512 KiB/s) | `--limit 512` 时 2 MiB 文件耗时符合限速（约 4 s），哈希一致 |
+| API token required | `serve --token`：无令牌/错令牌 401，带令牌可下载且哈希一致 |
+| dynamic range splitting | 大分片小队列时触发区间折半（输出含 `Dynamic split`），哈希一致 |
+| HTTP proxy forwarding | `--proxy` 经本地转发代理完成下载（假域名只能由代理转发），哈希一致 |
 | API: pair fallback without ffmpeg | 找不到 ffmpeg 时任务完成并保留视频，音频另存为 `<名称>.audio.m4s`，备注说明原因 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接带来真实加速 |
 | browser API: download + cancel | `serve` 模式经 HTTP 触发下载、哈希一致；运行中任务可取消 |
@@ -304,15 +321,16 @@ py tests/run_tests.py
 | 0.7.3（已完成） | 高画质/4K 探测：playurl `qn=120`，页面只播 1080P 也能列出账号可用的最高画质 |
 | 0.7.4（已完成） | 文档与介绍措辞通用化：突出「网页媒体嗅探 / HLS/DASH / 音视频合并」定位 |
 | 0.8.0（已完成） | 版本检测与一键更新：GitHub Release 检查、SHA256 校验、原位替换、重启；扩展版本提示/商店自动更新说明 |
-| 0.5 | 可靠性：ETag/If-Range、代理/Cookie、API token；动态细分、限速、bench_report |
+| 0.9.0（已完成） | 可靠性：ETag/If-Range 安全续传、代理/Cookie、API 令牌；调度：限速、动态细分、bench_report |
+| 0.5 | HLS 分片并发/续传、DASH MPD、连接数自适应（threads-min/max）、跨进程文件名预留、安全测试 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
 
 - **仅 Windows：** 网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
-- **GUI 任务不持久：** 任务列表只在内存中，重启后清空；但已写入磁盘的 `.tgstate` 允许用 CLI 或重新添加同一 URL 续传（后续版本会把任务列表存盘）。
+- **HLS 任务不可续传：** 中断后从头开始；普通文件任务支持断点续传（0.9.0 起带 ETag/If-Range 校验）。
 - **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；命令行仍可用 `--header` 手动指定。
-- **代理：** 走 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的规则。
+- **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` 或 GUI 设置显式指定（注意 WinHTTP 对纯回环地址会自动绕过代理）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
 - **少数站点兼容性：** 个别服务器对 Range/HTTP2 处理异常（实测 Hetzner 测速站返回 WinHTTP 12152），会给出明确错误；可重试或换镜像。
@@ -332,20 +350,23 @@ TurboGet/
 │   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理；音视频配对任务
 │   ├── mux.cpp/h         # 调用 ffmpeg 把视频+音频 remux 成一个 MP4（可选依赖）
 │   ├── update.cpp/h      # 版本检查、更新包下载/校验/原位替换（PowerShell）
+│   ├── ratelimit.h       # 全局限速（共享排程令牌桶）
 │   ├── progress.cpp/h    # 终端进度条（TTY 单行刷新 / 重定向周期行）
 │   ├── sha256.cpp/h      # SHA-256 实现与文件哈希
 │   └── util.cpp/h        # 格式化、UTF-8/16、URL 解码、文件名清洗
 ├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
 ├── tests/
-│   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked）
-│   └── run_tests.py      # 21 个端到端用例 + 基准（含 API、HLS、合并、异常地址）
+│   ├── range_server.py   # 本地测试服务器（Range/限速/故障/无Range/chunked/ETag）
+│   ├── proxy_server.py   # 测试用 HTTP 转发代理
+│   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
+│   └── run_tests.py      # 27 个端到端用例 + 基准（含 API、HLS、合并、令牌、代理）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.8.0-demo）
+├── VERSION               # 版本号单一来源（0.9.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

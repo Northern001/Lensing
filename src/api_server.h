@@ -16,6 +16,11 @@ struct ServeOptions {
     int retries = 5;
     int maxConcurrent = 0;       // 0 = unlimited
     bool queueExternally = false;  // GUI drives Start() through ApiServerHandle
+    // When token is non-empty, every request must carry token=<value> in the
+    // query string (extension popup has a matching field). Empty = no auth.
+    std::string token;
+    // Default aggregate speed cap for API tasks, bytes/sec; 0 = unlimited.
+    uint64_t limitBytesPerSec = 0;
 };
 
 // Read-only snapshot of a task created through the local API. Used by the GUI

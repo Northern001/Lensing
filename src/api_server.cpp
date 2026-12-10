@@ -126,6 +126,7 @@ struct Task {
     int chunkKiB = 0;
     int retries = 5;
     bool force = false;
+    uint64_t limitBytesPerSec = 0;  // aggregate speed cap for this task
     HeaderList headers;
     std::atomic<int> state{kStateQueued};
     std::atomic<uint64_t> done{0};
@@ -383,6 +384,12 @@ void ApiServerImpl::HandleClient(SOCKET client) {
     }
     Params q = ParseQuery(qs);
 
+    if (!opt_.token.empty() && GetParam(q, "token") != opt_.token) {
+        SendResponse(client, 401, "{\"ok\":false,\"error\":\"invalid API token\"}");
+        closesocket(client);
+        return;
+    }
+
     int status = 200;
     std::string body = HandleRequest(method, path, q, status);
     SendResponse(client, status, body);
@@ -463,6 +470,11 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         chunkKiB = std::max(0, std::min(65536, atoi(GetParam(q, "chunk").c_str())));
     if (!GetParam(q, "retries").empty())
         retries = std::max(0, std::min(20, atoi(GetParam(q, "retries").c_str())));
+    uint64_t limitBps = opt_.limitBytesPerSec;
+    if (!GetParam(q, "limit").empty()) {
+        int kib = atoi(GetParam(q, "limit").c_str());
+        limitBps = kib > 0 ? (uint64_t)kib * 1024 : 0;
+    }
 
     std::wstring requestedPath;
     std::string outputParam = GetParam(q, "output");
@@ -499,6 +511,12 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
             headers.emplace_back(name, value);
         }
     }
+    {
+        // Convenience shorthand for sites that need a Cookie header.
+        std::string cookie = GetParam(q, "cookie");
+        if (!cookie.empty() && cookie.find_first_of("\r\n") == std::string::npos)
+            headers.emplace_back("Cookie", cookie);
+    }
 
     std::shared_ptr<Task> task;
     {
@@ -512,6 +530,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task->chunkKiB = chunkKiB;
         task->retries = retries;
         task->force = force;
+        task->limitBytesPerSec = limitBps;
         task->headers = headers;
         tasks_.push_back(task);
     }
@@ -567,6 +586,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     o.retries = retries;
     o.force = force;
     o.quiet = true;
+    o.limitBytesPerSec = task->limitBytesPerSec;
     o.extraHeaders = std::move(headers);
     std::weak_ptr<Task> weak = task;
     o.onProgress = [weak](uint64_t done, uint64_t total) {
@@ -716,6 +736,7 @@ void ApiServerImpl::RunPairTask(std::shared_ptr<Task> task, HeaderList headers, 
         o.retries = retries;
         o.force = true;  // temp file, always start fresh
         o.quiet = true;
+        o.limitBytesPerSec = task->limitBytesPerSec;
         o.extraHeaders = headers;
         const uint64_t knownAll = (vSize && aSize) ? vSize + aSize : 0;
         std::weak_ptr<Task> weak = task;

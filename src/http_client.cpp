@@ -82,6 +82,22 @@ bool QueryHeaderStr(HINTERNET request, DWORD query, std::wstring& out) {
     return true;
 }
 
+// Query a header by name (ETag, Last-Modified, ...); returns false if absent.
+bool QueryHeaderNamed(HINTERNET request, const wchar_t* name, std::wstring& out) {
+    DWORD len = 0;
+    WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, name, WINHTTP_NO_OUTPUT_BUFFER, &len,
+                        WINHTTP_NO_HEADER_INDEX);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || len < sizeof(wchar_t)) return false;
+    std::wstring buf(len / sizeof(wchar_t), L'\0');
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, name, buf.data(), &len,
+                             WINHTTP_NO_HEADER_INDEX))
+        return false;
+    buf.resize(len / sizeof(wchar_t));
+    while (!buf.empty() && buf.back() == L'\0') buf.pop_back();
+    out = std::move(buf);
+    return true;
+}
+
 bool OpenGet(HINTERNET session, const UrlParts& u,
              const std::vector<std::pair<std::wstring, std::wstring>>& headers, Request& r,
              DWORD& status, std::string& err) {
@@ -186,10 +202,20 @@ HttpClient::~HttpClient() {
     delete impl_;
 }
 
-bool HttpClient::Init(std::string& err) {
+bool HttpClient::Init(std::string& err, const std::wstring& proxy) {
     const std::wstring userAgent = L"TurboGet/" + util::U82W(tg::kVersion);
-    impl_->session = WinHttpOpen(userAgent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                 WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    std::wstring proxyName = proxy;
+    // Accept "http://host:port" as a convenience; WinHTTP wants "host:port".
+    auto stripScheme = [](std::wstring& s, const wchar_t* scheme) {
+        size_t n = wcslen(scheme);
+        if (s.size() >= n && _wcsnicmp(s.c_str(), scheme, n) == 0) s = s.substr(n);
+    };
+    stripScheme(proxyName, L"http://");
+    stripScheme(proxyName, L"https://");
+    const DWORD access =
+        proxyName.empty() ? WINHTTP_ACCESS_TYPE_DEFAULT_PROXY : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
+    const wchar_t* name = proxyName.empty() ? WINHTTP_NO_PROXY_NAME : proxyName.c_str();
+    impl_->session = WinHttpOpen(userAgent.c_str(), access, name, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!impl_->session) {
         err = WinErr("WinHttpOpen failed");
         return false;
@@ -229,6 +255,8 @@ ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) 
     }
     QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_DISPOSITION, r.contentDisposition);
     QueryHeaderStr(req.request, WINHTTP_QUERY_CONTENT_TYPE, r.contentType);
+    QueryHeaderNamed(req.request, L"ETag", r.etag);
+    QueryHeaderNamed(req.request, L"Last-Modified", r.lastModified);
 
     if (status == 206) {
         std::wstring cr;
@@ -283,7 +311,8 @@ ProbeResult HttpClient::Probe(const std::wstring& url, const HeaderList& extra) 
 bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t end,
                             const std::function<bool(const char*, size_t)>& sink,
                             const std::atomic<bool>& cancel, std::string& err,
-                            const HeaderList& extra, int* retryAfterSeconds) {
+                            const HeaderList& extra, int* retryAfterSeconds,
+                            const std::wstring& ifRange) {
     if (retryAfterSeconds) *retryAfterSeconds = 0;
     UrlParts u;
     if (!CrackUrl(url, u, err)) return false;
@@ -295,6 +324,7 @@ bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t en
         {L"Range", range},
         {L"Accept-Encoding", L"identity"},
     };
+    if (!ifRange.empty()) headers.emplace_back(L"If-Range", ifRange);
     AppendExtra(headers, extra);
     if (!OpenGet(impl_->session, u, headers, req, status, err)) return false;
     if (status == 429 && retryAfterSeconds) {
@@ -303,6 +333,11 @@ bool HttpClient::FetchRange(const std::wstring& url, uint64_t start, uint64_t en
             *retryAfterSeconds = atoi(util::W2U8(ra).c_str());
     }
     if (status != 206) {
+        if (!ifRange.empty() && status == 200) {
+            // If-Range did not match: the server sent the whole (new) body.
+            err = "remote file changed on the server (use --force to restart)";
+            return false;
+        }
         err = "server returned HTTP " + std::to_string(status) + " instead of 206 for a range request";
         return false;
     }

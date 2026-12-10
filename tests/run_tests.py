@@ -37,6 +37,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from range_server import Handler, Scenario  # noqa: E402
+from proxy_server import ProxyServer  # noqa: E402
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(BASE, "turboget.exe")
@@ -688,6 +689,170 @@ def test_update_check():
         check("已是最新版本" in r.stdout, r.stdout)
 
 
+def test_etag_change_rejected():
+    name = "etag.bin"
+    make_file(name, 4 << 20, 31)
+    out = os.path.join(OUT, "etag_out.bin")
+    state = out + ".tgstate"
+    for p in (out, state):
+        if os.path.exists(p):
+            os.remove(p)
+
+    srv = ServerCtx(SRV, throttle=256 * 1024)
+    srv.sc.etag = '"v1"'
+    try:
+        proc = subprocess.Popen(
+            [EXE, srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace")
+        done_chunks = 0
+        deadline = time.time() + 8.0
+        while time.time() < deadline:
+            try:
+                with open(state, "r", errors="replace") as f:
+                    lines = f.read().splitlines()
+                done_chunks = sum(1 for ln in lines
+                                  if len(ln) >= 3 and ln[0] == "c" and ln.endswith(";"))
+            except OSError:
+                done_chunks = 0
+            if done_chunks >= 1:
+                break
+            time.sleep(0.1)
+        proc.kill()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+        check(done_chunks >= 1, "no chunk completed before the kill")
+        with open(state, encoding="utf-8", errors="replace") as f:
+            check('etag "v1"' in f.read(), "state file should record the ETag")
+
+        # Replace the remote file (same size, new content) and change the ETag.
+        new_data = random.Random(32).randbytes(4 << 20)
+        with open(os.path.join(SRV, name), "wb") as f:
+            f.write(new_data)
+        srv.sc.etag = '"v2"'
+
+        r = run([srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q"])
+        check(r.returncode == 2, "changed resource should exit 2, got %d: %s"
+              % (r.returncode, r.stderr))
+        blob = (r.stdout + r.stderr).lower()
+        check("changed" in blob, "missing change warning: %s" % blob)
+
+        r = run([srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q", "--force"])
+        check(r.returncode == 0, "force restart failed: %s" % r.stderr)
+        check(sha256_file(out) == hashlib.sha256(new_data).hexdigest(),
+              "restart did not produce the new content")
+    finally:
+        srv.__exit__()
+
+
+def test_rate_limit():
+    name = "limit.bin"
+    _, src_hash = make_file(name, 2 << 20, 33)
+    out = os.path.join(OUT, "limit_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as srv:
+        t0 = time.time()
+        r = run([srv.url(name), "-o", out, "-t", "4", "--limit", "512", "-q", "-f"])
+        elapsed = time.time() - t0
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+    check("Limit:" in r.stdout, "missing limit notice")
+    # 2 MiB at 512 KiB/s ≈ 4 s (one-second burst allowance shaves a bit).
+    check(elapsed >= 2.2, "speed limit not enforced: finished in %.2fs" % elapsed)
+    check(elapsed < 12.0, "speed limit far too slow: %.2fs" % elapsed)
+
+
+def test_api_token():
+    name = "tok.bin"
+    _, src_hash = make_file(name, 2 << 20, 34)
+    apidir = os.path.join(WORK, "tok_out")
+    os.makedirs(apidir, exist_ok=True)
+    port = free_port()
+    base = "http://127.0.0.1:%d" % port
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "--token", "sekrit", "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    try:
+        ping = None
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(base + "/api/ping?token=sekrit", timeout=1) as r:
+                    ping = json.load(r)
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        check(ping is not None, "token API server did not start")
+        check(ping["ok"], ping)
+
+        # Without (or with a wrong) token the API must answer 401.
+        for bad in ("", "?token=nope"):
+            try:
+                urllib.request.urlopen(base + "/api/ping" + bad, timeout=3)
+                raise AssertionError("missing token should return 401")
+            except urllib.error.HTTPError as e:
+                check(e.code == 401, "expected 401, got %d" % e.code)
+
+        with ServerCtx(SRV) as srv:
+            qs = urllib.parse.urlencode({"url": srv.url(name), "threads": 2,
+                                         "chunk": 512, "token": "sekrit"})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                j = json.load(r)
+            check(j["ok"], j)
+            tid = j["id"]
+            task = None
+            for _ in range(200):
+                with urllib.request.urlopen(base + "/api/tasks/%d?token=sekrit" % tid,
+                                            timeout=5) as r:
+                    task = json.load(r)["task"]
+                if task["state"] in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.1)
+            check(task["state"] == "done", task)
+            check(sha256_file(task["output"]) == src_hash, "token download hash mismatch")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
+def test_dynamic_split():
+    name = "split.bin"
+    _, src_hash = make_file(name, 12 << 20, 35)
+    out = os.path.join(OUT, "split_out.bin")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url(name), "-o", out, "-t", "8", "-c", "4096", "-q", "-f"])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch")
+    check("Dynamic split" in r.stdout, "no range was split dynamically")
+
+
+def test_http_proxy():
+    name = "proxy.bin"
+    _, src_hash = make_file(name, 2 << 20, 36)
+    out = os.path.join(OUT, "proxy_out.bin")
+    with ServerCtx(SRV) as srv:
+        upstream = ("127.0.0.1", srv.httpd.server_address[1])
+        with ProxyServer(upstream=upstream) as proxy:
+            # Fake host: without the proxy this name cannot even resolve, and
+            # WinHTTP silently bypasses proxies for loopback addresses.
+            url = "http://tg-proxy.invalid/" + quote(name)
+            r = run([url, "-o", out, "-t", "2", "-c", "512", "-q", "-f",
+                     "--proxy", "127.0.0.1:%d" % proxy.port])
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "file hash mismatch via proxy")
+    check(proxy.hits > 0 and proxy.rejected == 0,
+          "proxy not used (%d hits, %d rejected)" % (proxy.hits, proxy.rejected))
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -709,6 +874,11 @@ TESTS = [
     ("API: reject 2-byte fake video", test_api_pair_rejects_tiny_video),
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
     ("CLI update check (fake release)", test_update_check),
+    ("ETag change rejects resume", test_etag_change_rejected),
+    ("speed limit (512 KiB/s)", test_rate_limit),
+    ("API token required", test_api_token),
+    ("dynamic range splitting", test_dynamic_split),
+    ("HTTP proxy forwarding", test_http_proxy),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]
