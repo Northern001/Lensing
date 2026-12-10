@@ -11,7 +11,7 @@ DIST = os.path.join(BASE, "dist")
 with open(os.path.join(EXT, "manifest.json"), encoding="utf-8") as f:
     version = json.load(f)["version"]
 
-files = ["manifest.json", "background.js", "popup.html", "popup.css", "popup.js"]
+files = ["manifest.json", "background.js", "floating.js", "popup.html", "popup.css", "popup.js"]
 for root, _, names in os.walk(os.path.join(EXT, "icons")):
     for n in sorted(names):
         files.append(os.path.relpath(os.path.join(root, n), EXT).replace("\\", "/"))

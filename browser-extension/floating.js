@@ -116,7 +116,7 @@
         noticeEl.remove();
         noticeEl = null;
       }
-    }, 3600);
+    }, 5000);
   }
 
   async function onClick(ev) {
@@ -130,7 +130,7 @@
     try {
       const r = await chrome.runtime.sendMessage({ type: "tg-panel" });
       if (r && r.ok) showNotice(`已交给 TurboGet · 任务 #${r.id}`);
-      else showNotice((r && r.error) || "提交失败：serve 可能未运行");
+      else showNotice((r && r.error) || "提交失败：请确认 TurboGet 已安装并可运行");
     } catch (e) {
       showNotice("TurboGet 未连接，请先运行 turboget serve");
     } finally {

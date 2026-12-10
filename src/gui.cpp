@@ -27,6 +27,7 @@
 #include "downloader.h"
 #include "http_client.h"
 #include "util.h"
+#include "native_host.h"
 #include "update.h"
 #include "version.h"
 
@@ -3174,7 +3175,35 @@ void App::ApplySettings(const Config& c) {
 
 }  // namespace
 
+// Edge/Chrome start native messaging hosts themselves and only pass the
+// calling origin (plus --parent-window); the manifest cannot add custom
+// arguments. A "chrome-extension://..." first argument identifies that case.
+bool LooksLikeNativeLaunch() {
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    bool native = false;
+    if (argv) {
+        for (int i = 1; i < argc; ++i) {
+            std::wstring a = argv[i];
+            if (a.rfind(L"chrome-extension://", 0) == 0 ||
+                a.rfind(L"extension://", 0) == 0) {
+                native = true;
+                break;
+            }
+        }
+        LocalFree(argv);
+    }
+    return native;
+}
+
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int show) {
+    // Native messaging mode: started by the browser extension to boot the
+    // GUI on demand (floating pill / takeover when the app is closed).
+    if (wcsstr(GetCommandLineW(), L"--native-host") || LooksLikeNativeLaunch()) {
+        return native_host::Run();
+    }
+    native_host::Register();  // keep the Edge/Chrome launcher manifest current
+
     HANDLE single = CreateMutexW(nullptr, FALSE, L"TurboGetGUI");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = FindWindowW(nullptr, L"TurboGet 下载管理器");

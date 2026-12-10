@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+## [0.10.1-demo] - 2026-12-10
+
+**修复：桌面程序未运行时，网页浮条只报 “Failed to fetch”。**
+
+### Added
+
+- 扩展通过 native messaging 自动拉起桌面程序（IDM 式）：浮条点击、弹窗提交、浏览器下载接管遇到连接失败时，会请求 `com.turboget.host` 启动 `turboget-gui.exe`，等本地 API 就绪后重试一次；启动器 manifest（`com.turboget.host.json`）与 HKCU 注册项由 GUI 启动时自动写入（Edge 与 Chrome 都注册）
+- 错误文案分型：API 令牌不匹配、启动器未注册、启动超时分别给出明确提示
+
+### Fixed
+
+- Edge/Chrome 启动 native host 只传扩展来源参数，不会带自定义 `--native-host`；GUI 现在把首参为 `chrome-extension://…` 的启动也识别为 host 模式（这正是之前“GUI 被拉起但扩展收不到回执”的根因）
+
+### Changed
+
+- 扩展 0.10.1：新增 `nativeMessaging` 权限（开发者模式需在扩展页重新加载一次）
+- 测试仍 31/31（自动拉起属扩展/浏览器集成，人工实测）
+
 ## [0.10.0-demo] - 2026-12-10
 
 **体验与协议补齐：网页浮条、页面链接批量、通配符、完成动作、HTTP/2/IPv6、站点登录。**

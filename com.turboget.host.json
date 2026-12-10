@@ -1,0 +1,10 @@
+{
+  "name": "com.turboget.host",
+  "description": "TurboGet launcher",
+  "path": "D:\\Downloads\\Qoderfile\\TurboGet\\turboget-gui.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://gjkcpjgebdbihimlaegegcbpekcihkic/",
+    "chrome-extension://lagknohbkbcgegjngbnlaffckppciab/"
+  ]
+}

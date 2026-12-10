@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.10.0-demo** · Windows 10/11 · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.10.1-demo** · Windows 10/11 · C++17 · MIT · 31/31 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -40,7 +40,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
 | API 令牌（0.9.0）：`serve --token` / GUI 设置；扩展弹窗填同值令牌即可继续工作 | ✅ |
 | 动态细分（0.9.0）：队列见底时把剩余大区间折半给空闲连接，缩短短板尾延迟；`tests/bench_report.py` 输出基准矩阵 | ✅ |
-| 网页悬浮浮条（0.10.0）：视频角上悬浮「TurboGet」按钮，一键把该标签页最佳嗅探流（含音视频配对）交给本机下载 | ✅ |
+| 网页悬浮浮条（0.10.0；0.10.1 起桌面程序未运行时会自动拉起）：视频角上悬浮「TurboGet」按钮，一键把该标签页最佳嗅探流（含音视频配对）交给本机下载 | ✅ |
 | 页面链接批量（0.10.0）：弹窗「列出链接」扫描当前页全部 http(s) 链接，文件类默认勾选，批量提交 | ✅ |
 | 通配符批量（0.10.0）：`img_[001-200].png` 展开成 200 个任务，CLI 与 GUI 批量粘贴都支持 | ✅ |
 | 完成动作（0.10.0）：全部任务完成后关机/睡眠/运行命令（CLI `--on-complete`，GUI 设置） | ✅ |
@@ -124,9 +124,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.10.0-demo-win64.zip
+Unblock-File .\TurboGet-0.10.1-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.10.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.10.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -332,6 +332,7 @@ py tests/run_tests.py
 | 0.8.0（已完成） | 版本检测与一键更新：GitHub Release 检查、SHA256 校验、原位替换、重启；扩展版本提示/商店自动更新说明 |
 | 0.9.0（已完成） | 可靠性：ETag/If-Range 安全续传、代理/Cookie、API 令牌；调度：限速、动态细分、bench_report |
 | 0.10.0（已完成） | 体验：网页悬浮浮条、页面链接批量、通配符批量、完成动作；协议：HTTP/2+IPv6、站点登录认证 |
+| 0.10.1（已完成） | 修复浮条在桌面程序未运行时只报 Failed to fetch：扩展经 native messaging 自动拉起 GUI 并重试 |
 | 0.5 | HLS 分片并发/续传、DASH MPD、连接数自适应（threads-min/max）、跨进程文件名预留、安全测试、Site Grabber |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -376,7 +377,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.10.0-demo）
+├── VERSION               # 版本号单一来源（0.10.1-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

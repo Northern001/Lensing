@@ -620,6 +620,15 @@ async function probeBili4k() {
   setTimeout(readCache, 2600);
 }
 
+async function ensureAppViaBackground() {
+  try {
+    const r = await chrome.runtime.sendMessage({ type: "tg-ensure" });
+    return r || { ok: false };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
 async function submit() {
   const url = $("url").value.trim();
   const msg = $("msg");
@@ -630,18 +639,34 @@ async function submit() {
     return;
   }
   $("go").disabled = true;
+  const params = {
+    url,
+    threads: $("threads").value,
+    chunk: $("chunk").value,
+  };
   try {
-    const j = await api("/api/download", {
-      url,
-      threads: $("threads").value,
-      chunk: $("chunk").value,
-    });
+    let j;
+    try {
+      j = await api("/api/download", params);
+    } catch (e) {
+      // App closed: boot it through the native host and retry once.
+      if (!/Failed to fetch|NetworkError|HTTP 0/i.test(String(e.message))) throw e;
+      const up = await ensureAppViaBackground();
+      if (!(up && up.ok)) {
+        msg.textContent = `提交失败：${e.message}（${up && up.error ? up.error : "先双击一次 turboget-gui.exe"}）`;
+        msg.classList.add("err");
+        return;
+      }
+      j = await api("/api/download", params);
+    }
     msg.textContent = `已加入队列，任务 #${j.id}`;
     msg.classList.add("ok");
     await saveSettings({ threads: Number($("threads").value), chunkKiB: Number($("chunk").value) });
     refreshTasks();
+    ping();
   } catch (e) {
-    msg.textContent = `提交失败：${e.message}（检查 serve 是否在运行）`;
+    const hint = /401/.test(String(e.message)) ? "检查令牌是否一致" : "检查 serve 是否在运行";
+    msg.textContent = `提交失败：${e.message}（${hint}）`;
     msg.classList.add("err");
   } finally {
     $("go").disabled = false;

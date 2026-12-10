@@ -41,5 +41,6 @@ TurboGet {{VERSION}} 免安装包（Windows x64）
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
    - GUI 任务列表会保存到 TurboGet.tasks，重启后保留；扩展任务也显示在同一列表
    - 网页里的视频角上会出现 TurboGet 浮条，点一下即可下载该标签页抓到的媒体
+     （桌面程序没开时，扩展会自动拉起它；首次请先双击一次 turboget-gui.exe 完成注册）
    - 扩展弹窗可「列出链接」批量下载本页文件；GUI 设置支持「全部完成后」关机/睡眠/运行命令
    - 详细说明见 README.md 与 browser-extension/README.md

@@ -19,7 +19,7 @@ async function apiUrl(path, params) {
   return u.toString();
 }
 
-async function serverOnline(timeoutMs = 1500) {
+async function pingOnce(timeoutMs = 1500) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -32,6 +32,60 @@ async function serverOnline(timeoutMs = 1500) {
   } catch (e) {
     return false;
   }
+}
+
+// Ask the native messaging host (turboget-gui.exe --native-host) to start the
+// desktop app and wait until its local API answers. Used when a submit fails
+// with a network error, IDM style.
+let ensureInFlight = null;
+async function ensureApp() {
+  if (ensureInFlight) return ensureInFlight;
+  ensureInFlight = new Promise((resolve) => {
+    let port = null;
+    let done = false;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      try {
+        if (port) port.disconnect();
+      } catch (e) {
+        // already disconnected
+      }
+      resolve(r || { ok: false });
+    };
+    try {
+      port = chrome.runtime.connectNative("com.turboget.host");
+    } catch (e) {
+      finish({ ok: false, error: "本机启动器未注册：双击一次 turboget-gui.exe" });
+      return;
+    }
+    const timer = setTimeout(() => finish({ ok: false, error: "启动超时" }), 15000);
+    port.onMessage.addListener((m) => {
+      clearTimeout(timer);
+      finish(m);
+    });
+    port.onDisconnect.addListener(() => {
+      clearTimeout(timer);
+      finish({ ok: false, error: "启动器未注册或已断开（先双击一次 turboget-gui.exe）" });
+    });
+    try {
+      port.postMessage({ cmd: "ensure" });
+    } catch (e) {
+      finish({ ok: false, error: "启动器通信失败" });
+    }
+  }).finally(() => {
+    setTimeout(() => {
+      ensureInFlight = null;
+    }, 3000);
+  });
+  return ensureInFlight;
+}
+
+async function serverOnline(timeoutMs = 1500, tryStart = false) {
+  if (await pingOnce(timeoutMs)) return true;
+  if (!tryStart) return false;
+  const up = await ensureApp();
+  return !!(up && up.ok && (await pingOnce(timeoutMs)));
 }
 
 // ---- Task visibility: toolbar badge + duplicate takeover guard -----------
@@ -98,8 +152,25 @@ async function sendDownload(url, options = {}) {
     for (const [k, v] of options.headers) params.push(["header", `${k}: ${v}`]);
   }
   if (options.force) params.push(["force", "1"]);
-  const res = await fetch(await apiUrl("/api/download", params));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  let res;
+  try {
+    res = await fetch(await apiUrl("/api/download", params));
+  } catch (e) {
+    // App closed: boot it through the native host, then retry once.
+    const up = await ensureApp();
+    if (!(up && up.ok)) {
+      throw new Error(up && up.error ? `TurboGet 未运行（${up.error}）` : "TurboGet 未运行");
+    }
+    try {
+      res = await fetch(await apiUrl("/api/download", params));
+    } catch (e2) {
+      throw new Error("TurboGet 已启动但连接失败（检查端口与令牌设置）");
+    }
+  }
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("API 令牌不匹配（扩展与桌面程序要填一样的令牌）");
+    throw new Error(`HTTP ${res.status}`);
+  }
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || "API error");
   updateBadge();
@@ -148,7 +219,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
   if (item.byExtensionId && item.byExtensionId === chrome.runtime.id) return;
 
   // Never cancel a download we cannot hand off: probe the local API first.
-  if (!(await serverOnline())) {
+  if (!(await serverOnline(1500, true))) {
     const now = Date.now();
     if (now - lastOfflineNotice > 5 * 60 * 1000) {
       lastOfflineNotice = now;
@@ -384,6 +455,12 @@ function pickBestMedia(entries) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "tg-ensure") {
+    ensureApp()
+      .then((r) => sendResponse(r))
+      .catch((e) => sendResponse({ ok: false, error: e.message }));
+    return true;
+  }
   if (msg && msg.type === "tg-has-media") {
     const tabId = sender && sender.tab ? sender.tab.id : -1;
     mediaReady.then(() => {
