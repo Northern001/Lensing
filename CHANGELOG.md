@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.8.1-demo] - 2026-12-10
+
+**措辞清理：移除全部 IDM 品牌引用，功能不变。**
+
+### Changed
+
+- README、仓库描述、扩展 README、CHANGELOG、快速开始、STATUS、SUBMISSION、CLI `--help` 全部去掉 IDM 措辞
+- 内部菜单枚举 `IDM_*` 重命名为 `CMD_*`，全仓库文本检索不再出现 IDM
+- 版本号 0.8.1-demo；22/22 测试通过
+
 ## [0.8.0-demo] - 2026-12-10
 
 **版本检测与一键更新（桌面端 + 扩展版本联动）。**
