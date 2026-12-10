@@ -1,6 +1,6 @@
 # TurboGet — 多连接分段下载器（IDM 式切片加速）
 
-> 当前版本：**0.7.2-demo（演示版）** · 2026-12-10。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 当前版本：**0.7.3-demo（演示版）** · 2026-12-10。0.x 为 demo/预览阶段，接口与行为可能调整；变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 一个用 C++17 写的多连接分段下载器：把文件切成若干字节区间，用多个连接并行下载，从而在「单连接被限速」的服务器上成倍提速。支持断点续传、失败重试、SHA-256 校验，以及不支持 Range 的服务器自动回退。0.2 起附带 Edge/Chrome 扩展，可右键或自动接管浏览器下载；0.4 起提供原生 Win32 桌面 GUI（下载列表、进度条、暂停/续传、托盘、剪贴板监视、内置本地 API）；0.6 起支持 HLS/m3u8 视频流下载；0.7 起扩展会像「猫抓」一样自动嗅探网页媒体，B 站这类音视频分轨的站点可配对下载并调用 ffmpeg 合并为 MP4。
 
@@ -32,7 +32,7 @@
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
 | 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测，0.7.0 网页媒体嗅探） | ✅ 0.2 |
 | HLS/m3u8 视频下载（0.6.0）：master/media 播放列表、AES-128、fMP4、byte-range | ✅ |
-| 网页媒体嗅探（0.7.0–0.7.2）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；B 站视频+音频 `.m4s` 配对、显示画质（1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容 B 站 1080P 油猴脚本；异常视频响应直接报错 | ✅ |
+| 网页媒体嗅探（0.7.0–0.7.3）：webRequest 实时记录每标签页的 m3u8/mp4/m4s/webm/flv 及 Referer/UA/Cookie；B 站视频+音频 `.m4s` 配对、显示画质（1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容 B 站 1080P 油猴脚本；B 站页面会主动请求 qn=120 探测 4K/高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 桌面 GUI（0.4；0.4.2 起 Win11 风格重做；0.4.5 起显示扩展任务；0.5.0 持久化/详情/多选/批量/剩余时间）：工具条 + 快速地址栏、圆角卡片/进度、托盘、内置 API | ✅ |
 
 ## 安装与运行
@@ -100,9 +100,9 @@ make            # 生成 turboget.exe（CLI）与 turboget-gui.exe（桌面 GUI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.7.2-demo-win64.zip
+Unblock-File .\TurboGet-0.7.3-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.7.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.7.3-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -290,6 +290,7 @@ py tests/run_tests.py
 | 0.7.0（已完成） | 扩展 webRequest 网页媒体嗅探（Referer/UA/Cookie）；B 站 `.m4s` 音视频配对，ffmpeg 合并 MP4 |
 | 0.7.1（已完成） | 修复统计 URL 被当视频（2 字节 `ok`）；按 URL 路径判定媒体；显示 1080P/480P 并优先高分辨率；异常响应直接报错 |
 | 0.7.2（已完成） | 扫描改到页面主世界（MAIN world），读取油猴脚本改写后的 `__playinfo__`；不支持时回退 |
+| 0.7.3（已完成） | B 站 4K/高画质探测：playurl `qn=120`，页面只播 1080P 也能列出账号可用的最高画质 |
 | 0.5 | 可靠性：ETag/If-Range、代理/Cookie、API token；动态细分、限速、bench_report |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -329,7 +330,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.7.2-demo）
+├── VERSION               # 版本号单一来源（0.7.3-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

@@ -129,6 +129,7 @@ async function refreshTasks() {
 let tabInfo = null;
 let captured = [];
 let scanEntries = [];
+let biliProbeStarted = false;
 
 function urlPath(u) {
   try {
@@ -413,17 +414,9 @@ async function scanPage(auto = false) {
     }
     const found = [];
     for (const r of results || []) for (const e of r?.result || []) found.push(e);
-    const map = new Map(scanEntries.map((e) => [e.url, e]));
-    for (const e of found) {
-      const old = map.get(e.url);
-      map.set(e.url, {
-        ...(old || {}),
-        ...e,
-        kind: e.kind || old?.kind || guessKind(e.url),
-      });
-    }
-    scanEntries = [...map.values()].slice(0, 60);
+    mergeFound(found);
     renderMediaFromState();
+    if (tabInfo?.url && tabInfo.url.includes("bilibili.com")) probeBili4k();
   } catch (e) {
     if (!auto) box.innerHTML = '<p class="muted">无法检测此页面（受限页面或没有权限）</p>';
   }
@@ -438,6 +431,111 @@ async function clearMedia() {
     // ignore
   }
   renderMedia([]);
+  biliProbeStarted = false;
+}
+
+function mergeFound(found) {
+  const map = new Map(scanEntries.map((e) => [e.url, e]));
+  for (const e of found) {
+    if (!e || !e.url) continue;
+    const old = map.get(e.url);
+    map.set(e.url, {
+      ...(old || {}),
+      ...e,
+      kind: e.kind || old?.kind || guessKind(e.url),
+    });
+  }
+  scanEntries = [...map.values()].slice(0, 80);
+}
+
+// Ask Bilibili's playurl API for the best quality (up to 4K/qn=120). The page
+// player often requests only 1080p or lower; this is how downloader plugins
+// expose 4K. Runs in the page's MAIN world so the request carries its cookies.
+async function probeBili4k() {
+  if (biliProbeStarted || !tabInfo?.id) return;
+  biliProbeStarted = true;
+  const target = { tabId: tabInfo.id };
+  const toEntries = (dash) => {
+    const out = [];
+    for (const x of dash?.video || [])
+      if (x.baseUrl)
+        out.push({ url: x.baseUrl, kind: "video", width: x.width, height: x.height,
+                   bandwidth: x.bandwidth, quality: x.id });
+    for (const x of dash?.audio || [])
+      if (x.baseUrl)
+        out.push({ url: x.baseUrl, kind: "audio", bandwidth: x.bandwidth, quality: x.id });
+    return out;
+  };
+  try {
+    const [r] = await chrome.scripting.executeScript({
+      target,
+      world: "MAIN",
+      func: async () => {
+        const st = window.__INITIAL_STATE__;
+        const bvid = st && st.bvid;
+        const cid = st && st.videoData && st.videoData.cid;
+        if (!bvid || !cid) return [];
+        try {
+          const u = `https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(bvid)}` +
+                    `&cid=${cid}&qn=120&fnval=4048&fourk=1&platform=pc&high_quality=1`;
+          const resp = await fetch(u, { credentials: "include" });
+          const j = await resp.json();
+          const dash = j && j.code === 0 && j.data && j.data.dash;
+          if (!dash) return [];
+          window.__tg4kCache = { ts: Date.now(), video: dash.video || [], audio: dash.audio || [] };
+          const out = [];
+          for (const x of dash.video || [])
+            if (x.baseUrl)
+              out.push({ url: x.baseUrl, kind: "video", width: x.width, height: x.height,
+                         bandwidth: x.bandwidth, quality: x.id });
+          for (const x of dash.audio || [])
+            if (x.baseUrl)
+              out.push({ url: x.baseUrl, kind: "audio", bandwidth: x.bandwidth, quality: x.id });
+          return out;
+        } catch (e) {
+          return [];
+        }
+      },
+    });
+    const direct = Array.isArray(r?.result) ? r.result : [];
+    if (direct.length) {
+      mergeFound(direct);
+      renderMediaFromState();
+    }
+  } catch (e) {
+    // API/CORS blocked; the page's own playinfo is still used
+  }
+  // Some browsers do not await async executeScript results; read the cache too.
+  const readCache = async () => {
+    try {
+      const [r] = await chrome.scripting.executeScript({
+        target,
+        world: "MAIN",
+        func: () => {
+          const c = window.__tg4kCache;
+          if (!c || (!c.video && !c.audio)) return [];
+          const out = [];
+          for (const x of c.video || [])
+            if (x.baseUrl)
+              out.push({ url: x.baseUrl, kind: "video", width: x.width, height: x.height,
+                         bandwidth: x.bandwidth, quality: x.id });
+          for (const x of c.audio || [])
+            if (x.baseUrl)
+              out.push({ url: x.baseUrl, kind: "audio", bandwidth: x.bandwidth, quality: x.id });
+          return out;
+        },
+      });
+      const arr = Array.isArray(r?.result) ? r.result : [];
+      if (arr.length) {
+        mergeFound(arr);
+        renderMediaFromState();
+      }
+    } catch (e) {
+      // ignore
+    }
+  };
+  setTimeout(readCache, 1200);
+  setTimeout(readCache, 2600);
 }
 
 async function submit() {

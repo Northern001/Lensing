@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TurboGet 下载接管",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "把网页媒体交给 TurboGet 多连接下载器：自动嗅探 m3u8 / mp4 / m4s，B 站视频音频可合并下载。",
   "minimum_chrome_version": "102",
   "permissions": [
