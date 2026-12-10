@@ -102,10 +102,10 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def run(args, cwd=None, timeout=300):
+def run(args, cwd=None, timeout=300, env=None):
     return subprocess.run(
         [EXE] + args, cwd=cwd, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=timeout)
+        encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
 
 def check(cond, msg):
@@ -653,6 +653,41 @@ def test_api_merge_without_ffmpeg():
         _stop_api(proc)
 
 
+def test_update_check():
+    version = open(os.path.join(BASE, "VERSION"), encoding="utf-8").read().strip()
+    fake = [{
+        "tag_name": "v99.0.0-demo",
+        "html_url": "https://example.com/release",
+        "assets": [
+            {"name": "TurboGet-99.0.0-demo-win64.zip",
+             "browser_download_url": "https://example.com/file.zip",
+             "url": "https://api.example/assets/1"},
+            {"name": "SHA256SUMS.txt",
+             "browser_download_url": "https://example.com/sums.txt",
+             "url": "https://api.example/assets/2"},
+        ],
+    }]
+    with open(os.path.join(SRV, "releases.json"), "w", encoding="utf-8") as f:
+        json.dump(fake, f, separators=(",", ":"))
+    with open(os.path.join(SRV, "releases_now.json"), "w", encoding="utf-8") as f:
+        now = [dict(fake[0], tag_name="v" + version,
+                    assets=[{"name": "TurboGet-%s-win64.zip" % version,
+                             "browser_download_url": "https://example.com/file.zip",
+                             "url": "https://api.example/assets/1"}])]
+        json.dump(now, f, separators=(",", ":"))
+    with ServerCtx(SRV) as srv:
+        env = os.environ.copy()
+        env["TURBOGET_UPDATE_API"] = srv.url("releases.json")
+        r = run(["--check-update"], env=env)
+        check(r.returncode == 10, "expected update exit 10, got %d: %s" % (r.returncode, r.stdout))
+        check("99.0.0-demo" in r.stdout, r.stdout)
+
+        env["TURBOGET_UPDATE_API"] = srv.url("releases_now.json")
+        r = run(["--check-update"], env=env)
+        check(r.returncode == 0, "expected up-to-date exit 0, got %d: %s" % (r.returncode, r.stdout))
+        check("已是最新版本" in r.stdout, r.stdout)
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -673,6 +708,7 @@ TESTS = [
     ("API: merge video+audio (ffmpeg)", test_api_merge_audio),
     ("API: reject 2-byte fake video", test_api_pair_rejects_tiny_video),
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
+    ("CLI update check (fake release)", test_update_check),
     ("benchmark 1 vs 8 connections", test_benchmark),
     ("browser API: download + cancel", test_api_server),
 ]

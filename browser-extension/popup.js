@@ -1,9 +1,81 @@
 // TurboGet popup: submit URLs, watch tasks, tune settings.
 const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false };
 const hasChrome = typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync;
+const EXT_VERSION =
+  typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getManifest
+    ? chrome.runtime.getManifest().version
+    : "";
 
 let settings = { ...DEFAULTS };
+let appVersion = "";
 const $ = (id) => document.getElementById(id);
+
+function verParts(v) {
+  const m = String(v || "").replace(/^v/i, "").match(/^(\d+)\.(\d+)\.(\d+)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+}
+
+function cmpVer(a, b) {
+  const x = verParts(a);
+  const y = verParts(b);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+function setVersionWarning() {
+  const box = $("verwarn");
+  if (!box) return;
+  if (!appVersion || !EXT_VERSION) {
+    box.hidden = true;
+    return;
+  }
+  if (cmpVer(appVersion, EXT_VERSION) > 0) {
+    box.hidden = false;
+    box.innerHTML =
+      `桌面程序已更新到 v${escapeHtml(appVersion)}，扩展仍是 v${escapeHtml(EXT_VERSION)}。` +
+      `商店版会自动更新；开发者模式请到 <b>edge://extensions</b> 重新加载 TurboGet。` +
+      ` <a href="https://github.com/Northern001/TurboGet/releases" target="_blank">打开发布页</a>`;
+  } else if (cmpVer(EXT_VERSION, appVersion) > 0) {
+    box.hidden = false;
+    box.innerHTML =
+      `扩展 v${escapeHtml(EXT_VERSION)} 比桌面程序 v${escapeHtml(appVersion)} 新，` +
+      `请更新 TurboGet。 <a href="https://github.com/Northern001/TurboGet/releases" target="_blank">打开发布页</a>`;
+  } else {
+    box.hidden = true;
+  }
+}
+
+async function checkExtensionUpdate() {
+  const msg = $("msg");
+  msg.className = "msg";
+  msg.textContent = "正在检查扩展更新…";
+  try {
+    const res = await fetch(
+      "https://api.github.com/repos/Northern001/TurboGet/releases?per_page=5",
+      { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" }
+    );
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const arr = await res.json();
+    const rel = (arr || []).find(
+      (r) => r && !r.draft && (r.assets || []).some((a) => /win64\.zip$/i.test(a.name || ""))
+    );
+    if (!rel) throw new Error("没有找到发布版本");
+    const latest = String(rel.tag_name || "").replace(/^v/i, "");
+    if (cmpVer(latest, EXT_VERSION) > 0) {
+      msg.innerHTML =
+        `发现扩展 v${escapeHtml(latest)}（当前 v${escapeHtml(EXT_VERSION)}）。` +
+        `商店版会自动更新；开发者模式请到 edge://extensions 重新加载 TurboGet。` +
+        ` <a href="${escapeHtml(rel.html_url || "https://github.com/Northern001/TurboGet/releases")}" target="_blank">打开发布页</a>`;
+      msg.className = "msg ok";
+    } else {
+      msg.textContent = `扩展已是最新 v${EXT_VERSION}（商店版由浏览器自动更新）`;
+      msg.className = "msg ok";
+    }
+  } catch (e) {
+    msg.textContent = `检查更新失败：${e.message}（GitHub 可能被网络拦截）`;
+    msg.className = "msg err";
+  }
+}
 
 function fmtBytes(n) {
   if (!n) return "0 B";
@@ -52,12 +124,18 @@ async function ping() {
     const j = await api("/api/ping");
     $("dot").className = "dot on";
     $("status").textContent = `服务在线 · 端口 ${settings.port}`;
-    $("ver").textContent = "v" + j.version;
+    appVersion = j.version || "";
+    $("ver").textContent = EXT_VERSION
+      ? `扩展 ${EXT_VERSION} · 程序 v${appVersion}`
+      : `v${appVersion}`;
+    setVersionWarning();
     return true;
   } catch (e) {
     $("dot").className = "dot off";
     $("status").textContent = `未连接：先运行 turboget serve --port ${settings.port}`;
+    appVersion = "";
     $("ver").textContent = "";
+    setVersionWarning();
     return false;
   }
 }
@@ -589,6 +667,10 @@ async function init() {
   $("refresh").addEventListener("click", refreshTasks);
   $("scan").addEventListener("click", () => scanPage(false));
   $("clear").addEventListener("click", clearMedia);
+  $("checkupd").addEventListener("click", (e) => {
+    e.preventDefault();
+    checkExtensionUpdate();
+  });
   $("takeover").addEventListener("change", async () => {
     await saveSettings({ takeover: $("takeover").checked });
   });

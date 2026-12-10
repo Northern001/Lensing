@@ -27,6 +27,7 @@
 #include "downloader.h"
 #include "http_client.h"
 #include "util.h"
+#include "update.h"
 #include "version.h"
 
 namespace fs = std::filesystem;
@@ -35,8 +36,13 @@ namespace {
 
 constexpr int WM_APP_TASK_FINISHED = WM_APP + 1;
 constexpr int WM_APP_TRAY = WM_APP + 2;
+constexpr int WM_APP_UPDATE_READY = WM_APP + 3;
+constexpr int WM_APP_UPDATE_PROGRESS = WM_APP + 4;
+constexpr int WM_APP_UPDATE_DONE = WM_APP + 5;
+constexpr int WM_APP_EXT_UPDATED = WM_APP + 6;
 constexpr UINT_PTR TIMER_UI = 1;
 constexpr UINT_PTR TIMER_CLIP = 2;
+constexpr UINT_PTR TIMER_UPDATE = 3;
 
 enum ControlId {
     IDC_ADD = 1001,
@@ -51,6 +57,7 @@ enum ControlId {
     IDC_QUICKEDIT = 1102,
     IDC_QUICKGO = 1103,
     IDM_ABOUT = 1200,
+    IDM_CHECK_UPDATE,
     IDM_EXIT,
     IDM_TASK_STARTALL = 1210,
     IDM_TASK_PAUSEALL,
@@ -581,6 +588,10 @@ private:
     void DrawTaskItem(const DRAWITEMSTRUCT* dis);
     void OnPaint();
     void ShowContextMenu(int x, int y);
+    void CheckUpdates(bool manual);
+    void StartUpdateDownload(const tg::UpdateInfo& info);
+    void ApplyPendingUpdate();
+    void ShowExtensionUpdateNotice();
 
     HINSTANCE hInst_ = nullptr;
     HWND hwnd_ = nullptr;
@@ -609,6 +620,22 @@ private:
     bool exiting_ = false;
     bool modal_ = false;
     std::wstring lastClipboard_;
+    std::atomic<bool> updateChecking_{false};
+    bool updateBusy_ = false;
+    std::wstring updateStatus_;
+    tg::UpdateInfo pendingUpdate_;
+    std::wstring pendingZip_;
+};
+
+struct UpdateCheckMsg {
+    tg::UpdateInfo info;
+    bool manual = false;
+};
+
+struct UpdateDoneMsg {
+    bool ok = false;
+    std::string error;
+    std::wstring zip;
 };
 
 // ---------------------------------------------------------------------------
@@ -764,7 +791,9 @@ bool App::OnCreate() {
     DragAcceptFiles(hwnd_, TRUE);
     SetTimer(hwnd_, TIMER_UI, 250, nullptr);
     SetTimer(hwnd_, TIMER_CLIP, 1000, nullptr);
+    SetTimer(hwnd_, TIMER_UPDATE, 6000, nullptr);
     AddTray();
+    PostMessageW(hwnd_, WM_APP_EXT_UPDATED, 0, 0);
     Layout();
     UpdateButtons();
     UpdateStatus();
@@ -848,6 +877,7 @@ void App::CreateMenuBar() {
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)task, L"任务(&T)");
 
     HMENU help = CreatePopupMenu();
+    AppendMenuW(help, MF_STRING, IDM_CHECK_UPDATE, L"检查更新(&U)");
     AppendMenuW(help, MF_STRING, IDM_ABOUT, L"关于 TurboGet(&A)");
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, L"帮助(&H)");
     SetMenu(hwnd_, menu);
@@ -1647,6 +1677,7 @@ void App::UpdateStatus() {
              (int)(tasks_.size() + apiViews_.size()), running, done, speed.c_str(),
              cfg_.apiEnabled ? L"端口 " : L"关闭 ", cfg_.port);
     std::wstring line = buf;
+    if (!updateStatus_.empty()) line = updateStatus_ + L"    " + line;
     RowData r;
     if (GetRow(SelectedKey(), r) && r.state == TS_ERROR && !r.message.empty()) {
         std::wstring msg = r.message.size() > 90 ? r.message.substr(0, 90) + L"…" : r.message;
@@ -1655,6 +1686,85 @@ void App::UpdateStatus() {
     if (line == statusText_) return;
     statusText_ = line;
     InvalidateRect(hwnd_, &statusRect_, FALSE);
+}
+
+void App::CheckUpdates(bool manual) {
+    if (updateChecking_.exchange(true)) return;
+    if (manual) {
+        updateStatus_ = L"正在检查更新…";
+        UpdateStatus();
+    }
+    HWND hwnd = hwnd_;
+    std::thread([hwnd, manual]() {
+        tg::HttpClient http;
+        std::string err;
+        tg::UpdateInfo info;
+        if (!http.Init(err)) {
+            info.error = "HTTP 初始化失败: " + err;
+        } else {
+            info = tg::CheckForUpdate(http, tg::kVersion);
+        }
+        auto* msg = new UpdateCheckMsg{std::move(info), manual};
+        if (!PostMessageW(hwnd, WM_APP_UPDATE_READY, 0, (LPARAM)msg)) delete msg;
+    }).detach();
+}
+
+void App::StartUpdateDownload(const tg::UpdateInfo& info) {
+    updateBusy_ = true;
+    pendingUpdate_ = info;
+    updateStatus_ = L"正在下载更新… 0%";
+    UpdateStatus();
+    HWND hwnd = hwnd_;
+    std::thread([hwnd, info]() {
+        tg::HttpClient http;
+        std::string err;
+        bool ok = false;
+        std::wstring zip;
+        if (!http.Init(err)) {
+            err = "HTTP 初始化失败: " + err;
+        } else {
+            wchar_t tmp[MAX_PATH];
+            DWORD n = GetTempPathW(MAX_PATH, tmp);
+            std::wstring dir = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : L".\\";
+            zip = dir + L"TurboGet-update-" + util::U82W(info.latestVersion) + L".zip";
+            ok = tg::DownloadUpdatePackage(
+                http, info, zip, err, [hwnd](int pct) {
+                    PostMessageW(hwnd, WM_APP_UPDATE_PROGRESS, (WPARAM)pct, 0);
+                });
+        }
+        auto* done = new UpdateDoneMsg{ok, err, zip};
+        if (!PostMessageW(hwnd, WM_APP_UPDATE_DONE, 0, (LPARAM)done)) delete done;
+    }).detach();
+}
+
+void App::ApplyPendingUpdate() {
+    std::string err;
+    if (!tg::ApplyUpdate(pendingZip_, pendingUpdate_, true, err)) {
+        updateBusy_ = false;
+        updateStatus_.clear();
+        UpdateStatus();
+        MessageBoxW(hwnd_, util::U82W(err).c_str(), L"更新失败", MB_OK | MB_ICONERROR);
+        return;
+    }
+    exiting_ = true;
+    PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+}
+
+void App::ShowExtensionUpdateNotice() {
+    std::wstring marker = ExeDir() + L"\\TurboGet.extension-updated";
+    std::error_code ec;
+    if (!fs::exists(marker, ec)) return;
+    fs::remove(marker, ec);
+    int r = MessageBoxW(
+        hwnd_,
+        L"扩展文件已随本次更新替换。\n\n"
+        L"商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n"
+        L"现在打开扩展管理页吗？",
+        L"TurboGet 更新完成", MB_YESNO | MB_ICONINFORMATION);
+    if (r == IDYES) {
+        ShellExecuteW(nullptr, L"open", L"msedge.exe", L"edge://extensions", nullptr,
+                      SW_SHOWNORMAL);
+    }
 }
 
 void App::CheckClipboard() {
@@ -1692,6 +1802,7 @@ void App::ShowTrayMenu() {
     if (!trayAdded_) return;
     HMENU m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, IDM_CTX_OPEN, L"显示主窗口");
+    AppendMenuW(m, MF_STRING, IDM_CHECK_UPDATE, L"检查更新");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, IDM_EXIT, L"退出");
     POINT pt;
@@ -2295,6 +2406,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_TIMER: {
+            if (wp == TIMER_UPDATE) {
+                KillTimer(hwnd_, TIMER_UPDATE);
+                CheckUpdates(false);
+                return 0;
+            }
             if (wp == TIMER_UI) {
                 auto now = std::chrono::steady_clock::now();
                 const double frameDt = uiPeriod_ / 1000.0;
@@ -2371,6 +2487,65 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             SaveTasks();
             return 0;
         }
+        case WM_APP_UPDATE_READY: {
+            std::unique_ptr<UpdateCheckMsg> m((UpdateCheckMsg*)lp);
+            updateChecking_.store(false);
+            updateStatus_.clear();
+            UpdateStatus();
+            if (!m) return 0;
+            if (!m->info.ok) {
+                if (m->manual)
+                    MessageBoxW(hwnd_, util::U82W(m->info.error).c_str(), L"检查更新",
+                                MB_OK | MB_ICONERROR);
+                else
+                    GuiLog(util::U82W(m->info.error).c_str());
+                return 0;
+            }
+            if (!m->info.available) {
+                if (m->manual) {
+                    std::wstring text = L"当前已是最新版本 v" + util::U82W(m->info.latestVersion);
+                    MessageBoxW(hwnd_, text.c_str(), L"检查更新", MB_OK | MB_ICONINFORMATION);
+                }
+                return 0;
+            }
+            std::wstring text =
+                L"发现新版本 v" + util::U82W(m->info.latestVersion) + L"（当前 v" +
+                util::U82W(tg::kVersion) + L"）\n\n" + util::U82W(m->info.releaseUrl) +
+                L"\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。";
+            if (MessageBoxW(hwnd_, text.c_str(), L"发现 TurboGet 更新",
+                            MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                StartUpdateDownload(m->info);
+            }
+            return 0;
+        }
+        case WM_APP_UPDATE_PROGRESS: {
+            updateStatus_ = L"正在下载更新… " + std::to_wstring((int)wp) + L"%";
+            UpdateStatus();
+            return 0;
+        }
+        case WM_APP_UPDATE_DONE: {
+            std::unique_ptr<UpdateDoneMsg> m((UpdateDoneMsg*)lp);
+            updateBusy_ = false;
+            updateStatus_.clear();
+            UpdateStatus();
+            if (!m) return 0;
+            if (!m->ok) {
+                MessageBoxW(hwnd_, util::U82W(m->error).c_str(), L"更新失败",
+                            MB_OK | MB_ICONERROR);
+                return 0;
+            }
+            pendingZip_ = m->zip;
+            MessageBoxW(hwnd_,
+                        L"更新已下载并通过 SHA256 校验。\n\n"
+                        L"程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，"
+                        L"开发者模式请在 edge://extensions 重新加载 TurboGet）。",
+                        L"更新就绪", MB_OK | MB_ICONINFORMATION);
+            ApplyPendingUpdate();
+            return 0;
+        }
+        case WM_APP_EXT_UPDATED:
+            ShowExtensionUpdateNotice();
+            return 0;
         case WM_APP_TRAY:
             if (lp == WM_LBUTTONDBLCLK) {
                 ShowWindow(hwnd_, SW_SHOW);

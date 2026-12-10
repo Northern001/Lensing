@@ -4,12 +4,12 @@
 
 ## 快照
 
-- 版本：**0.7.4-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.8.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`
-- 最新 Release：v0.7.4-demo（Pre-release），附带 `TurboGet-0.7.4-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`
+- 最新 Release：v0.8.0-demo（Pre-release），附带 `TurboGet-0.8.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 21 用例 + 打包）；注意 workflow 仍按旧版流程构建
-- 测试：`py tests/run_tests.py` → **21/21**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **7.2x**
+- 测试：`py tests/run_tests.py` → **22/22**（合并两例缺 ffmpeg 时跳过），基准 8 连接 **7.2x**
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.7.3**（webRequest 媒体嗅探 + 画质标签/高分辨率优先 + MAIN world 扫描 + B 站 4K 探测），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；更新权限后需在扩展页重新加载并接受
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
@@ -39,6 +39,7 @@
 - 0.7.2：扩展扫描从隔离世界改到页面主世界（`world: "MAIN"`），可读取油猴脚本（如 beefreely）改写的 `__playinfo__`；不支持时回退。实测匿名会话下该脚本的 `qn=80&try_look=1` 仍只返回 852×480，1080P 需登录；`videoWidth` 可验真实分辨率
 - 0.7.3：B 站 4K 探测——主世界读 `__INITIAL_STATE__` 的 bvid/cid，带页面 cookie 请求 playurl `qn=120&fnval=4048&fourk=1&platform=pc&high_quality=1`，把返回的全部画质加入列表；页面只播 1080P 也能选 4K（需账号权限）。4K 仍走 m4s 分段+ffmpeg；平台/UP 水印属源内容
 - 0.7.4：README/扩展 manifest 描述/扩展 README/弹窗提示去掉 B 站专属表述，统一为「网页媒体嗅探 / HLS/DASH / 分离音视频配对合并」；功能不变
+- 0.8.0：版本检测与一键更新——`src/update.cpp` 解析 GitHub Releases、语义版本比较、下载 win64 zip、校验 SHA256SUMS、tar/PowerShell 解压、PowerShell 原位替换并重启；CLI `--check-update`/`--update`，GUI 启动 6s 静默检查 + 帮助/托盘「检查更新」；更新后写 `TurboGet.extension-updated`，GUI 提示开发者模式重载扩展。扩展弹窗显示扩展/程序版本，不一致黄色提示；底部「检查更新」查询 Release（商店版自动更新）。测试 22/22，新增 fake release 检查用例
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
@@ -113,7 +114,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.7.4-demo
+VERSION         0.8.0-demo
 CHANGELOG.md    版本记录
 ```
 
