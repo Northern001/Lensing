@@ -22,6 +22,8 @@ struct ServeOptions {
     std::string token;
     // Default aggregate speed cap for API tasks, bytes/sec; 0 = unlimited.
     uint64_t limitBytesPerSec = 0;
+    // Proxy forwarded to protocols WinHTTP cannot proxy itself (FTP/FTPS).
+    std::wstring proxy;
     // Applied after every successful API task unless the task sends post=.
     std::vector<PostAction> postActions;
 };

@@ -174,3 +174,5 @@ pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip or * (blank = default)
 类型： 	Type: 
 文件： 	Files: 
 镜像（可选，逗号分隔）	Mirrors (optional, comma-separated)
+请输入以 http(s):// 或 ftp(s):// 开头的地址。	Enter an address starting with http(s):// or ftp(s)://.
+留空用系统代理；端口/代理改动需重启	Empty = system proxy; port/proxy changes apply after restart

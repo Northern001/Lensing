@@ -174,3 +174,5 @@ pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip lub * (puste = domyślne)
 类型： 	Typ: 
 文件： 	Pliki: 
 镜像（可选，逗号分隔）	Kopie (opcjonalnie, oddzielone przecinkami)
+请输入以 http(s):// 或 ftp(s):// 开头的地址。	Podaj adres zaczynający się od http(s):// lub ftp(s)://.
+留空用系统代理；端口/代理改动需重启	Puste = proxy systemowe; port/proxy po restarcie

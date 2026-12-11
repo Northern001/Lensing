@@ -174,3 +174,5 @@ pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip ou * (vazio = padrão)
 类型： 	Tipo: 
 文件： 	Arquivos: 
 镜像（可选，逗号分隔）	Espelhos (opcional, separados por vírgulas)
+请输入以 http(s):// 或 ftp(s):// 开头的地址。	Insira um endereço que comece com http(s):// ou ftp(s)://.
+留空用系统代理；端口/代理改动需重启	Vazio = proxy do sistema; porta/proxy valem após reiniciar

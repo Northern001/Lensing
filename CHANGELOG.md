@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.21.0-demo] - 2026-12-11
+
+**FTP/FTPS 与 SOCKS5。**
+
+### Added
+
+- FTP/FTPS：`ftp://` 与隐式 TLS 的 `ftps://`，凭据可写在 URL（`ftp://user:pass@host/path`）或 `--user user:pass`；被动模式（PASV/EPSV）、`SIZE` 探长、`REST` 断点续传、`--limit` 限速、进度/速度/ETA 与 SHA-256 校验都与普通任务一致
+- FTP 复用 Windows 自带的 `curl.exe`（Schannel，无第三方依赖）：Windows 10/11 系统目录内；找不到时给出明确错误。FTP 本身是单流，`-t` 对 FTP 无效（仍是一个连接）
+- SOCKS5：`--proxy socks5://[user:pass@]host:port`（`socks5h://` 同义）；内置 127.0.0.1 回环 CONNECT 桥，把 WinHTTP 的 HTTP 请求与 HTTPS CONNECT 隧道送进 SOCKS5；主机名交给代理解析，HTTPS 的 TLS 仍是端到端（桥看不到明文）
+- FTP/FTPS 通过 curl 的 `--proxy` 同样走 SOCKS5/HTTP 代理；API 的 `serve` 与 GUI 设置里的代理会传给 FTP 任务
+- GUI：新建下载/拖拽/批量粘贴/剪贴板监视接受 `ftp(s)://`；设置里的代理输入框支持 `socks5://`，输入提示与校验文案已更新（12 种语言）
+- API 新增 `GET /api/tasks/<id>/resume`：取消/失败的任务可重新排队（FTP 半截文件会接着下）
+- 新增 4 例测试：FTP 下载/续传/错误、API 取消 FTP 后保留半截并 REST 续传、SOCKS5 认证/匿名/错密码、SOCKS5 CONNECT 隧道（HTTPS 路径）；测试 48→52
+
+### Fixed
+
+- 暂停/取消 FTP 任务后继续时，原先沿用 HTTP 的“半截文件无 `.tgstate` 就强制重下”规则，会删掉可续传的半截文件；现在 FTP 任务保留文件并用 `REST` 接着下（GUI `StartTask` 与 API `ResumeTask` 同步修正）
+- 新建下载对话框的地址校验从仅 http(s) 扩展为 http(s)/ftp(s)，错误提示同步更新
+
+### Notes
+
+- 隐式 FTPS（`ftps://`，通常端口 990）由 curl 直接处理；显式 `AUTH TLS`（在 21 端口升级）暂未暴露开关
+- WinHTTP 对回环目标（127.0.0.1/localhost）会自动绕过代理，因此本机回环测试走的是直连；真实远端地址会正常经过 SOCKS5
+- SOCKS5 桥只监听 127.0.0.1 的随机端口，进程退出即关闭；不读取系统 SOCKS 设置，需显式填写
+
 ## [0.20.0-demo] - 2026-12-11
 
 **多源镜像分段下载与源调度。**

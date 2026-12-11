@@ -111,6 +111,11 @@ bool IsHttpUrl(const std::string& url) {
     return starts("http://") || starts("https://");
 }
 
+bool IsDownloadUrl(const std::string& url) {
+    return IsHttpUrl(url) || _strnicmp(url.c_str(), "ftp://", 6) == 0 ||
+           _strnicmp(url.c_str(), "ftps://", 7) == 0;
+}
+
 bool Truthy(const std::string& v) {
     std::string s = util::ToLower(v);
     return s == "1" || s == "true" || s == "yes";
@@ -780,6 +785,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     o.force = force;
     o.quiet = true;
     o.limitBytesPerSec = task->limitBytesPerSec;
+    o.proxy = opt_.proxy;
     for (const auto& m : task->mirrors) o.mirrors.push_back(util::U82W(m));
     o.extraHeaders = std::move(headers);
     std::weak_ptr<Task> weak = task;
@@ -1103,12 +1109,15 @@ bool ApiServerImpl::ResumeTask(int id) {
     int st = task->state.load();
     if (st == kStateRunning || st == kStateDone || st == kStateQueued) return false;
     // A cancelled single-stream transfer leaves a partial without .tgstate;
-    // restart it instead of failing with "output file already exists".
+    // restart it instead of failing with "output file already exists". FTP
+    // partials are kept: the FTP backend resumes them with REST.
     {
         std::lock_guard<std::mutex> lk(task->mtx);
         std::wstring out = task->requestedPath.empty() ? util::U82W(task->output)
                                                        : task->requestedPath;
-        if (!out.empty()) {
+        const std::wstring u = util::U82W(task->url);
+        const bool isFtp = u.rfind(L"ftp://", 0) == 0 || u.rfind(L"ftps://", 0) == 0;
+        if (!out.empty() && !isFtp) {
             std::error_code ec;
             if (fs::exists(out, ec) && !fs::exists(out + L".tgstate", ec)) task->force = true;
         }
@@ -1141,7 +1150,7 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
     }
     if (path == "/api/download") {
         std::string url = GetParam(q, "url");
-        if (!IsHttpUrl(url)) {
+        if (!IsDownloadUrl(url)) {
             status = 400;
             return "{\"ok\":false,\"error\":\"missing or invalid url\"}";
         }
@@ -1211,12 +1220,13 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
     const std::string prefix = "/api/tasks/";
     if (path.rfind(prefix, 0) == 0) {
         std::string rest = path.substr(prefix.size());
-        bool cancel = false;
+        bool cancel = false, resume = false;
         size_t slash = rest.find('/');
         std::string idPart = rest;
         if (slash != std::string::npos) {
             idPart = rest.substr(0, slash);
             cancel = rest.substr(slash) == "/cancel";
+            resume = rest.substr(slash) == "/resume";
         }
         int id = atoi(idPart.c_str());
         if (id <= 0) {
@@ -1227,6 +1237,13 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
             if (!CancelTask(id)) {
                 status = 404;
                 return "{\"ok\":false,\"error\":\"task not found\"}";
+            }
+            return "{\"ok\":true}";
+        }
+        if (resume) {
+            if (!ResumeTask(id)) {
+                status = 409;
+                return "{\"ok\":false,\"error\":\"task cannot resume\"}";
             }
             return "{\"ok\":true}";
         }

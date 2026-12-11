@@ -4,18 +4,19 @@
 
 ## 快照
 
-- 版本：**0.20.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.21.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`
-- 最新 Release：v0.20.0-demo（Pre-release），附带 `TurboGet-0.20.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
-- CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 46 用例 + 打包）；注意 workflow 仍按旧版流程构建
-- 测试：`py tests/run_tests.py` → **48/48**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归与双源镜像用例），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.20.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`
+- 最新 Release：v0.21.0-demo（Pre-release），附带 `TurboGet-0.21.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 52 用例 + 打包）；注意 workflow 仍按旧版流程构建
+- 测试：`py tests/run_tests.py` → **52/52**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.21.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
 
+- 0.21.0（FTP/FTPS + SOCKS5）：①FTP/FTPS 走系统 `curl.exe`（Schannel）：`ParseFtpUrl` 支持 URL 内嵌凭据与 `--user`；`-I` 取 Content-Length、PASV/EPSV、`REST` 续传、错误码 33 时删半截重下一次、`--limit-rate`、轮询文件大小报进度、取消 TerminateProcess；②SOCKS5：`src/socks_bridge` 在 127.0.0.1 随机端口起 HTTP→SOCKS5 桥，支持无认证/RFC1929、IPv4/IPv6/域名（ATYP=3，交给代理解析）、普通 HTTP absolute-URI 改写为 origin-form 并强制 close、HTTPS CONNECT 纯字节隧道；`HttpClient::Init` 识别 `socks5://`/`socks5h://` 后把 WinHTTP 指向桥；③`DownloadOptions.proxy` 传给 curl（FTP 也走代理）；GUI/API/CLI 全部接入；④GUI 地址校验接受 ftp(s)，设置代理提示更新（i18n 12 语言）；⑤API 新增 `/api/tasks/<id>/resume`；⑥FTP 暂停/取消不再被“无 `.tgstate` 强制重下”删掉半截，GUI `StartTask` 与 API `ResumeTask` 对 FTP 跳过 force；⑦新增 4 例测试（FTP 下载/续传/错误+经 SOCKS5 的 FTP、API FTP 取消→REST 续传、SOCKS5 认证/匿名/错密码、CONNECT 隧道），48→52；GUI 实测 FTP 任务完成并持久化 `state=done`；FTP 经 SOCKS5 实测 3 条连接；本机回环目标会被 WinHTTP 绕过代理，SOCKS 测试改用非回环地址
 - 0.20.0（多源镜像）：`DownloadOptions.mirrors`；主地址探测后逐个 Prob(mirror) 校验（同大小 + Range），否则跳过；分段获取时 `acquireSource` 选在途最少、picks 最少的源（全部冷却则取最早恢复），`releaseSource` 记录 ranges/bytes/fails，失败冷却 3s；`If-Range` 只对主地址发送；结束打印 `Source stats`。CLI `--mirror`、API `mirror=`（≤8、去重、校验）、GUI 新建下载「镜像」输入框（逗号/空格分隔、≤8），随任务 `mirrors=` 持久化（`|` 分隔）。新增测试（双源分片/哈希/坏源跳过）47→48；GUI 实测两服务器 served 32/35、4MB 哈希一致；API 实测 mirror= 下载哈希一致
 - 0.19.1（并发/API 边界排错）：①`CancelTask` 对 queued 任务立即置 cancelled（此前排队任务没有 worker 消费 cancelRequested，会占着队列槽位，GUI 还可能在轮到时启动再取消）；②`url`/`audio` 含 NUL 直接 400（WinHTTP 会截断成另一个地址）。压测：max=1 三任务排队/取消/补位、GUI+API 混合队列、20 并发 ping、120 头(400)/70KB 头(431)/小写方法(405)/空体、30 任务批量+清空；测试 47/47
 - 0.19.0（API 安全）：①`Host` 必须回环名（127.0.0.1/localhost/[::1]），重复 Host/伪造域名 403（防 DNS rebinding）；②带 Origin 的请求只接受 `chrome-extension://`/`moz-extension://`，网页 Origin/Referer 403；无 Origin 的本地工具不受影响；③CORS 只回显允许的扩展 Origin（去掉 `*`），OPTIONS 支持私网预检与 Allow-Headers 回显，401 也带 CORS；④请求行 ≤16KiB(414)、头 ≤64KiB(431)、拒绝请求体(413)、仅 GET/OPTIONS(405)；⑤`url`≤8KiB、`output`≤255 且只取文件名固定在下载目录、`header`≤32 条并过滤控制字符/CRLF、`cookie` 控制字符过滤、`post`≤16 条；⑥新增安全测试 1 例（Host/Origin/Referer/重复 Host/预检/方法/请求体/超长 URL/穿越/头注入），46→47；⑦顺带修快速双击「新建下载」会叠出第二个对话框（模态期间主窗忽略命令）。扩展与商店 0.8.1 无需改动（Origin 为 chrome-extension://）；真实扩展流程用 Origin 模拟实测 probe/download/hash 通过
@@ -121,29 +122,28 @@ GCM 凭据已缓存；API 操作用 `git credential fill` 取 token，勿落盘�
    交前亲自跑一遍测试、读 `src/downloader.cpp` / `src/filename.cpp` 关键段。
 3. **SignPath（可选）**：见 `docs/signpath.md`；证书未申请。审核看外部声量，先积累真实使用。
 
-## 下一步（代码）：0.21.0-demo 计划
+## 下一步（代码）：0.22 计划
 
-协议补全（API 安全 0.19、多源镜像 0.20 已完成）：
+协议层已补齐（API 安全 0.19、多源镜像 0.20、FTP/FTPS+SOCKS5 0.21）：
 
-1. **FTP/FTPS 下载**：独立协议栈（PASV/EPSV、LIST/SIZE、RETR + REST 断点续传），FTPS 走 Schannel；CLI 识别 `ftp://`（复用 `--user`），GUI 新建下载接受 ftp 地址并沿用代理/限速/任务列表
-2. **SOCKS5**：本地 SOCKS5→HTTP CONNECT 桥（仅回环监听，GUI/CLI 自动起停），让 WinHTTP 走 SOCKS5；测试服务器覆盖无认证与 user/pass
-3. **每任务限速/优先级 + 速度曲线统计**（0.20.x 可插队）：新建下载里可选本任务限速与优先级，队列按优先级补位；统计页显示总速度曲线
-4. 跨进程输出名预留（GUI + 独立 serve 同开）；嗅探列表跨标签聚合与排序
-5. 验收：两组新测试全过；FTP 大文件中断可 REST 续传；SOCKS5 实测经代理完成下载
+1. **大作业报告/演示重做**（优先）：报告从 v0.3 快照更新到 0.21，补架构/调度算法/基准/52 例测试/截图/AI 声明；docx + PDF + 5 分钟演示 PPT
+2. **每任务限速/优先级 + 速度曲线统计**：新建下载里可选本任务限速与优先级，队列按优先级补位；统计页显示总速度曲线
+3. 跨进程输出名预留（GUI + 独立 serve 同开）；嗅探列表跨标签聚合与排序
+4. 验收：报告与最终代码一致；新增调度测试全过
 
 ## 文件地图
 
 ```text
-src/            main / gui / downloader / http_client / api_server / filename / sha256 / progress / util
+src/            main / gui / downloader / http_client / socks_bridge / api_server / filename / sha256 / progress / util
 src/app.ico     GUI 图标；src/turboget.rc 资源脚本
 browser-extension/  MV3 扩展（背景、弹窗、图标）
-tests/          range_server.py（Range/限速/故障/CD/ETag）、proxy_server.py、bench_report.py、
-                run_tests.py（27 用例，含 HLS/AES/令牌/代理/限速）
+tests/          range_server.py（Range/限速/故障/CD/ETag）、proxy_server.py、ftp_server.py、socks_server.py、
+                bench_report.py、run_tests.py（52 用例，含 HLS/AES/令牌/代理/限速/FTP/SOCKS5）
 scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.20.0-demo
+VERSION         0.21.0-demo
 CHANGELOG.md    版本记录
 ```
 

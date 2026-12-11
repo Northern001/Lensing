@@ -7,9 +7,11 @@
 #include <cstring>
 #include <cwchar>
 #include <cwctype>
+#include <memory>
 #include <utility>
 #include <vector>
 
+#include "socks_bridge.h"
 #include "util.h"
 #include "version.h"
 
@@ -253,6 +255,7 @@ struct HttpClient::Impl {
     HINTERNET session = nullptr;
     std::wstring authUser;
     std::wstring authPass;
+    std::unique_ptr<SocksBridge> socks;
 };
 
 void HttpClient::SetAuth(const std::wstring& user, const std::wstring& pass) {
@@ -270,13 +273,30 @@ HttpClient::~HttpClient() {
 bool HttpClient::Init(std::string& err, const std::wstring& proxy) {
     const std::wstring userAgent = L"TurboGet/" + util::U82W(tg::kVersion);
     std::wstring proxyName = proxy;
-    // Accept "http://host:port" as a convenience; WinHTTP wants "host:port".
-    auto stripScheme = [](std::wstring& s, const wchar_t* scheme) {
-        size_t n = wcslen(scheme);
-        if (s.size() >= n && _wcsnicmp(s.c_str(), scheme, n) == 0) s = s.substr(n);
+    // SOCKS5 is not a WinHTTP proxy type: start a loopback CONNECT bridge and
+    // let WinHTTP treat it as an ordinary HTTP proxy.
+    auto usesSocks = [](const std::wstring& s) {
+        return _wcsnicmp(s.c_str(), L"socks5://", 9) == 0 ||
+               _wcsnicmp(s.c_str(), L"socks5h://", 10) == 0;
     };
-    stripScheme(proxyName, L"http://");
-    stripScheme(proxyName, L"https://");
+    if (usesSocks(proxyName)) {
+        impl_->socks.reset(new SocksBridge());
+        std::string serr;
+        if (!impl_->socks->Start(proxyName, serr)) {
+            err = serr;
+            impl_->socks.reset();
+            return false;
+        }
+        proxyName = impl_->socks->LocalAddress();
+    } else {
+        // Accept "http://host:port" as a convenience; WinHTTP wants "host:port".
+        auto stripScheme = [](std::wstring& s, const wchar_t* scheme) {
+            size_t n = wcslen(scheme);
+            if (s.size() >= n && _wcsnicmp(s.c_str(), scheme, n) == 0) s = s.substr(n);
+        };
+        stripScheme(proxyName, L"http://");
+        stripScheme(proxyName, L"https://");
+    }
     const DWORD access =
         proxyName.empty() ? WINHTTP_ACCESS_TYPE_DEFAULT_PROXY : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
     const wchar_t* name = proxyName.empty() ? WINHTTP_NO_PROXY_NAME : proxyName.c_str();

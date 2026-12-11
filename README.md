@@ -1,12 +1,12 @@
 # TurboGet — Windows 桌面下载管理器
 
-**多连接分段加速 · 断点续传 · 浏览器接管 · HLS/网页媒体嗅探 · 4K 画质 · 音视频合并 · 站点抓取**
+**多连接分段加速 · 断点续传 · 浏览器接管 · HLS/网页媒体嗅探 · FTP/FTPS · SOCKS5 · 4K 画质 · 音视频合并 · 站点抓取**
 
 TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。日常双击 `turboget-gui.exe` 即可使用；命令行只用于脚本或无桌面环境。
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.20.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 48/48 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.21.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 52/52 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -41,6 +41,8 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
 | 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
+| FTP/FTPS（0.21.0）：`ftp://` 与隐式 TLS 的 `ftps://`，PASV、REST 断点续传、`--user` 或 URL 内嵌凭据、限速/进度/哈希；走系统 `curl.exe`（Schannel），单流下载 | ✅ |
+| SOCKS5（0.21.0）：`--proxy socks5://[user:pass@]host:port`；内置回环 CONNECT 桥让 WinHTTP 的 HTTP/HTTPS 走 SOCKS5，主机名由代理解析；FTP 由 curl 直连 SOCKS5 | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
@@ -143,9 +145,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.20.0-demo-win64.zip
+Unblock-File .\TurboGet-0.21.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.20.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.21.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -183,6 +185,7 @@ Get-FileHash .\TurboGet-0.20.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 | `/api/tasks` | 任务列表（状态、进度、哈希、输出路径） |
 | `/api/tasks/<id>` | 单个任务详情 |
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
+| `/api/tasks/<id>/resume` | 取消/失败的任务重新排队（FTP 半截文件用 REST 续传） |
 
 **API 安全（0.19.0 加固）：**
 
@@ -268,6 +271,34 @@ turboget.exe https://a.example.com/big.iso `
 - 结束时会打印 `Source stats: host ranges/bytes; ...`，方便比较各源贡献
 
 API 用可重复的 `mirror=` 参数；GUI 新建下载里的「镜像（可选，逗号分隔）」输入框同样生效，并随任务写入 `TurboGet.tasks`。只添加你信任的镜像——探测和下载会带上任务的 Referer/Cookie 等请求头。
+
+## FTP/FTPS 与 SOCKS5（0.21.0 新增）
+
+**FTP/FTPS** 直接用 URL 或 `--user`：
+
+```powershell
+turboget.exe ftp://user:pass@ftp.example.com/pub/big.iso -o big.iso
+turboget.exe ftps://user:pass@ftp.example.com/pub/big.iso      # 隐式 TLS（通常 990）
+turboget.exe ftp://ftp.example.com/pub/big.iso --user user:pass
+```
+
+- 被动模式（PASV/EPSV）、`SIZE` 探测总长、`REST` 断点续传、`--limit` 限速、完成后的 SHA-256 与普通任务一致；暂停/取消后继续会接着下，不会从头重来
+- FTP 是单流协议，`-t/--threads` 对它无效（仍是一个连接）；GUI 任务列表、API、拖拽/粘贴都接受 `ftp(s)://`
+- 复用 Windows 自带的 `curl.exe`（Schannel，Win10/11 系统目录内），不额外捆绑 TLS 库；系统找不到 curl 时任务会报 `curl.exe not found`
+- `--proxy` 对 FTP 同样生效（HTTP 代理或 `socks5://` 均可，交给 curl）
+
+**SOCKS5** 不改变下载引擎：
+
+```powershell
+turboget.exe https://example.com/big.iso --proxy socks5://127.0.0.1:1080
+turboget.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:1080
+```
+
+- WinHTTP 不支持 SOCKS，TurboGet 会在 `127.0.0.1` 起一个随机端口的本地 CONNECT 桥，把 WinHTTP 的 HTTP 请求与 HTTPS CONNECT 隧道转进 SOCKS5；HTTPS 的 TLS 是端到端协商，桥看不到明文
+- 域名交给代理解析（`socks5h` 语义），本机不做 DNS；只有代理服务器地址本身需要本机解析
+- 桥只监听回环、随进程退出关闭；GUI 设置里的代理填 `socks5://主机:端口`（改动需重启），API `serve --proxy` 同样接受
+- 注意：WinHTTP 会对回环目标（`127.0.0.1`/`localhost`）自动绕过代理，本机服务测试看起来像“没走代理”，真实远端地址不受影响
+- 旧的 `host:port` / `http://host:port` 写法继续有效；HTTP/2、HLS/DASH、整站抓取、镜像下载都共享同一个 SOCKS5 通道
 
 ## 文件名解析（0.3 新增）
 
@@ -356,7 +387,7 @@ API 用可重复的 `mirror=` 参数；GUI 新建下载里的「镜像（可选�
 py tests/run_tests.py
 ```
 
-**48/48 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**52/52 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -397,6 +428,10 @@ py tests/run_tests.py
 | API token required | `serve --token`：无令牌/错令牌 401，带令牌可下载且哈希一致 |
 | dynamic range splitting | 大分片小队列时触发区间折半（输出含 `Dynamic split`），哈希一致 |
 | HTTP proxy forwarding | `--proxy` 经本地转发代理完成下载（假域名只能由代理转发），哈希一致 |
+| FTP download + resume + errors | 本地 PASV FTP：URL 凭据下载哈希一致；保留半截后重跑发送 `REST` 续传；无 `--force` 拒绝覆盖；缺失文件报 curl 错误；经 SOCKS5 下载同样一致 |
+| API: FTP cancel keeps partial + resume | 限速 FTP 任务取消后保留半截文件；`/api/tasks/<id>/resume` 重新排队并发送非零 `REST`，最终哈希一致 |
+| SOCKS5 download (auth/anon/bad pass) | SOCKS5 桥 + 用户名密码/匿名两种握手；错密码任务失败；服务端记录到目标端口与用户名 |
+| SOCKS5 CONNECT tunnel (HTTPS path) | 直连桥发 `CONNECT`，隧道内取回完整文件；验证 HTTPS 所用的 CONNECT 路径与字节转发 |
 | wildcard batch [001-003] | `wd_[001-003].bin` 展开 3 个任务，全部哈希一致，输出 `Batch done: 3/3 ok` |
 | Basic auth (401 -> --user) | 无凭据/错密码退出码 5；`--user alice:secret` 经 401 挑战重放后成功 |
 | private file needs --cookie (404 otherwise) | 私有资源匿名 404；`--cookie "tg_session=ok"` 后下载哈希一致（GitHub 设置页式路由） |
@@ -470,17 +505,19 @@ py tests/run_tests.py
 | 0.19.0（已完成） | 本地 API 安全加固：Host/Origin/Referer 校验、CORS 仅扩展、请求与参数限额、头注入/路径穿越防护、安全回归 |
 | 0.19.1（已完成） | 排队任务取消立即生效（不再占队列槽位）；拒绝 URL 中的 NUL；并发/畸形请求压测收尾 |
 | 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
-| 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、RTL/CLI 本地化 |
+| 0.21.0（已完成） | FTP/FTPS（系统 curl、PASV/REST/限速）与 SOCKS5 回环 CONNECT 桥；FTP 半截续传；API resume；12 语言代理提示 |
+| 0.22 | 大作业报告/演示重做（架构/算法/基准/截图，docx+PDF+PPT）；每任务限速/优先级与速度曲线；跨进程文件名预留 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
 
 - **仅 Windows x64（win64）：** 发布包只有 64 位构建（x86_64-w64-mingw32），32 位 Windows 无法运行；网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
 - **HLS/DASH 续传边界：** 0.12.0 起 HLS 分片与 DASH 分片都并发下载并支持续传（已完成分片在 `<输出>.parts`，重跑跳过）；但直播 HLS、动态 MPD（`type=dynamic`）、DRM/ContentProtection、DASH SegmentBase/on-demand 与多 Period 暂不支持；播放列表/清单发生变化（分片数、总时长等）会自动重新下载。普通文件任务仍用 `.tgstate` 续传（0.9.0 起带 ETag/If-Range 校验）。
-- **SOCKS5：** 网络层是 WinHTTP，只支持 HTTP 代理；SOCKS5 可先用系统级工具（Clash 混合端口等）转成 HTTP 代理给 TurboGet 使用，内置 SOCKS→CONNECT 本地桥列入后续版本。
+- **SOCKS5：** 0.21.0 起可用 `--proxy socks5://[user:pass@]host:port`。WinHTTP 本身不支持 SOCKS，实现是 127.0.0.1 上的回环 CONNECT 桥；WinHTTP 对回环目标会自动绕过代理。FTP/FTPS 由 curl 直接走 SOCKS5。
+- **FTP/FTPS：** 复用系统 `curl.exe`，只支持被动模式；FTP 本身是单流，`-t` 无效；隐式 FTPS（`ftps://`）可用，显式 `AUTH TLS` 升级暂未暴露；FTP 续传依赖服务器的 `REST`/`SIZE` 支持（不支持时重建失败会从头重下一次）。
 - **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
 - **界面语言：** GUI 提供 12 种语言并可跟随系统；阿拉伯语/希伯来语等 RTL 语言与 CLI 本地化未做；翻译表在 `src/lang/*.tsv`，修正后运行 `py scripts/gen_i18n.py`。
-- **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` 或 GUI 设置显式指定（注意 WinHTTP 对纯回环地址会自动绕过代理）。
+- **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` / `http://host:port`，0.21.0 起支持 `socks5://[user:pass@]host:port`（GUI 设置同样填写，改动需重启）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
 - **少数站点兼容性：** 个别服务器对 Range/HTTP2 处理异常（实测 Hetzner 测速站返回 WinHTTP 12152），会给出明确错误；可重试或换镜像。
@@ -497,8 +534,9 @@ TurboGet/
 │   ├── lang/             # 翻译表：zh-CN.txt + 11 份 <code>.tsv（gen_i18n.py 生成 i18n.cpp）
 │   ├── app.ico           # 程序图标（多尺寸）
 │   ├── turboget.rc       # 资源脚本（图标）
-│   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
+│   ├── socks_bridge.cpp/h# SOCKS5 → 回环 HTTP CONNECT 桥（HTTP/HTTPS 走 SOCKS5）
+│   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验；FTP/FTPS 分支（curl）
 │   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
 │   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理；音视频配对任务
 │   ├── grab.cpp/h        # 整站抓取：静态 HTML 链接、规则/大小过滤、路径镜像
@@ -516,15 +554,17 @@ TurboGet/
 ├── tests/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
+│   ├── ftp_server.py     # 最小 PASV FTP 服务器（SIZE/REST/RETR，可限速）
+│   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 46 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
+│   └── run_tests.py      # 52 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.20.0-demo）
+├── VERSION               # 版本号单一来源（0.21.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

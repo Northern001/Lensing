@@ -28,9 +28,14 @@ struct DownloadOptions {
     bool autoRename = false;   // on collision append " (n)" instead of failing
     uint64_t limitBytesPerSec = 0;  // aggregate speed cap, 0 = unlimited
     HeaderList extraHeaders;
+    // FTP/FTPS login when the URL has no userinfo (CLI --user).
+    std::wstring ftpUser, ftpPass;
     // Extra mirrors of the same file (same size, range-capable). Workers pick
     // sources by least in-flight requests and rotate away from failures.
     std::vector<std::wstring> mirrors;
+    // Proxy for protocols WinHTTP cannot carry (FTP via curl): "host:port",
+    // "http://host:port" or "socks5://[user:pass@]host:port". Empty = direct.
+    std::wstring proxy;
     // Optional live feedback (background API mode). Called from worker threads.
     std::function<void(uint64_t done, uint64_t total)> onProgress;
     // Called once the output path is known (before writing), for persistence/UI.

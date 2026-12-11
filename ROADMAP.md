@@ -198,14 +198,14 @@
 - [x] 0.19.0：本地 API 安全（Host 防 rebinding、Origin/Referer 仅扩展、CORS 收紧、请求/参数限额、头注入与路径穿越用例）
 - [x] 0.19.1：排队 API 任务取消立即生效；拒绝 URL 中的 NUL；并发队列与畸形请求压测
 - [x] 0.20.0：多源镜像分段下载（同大小校验、在途最少选源、失败冷却换源、源统计；CLI/API/GUI 接入并持久化）
+- [x] 0.21.0：FTP/FTPS（系统 curl，PASV/SIZE/REST/限速，URL 或 `--user` 凭据）与 SOCKS5 回环 CONNECT 桥（无认证/RFC1929，HTTP absolute-URI + HTTPS CONNECT）；FTP 半截保留续传；API `/api/tasks/<id>/resume`；测试 52/52
 
-## 0.21 下一版计划（协议补全）
+## 0.22 下一版计划（报告与调度）
 
-- [ ] FTP/FTPS：独立协议栈（PASV/EPSV、LIST/SIZE、RETR + REST 续传），FTPS 用 Schannel；CLI `ftp://` 与 GUI 新建下载接入
-- [ ] SOCKS5：本地 SOCKS5→HTTP CONNECT 桥（仅回环，自动起停），WinHTTP 经桥下载；测试覆盖无认证与 user/pass
-- [ ] 每任务限速/优先级与速度曲线统计（0.20.x 可先做）
+- [ ] 大作业报告/演示重做：从 v0.3 快照更新到 0.21，架构/调度算法/基准/测试/截图/AI 声明；docx+PDF 与 5 分钟 PPT
+- [ ] 每任务限速/优先级与速度曲线统计：新建下载可选本任务限速与优先级，队列按优先级补位；统计页总速度曲线
 - [ ] 跨进程输出名预留；嗅探列表跨标签聚合与排序
-- [ ] 验收：两组新测试全过；FTP 大文件中断可续传；SOCKS5 实测完成下载
+- [ ] 验收：报告与代码一致；新增调度测试全过
 
 ## 0.8 跨平台
 

@@ -193,6 +193,8 @@ const Tr kZhTW[] = {
     {L"类型： ", L"類型： "},
     {L"文件： ", L"檔案： "},
     {L"镜像（可选，逗号分隔）", L"鏡像（可選，逗號分隔）"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"請輸入以 http(s):// 或 ftp(s):// 開頭的位址。"},
+    {L"留空用系统代理；端口/代理改动需重启", L"留空用系統代理；連接埠/代理改動需重新啟動生效"},
     {nullptr, nullptr},
 };
 
@@ -373,6 +375,8 @@ const Tr kEn[] = {
     {L"类型： ", L"Type: "},
     {L"文件： ", L"Files: "},
     {L"镜像（可选，逗号分隔）", L"Mirrors (optional, comma-separated)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Enter an address starting with http(s):// or ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Empty = system proxy; port/proxy changes apply after restart"},
     {nullptr, nullptr},
 };
 
@@ -553,6 +557,8 @@ const Tr kJa[] = {
     {L"类型： ", L"種類： "},
     {L"文件： ", L"ファイル： "},
     {L"镜像（可选，逗号分隔）", L"ミラー（任意、カンマ区切り）"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"http(s):// または ftp(s):// で始まるアドレスを入力してください。"},
+    {L"留空用系统代理；端口/代理改动需重启", L"空欄ならシステムプロキシ。ポート/プロキシの変更は再起動後に反映"},
     {nullptr, nullptr},
 };
 
@@ -733,6 +739,8 @@ const Tr kKo[] = {
     {L"类型： ", L"유형: "},
     {L"文件： ", L"파일: "},
     {L"镜像（可选，逗号分隔）", L"미러 (선택, 쉼표 구분)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"http(s):// 또는 ftp(s)://로 시작하는 주소를 입력하세요."},
+    {L"留空用系统代理；端口/代理改动需重启", L"비우면 시스템 프록시. 포트/프록시 변경은 재시작 후 적용"},
     {nullptr, nullptr},
 };
 
@@ -913,6 +921,8 @@ const Tr kDe[] = {
     {L"类型： ", L"Typ: "},
     {L"文件： ", L"Dateien: "},
     {L"镜像（可选，逗号分隔）", L"Mirrors (optional, kommagetrennt)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Bitte eine Adresse eingeben, die mit http(s):// oder ftp(s):// beginnt."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Leer = Systemproxy; Port/Proxy-Änderungen nach Neustart"},
     {nullptr, nullptr},
 };
 
@@ -1093,6 +1103,8 @@ const Tr kFr[] = {
     {L"类型： ", L"Type : "},
     {L"文件： ", L"Fichiers : "},
     {L"镜像（可选，逗号分隔）", L"Miroirs (facultatif, séparés par des virgules)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Saisissez une adresse commençant par http(s):// ou ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Vide = proxy système ; port/proxy après redémarrage"},
     {nullptr, nullptr},
 };
 
@@ -1273,6 +1285,8 @@ const Tr kEs[] = {
     {L"类型： ", L"Tipo: "},
     {L"文件： ", L"Archivos: "},
     {L"镜像（可选，逗号分隔）", L"Espejos (opcional, separados por comas)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Introduce una dirección que empiece por http(s):// o ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Vacío = proxy del sistema; puerto/proxy se aplican al reiniciar"},
     {nullptr, nullptr},
 };
 
@@ -1453,6 +1467,8 @@ const Tr kPt[] = {
     {L"类型： ", L"Tipo: "},
     {L"文件： ", L"Arquivos: "},
     {L"镜像（可选，逗号分隔）", L"Espelhos (opcional, separados por vírgulas)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Insira um endereço que comece com http(s):// ou ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Vazio = proxy do sistema; porta/proxy valem após reiniciar"},
     {nullptr, nullptr},
 };
 
@@ -1633,6 +1649,8 @@ const Tr kRu[] = {
     {L"类型： ", L"Тип: "},
     {L"文件： ", L"Файлы: "},
     {L"镜像（可选，逗号分隔）", L"Зеркала (необязательно, через запятую)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Введите адрес, начинающийся с http(s):// или ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Пусто = системный прокси; порт/прокси — после перезапуска"},
     {nullptr, nullptr},
 };
 
@@ -1813,6 +1831,8 @@ const Tr kIt[] = {
     {L"类型： ", L"Tipo: "},
     {L"文件： ", L"File: "},
     {L"镜像（可选，逗号分隔）", L"Mirror (opzionale, separati da virgole)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Inserisci un indirizzo che inizi con http(s):// o ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Vuoto = proxy di sistema; porta/proxy dopo il riavvio"},
     {nullptr, nullptr},
 };
 
@@ -1993,6 +2013,8 @@ const Tr kPl[] = {
     {L"类型： ", L"Typ: "},
     {L"文件： ", L"Pliki: "},
     {L"镜像（可选，逗号分隔）", L"Kopie (opcjonalnie, oddzielone przecinkami)"},
+    {L"请输入以 http(s):// 或 ftp(s):// 开头的地址。", L"Podaj adres zaczynający się od http(s):// lub ftp(s)://."},
+    {L"留空用系统代理；端口/代理改动需重启", L"Puste = proxy systemowe; port/proxy po restarcie"},
     {nullptr, nullptr},
 };
 

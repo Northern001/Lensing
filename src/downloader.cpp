@@ -141,6 +141,345 @@ fs::path UniquePath(const fs::path& desired, std::wstring* reservedKey) {
     return desired;
 }
 
+// ---------------------------------------------------------------------------
+// FTP / FTPS via the system curl.exe (Schannel). Windows 10/11 ship curl with
+// ftp/ftps support; WinHTTP cannot speak FTP, so this keeps one task model,
+// progress and resume without a separate TLS stack.
+// ---------------------------------------------------------------------------
+std::wstring FindCurl() {
+    wchar_t sys[MAX_PATH];
+    UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) {
+        std::wstring p = std::wstring(sys, n) + L"\\curl.exe";
+        std::error_code ec;
+        if (fs::exists(p, ec)) return p;
+    }
+    wchar_t found[MAX_PATH];
+    if (SearchPathW(nullptr, L"curl.exe", nullptr, MAX_PATH, found, nullptr) > 0)
+        return found;
+    return L"";
+}
+
+std::wstring QuoteArg(const std::wstring& a) {
+    std::wstring s = L"\"";
+    for (wchar_t c : a) {
+        if (c == L'"') s += L"\\\"";
+        else s += c;
+    }
+    s += L"\"";
+    return s;
+}
+
+std::wstring TempFile(const wchar_t* tag) {
+    wchar_t tmp[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, tmp);
+    std::wstring dir = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : L".\\";
+    static std::atomic<int> seq{0};
+    return dir + L"tgcurl-" + std::to_wstring(GetCurrentProcessId()) + L"-" + tag + L"-" +
+           std::to_wstring(seq.fetch_add(1)) + L".tmp";
+}
+
+std::string ReadFileBytes(const std::wstring& path) {
+    std::ifstream in(fs::path(path), std::ios::binary);
+    if (!in) return "";
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+struct CurlRun {
+    bool started = false;
+    DWORD code = (DWORD)-1;
+    std::string out, err;
+};
+
+HANDLE OpenInheritable(const std::wstring& path, DWORD access, DWORD disposition) {
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = TRUE;
+    return CreateFileW(path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, disposition,
+                       FILE_ATTRIBUTE_TEMPORARY, nullptr);
+}
+
+// Runs curl to completion, capturing stdout/stderr (small outputs only).
+bool RunCurlCapture(const std::wstring& curl, const std::wstring& args, CurlRun& r) {
+    r = CurlRun{};
+    const std::wstring outPath = TempFile(L"out");
+    const std::wstring errPath = TempFile(L"err");
+    HANDLE hOut = OpenInheritable(outPath, GENERIC_WRITE | GENERIC_READ, CREATE_ALWAYS);
+    HANDLE hErr = OpenInheritable(errPath, GENERIC_WRITE | GENERIC_READ, CREATE_ALWAYS);
+    HANDLE hIn = OpenInheritable(L"NUL", GENERIC_READ, OPEN_EXISTING);
+    if (hOut == INVALID_HANDLE_VALUE || hErr == INVALID_HANDLE_VALUE ||
+        hIn == INVALID_HANDLE_VALUE) {
+        if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
+        if (hErr != INVALID_HANDLE_VALUE) CloseHandle(hErr);
+        if (hIn != INVALID_HANDLE_VALUE) CloseHandle(hIn);
+        DeleteFileW(outPath.c_str());
+        DeleteFileW(errPath.c_str());
+        return false;
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = hIn;
+    si.hStdOutput = hOut;
+    si.hStdError = hErr;
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = QuoteArg(curl) + L" " + args;
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+    buf.push_back(L'\0');
+    r.started = CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                               nullptr, nullptr, &si, &pi) != FALSE;
+    if (r.started) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &r.code);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+    CloseHandle(hOut);
+    CloseHandle(hErr);
+    CloseHandle(hIn);
+    r.out = ReadFileBytes(outPath);
+    r.err = ReadFileBytes(errPath);
+    DeleteFileW(outPath.c_str());
+    DeleteFileW(errPath.c_str());
+    return r.started;
+}
+
+struct FtpTarget {
+    std::wstring cleanUrl, user, pass;
+    bool hasUser = false;
+};
+
+FtpTarget ParseFtpUrl(const std::wstring& url, const std::wstring& optUser,
+                      const std::wstring& optPass) {
+    FtpTarget t;
+    size_t scheme = url.find(L"://");
+    if (scheme == std::wstring::npos) {
+        t.cleanUrl = url;
+    } else {
+        std::wstring rest = url.substr(scheme + 3);
+        size_t slash = rest.find(L'/');
+        std::wstring authority = slash == std::wstring::npos ? rest : rest.substr(0, slash);
+        std::wstring tail = slash == std::wstring::npos ? L"" : rest.substr(slash);
+        size_t at = authority.rfind(L'@');
+        if (at != std::wstring::npos) {
+            std::string info = util::W2U8(authority.substr(0, at));
+            authority = authority.substr(at + 1);
+            size_t colon = info.find(':');
+            t.user = util::U82W(util::UrlDecode(colon == std::string::npos
+                                                   ? info
+                                                   : info.substr(0, colon)));
+            if (colon != std::string::npos)
+                t.pass = util::U82W(util::UrlDecode(info.substr(colon + 1)));
+            t.hasUser = true;
+        }
+        t.cleanUrl = url.substr(0, scheme + 3) + authority + tail;
+    }
+    if (!t.hasUser && !optUser.empty()) {
+        t.user = optUser;
+        t.pass = optPass;
+        t.hasUser = true;
+    }
+    return t;
+}
+
+DownloadResult DownloadFtp(const DownloadOptions& opt, std::atomic<bool>& cancel,
+                           std::wstring* nameReservation) {
+    DownloadResult res;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto stamp = [&]() {
+        res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const std::wstring curl = FindCurl();
+    if (curl.empty()) {
+        res.error = "curl.exe not found (Windows 10/11 includes it)";
+        res.exitCode = 1;
+        stamp();
+        return res;
+    }
+    FtpTarget ftp = ParseFtpUrl(opt.url, opt.ftpUser, opt.ftpPass);
+    if (!opt.quiet) PrintLine("[TurboGet] FTP: " + util::W2U8(ftp.cleanUrl));
+
+    std::wstring resolved = opt.outputPath;
+    if (resolved.empty()) {
+        std::wstring name = filename::Choose(opt.url, L"", L"", L"");
+        fs::path p = opt.outputDir.empty() ? fs::path(name) : fs::path(opt.outputDir) / name;
+        if (opt.autoRename) p = UniquePath(p, nameReservation);
+        resolved = p.wstring();
+        if (!opt.quiet) PrintLine("[TurboGet] File: " + util::W2U8(resolved));
+    }
+    res.outputPath = resolved;
+    if (opt.onOutput) opt.onOutput(resolved);
+
+    std::error_code ec;
+    uint64_t localBytes = fs::exists(resolved, ec) ? fs::file_size(resolved, ec) : 0;
+    if (ec) localBytes = 0;
+    if (opt.force && fs::exists(resolved, ec)) {
+        fs::remove(resolved, ec);
+        localBytes = 0;
+    }
+
+    // SIZE via curl -I (FTP HEAD prints Content-Length).
+    uint64_t total = 0;
+    {
+        std::wstring args = L"-sS -I --connect-timeout 10 --max-time 30";
+        if (!opt.proxy.empty()) args += L" --proxy " + QuoteArg(opt.proxy);
+        if (ftp.hasUser) args += L" -u " + QuoteArg(ftp.user + L":" + ftp.pass);
+        args += L" --url " + QuoteArg(ftp.cleanUrl);
+        CurlRun head;
+        if (RunCurlCapture(curl, args, head) && head.code == 0) {
+            std::string lower = util::ToLower(head.out);
+            size_t pos = lower.find("content-length:");
+            if (pos != std::string::npos) {
+                size_t end = lower.find_first_of("\r\n", pos);
+                std::string num = head.out.substr(pos + 15,
+                                                  end == std::string::npos ? std::string::npos
+                                                                           : end - pos - 15);
+                total = strtoull(num.c_str(), nullptr, 10);
+            }
+        }
+    }
+    if (localBytes > 0 && total > 0 && localBytes >= total && !opt.force) {
+        res.error = "output file already exists (use --force to overwrite)";
+        res.exitCode = 2;
+        stamp();
+        return res;
+    }
+    bool resume = localBytes > 0 && (total == 0 || localBytes < total);
+    if (!opt.quiet) {
+        if (total) PrintLine("[TurboGet] Size: " + util::FormatBytes(total));
+        if (resume)
+            PrintLine("[TurboGet] Resume: from " + util::FormatBytes(localBytes));
+    }
+
+    auto currentBytes = [&]() -> uint64_t {
+        std::error_code ec2;
+        auto sz = fs::file_size(fs::path(resolved), ec2);
+        return ec2 ? 0 : sz;
+    };
+
+    bool cancelled = false;
+    DWORD code = (DWORD)-1;
+    std::string errText;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::wstring args = L"-sS --fail --ftp-pasv --connect-timeout 15 --retry 2 --retry-delay 1";
+        if (!opt.proxy.empty()) args += L" --proxy " + QuoteArg(opt.proxy);
+        if (ftp.hasUser) args += L" -u " + QuoteArg(ftp.user + L":" + ftp.pass);
+        if (resume) args += L" -C -";
+        if (opt.limitBytesPerSec)
+            args += L" --limit-rate " + std::to_wstring(opt.limitBytesPerSec);
+        args += L" -o " + QuoteArg(resolved) + L" --url " + QuoteArg(ftp.cleanUrl);
+
+        const std::wstring errPath = TempFile(L"err");
+        HANDLE hErr = OpenInheritable(errPath, GENERIC_WRITE | GENERIC_READ, CREATE_ALWAYS);
+        HANDLE hOut = OpenInheritable(L"NUL", GENERIC_WRITE, OPEN_EXISTING);
+        HANDLE hIn = OpenInheritable(L"NUL", GENERIC_READ, OPEN_EXISTING);
+        if (hErr == INVALID_HANDLE_VALUE || hOut == INVALID_HANDLE_VALUE ||
+            hIn == INVALID_HANDLE_VALUE) {
+            if (hErr != INVALID_HANDLE_VALUE) CloseHandle(hErr);
+            if (hOut != INVALID_HANDLE_VALUE) CloseHandle(hOut);
+            if (hIn != INVALID_HANDLE_VALUE) CloseHandle(hIn);
+            DeleteFileW(errPath.c_str());
+            res.error = "cannot prepare curl process";
+            res.exitCode = 1;
+            stamp();
+            return res;
+        }
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = hIn;
+        si.hStdOutput = hOut;
+        si.hStdError = hErr;
+        PROCESS_INFORMATION pi{};
+        std::wstring cmd = QuoteArg(curl) + L" " + args;
+        std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+        buf.push_back(L'\0');
+        BOOL started = CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE,
+                                      CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+        if (!started) {
+            CloseHandle(hErr);
+            CloseHandle(hOut);
+            CloseHandle(hIn);
+            DeleteFileW(errPath.c_str());
+            res.error = "cannot start curl";
+            res.exitCode = 1;
+            stamp();
+            return res;
+        }
+        for (;;) {
+            DWORD w = WaitForSingleObject(pi.hProcess, 100);
+            uint64_t sz = currentBytes();
+            if (opt.onProgress) opt.onProgress(sz, total ? total : 0);
+            if (w == WAIT_OBJECT_0) break;
+            if (cancel.load()) {
+                TerminateProcess(pi.hProcess, 130);
+                WaitForSingleObject(pi.hProcess, 2000);
+                cancelled = true;
+                break;
+            }
+        }
+        GetExitCodeProcess(pi.hProcess, &code);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        CloseHandle(hErr);
+        CloseHandle(hOut);
+        CloseHandle(hIn);
+        errText = ReadFileBytes(errPath);
+        DeleteFileW(errPath.c_str());
+        if (cancelled) break;
+        if (code == 0) break;
+        // Server without REST: restart once from scratch.
+        std::string lowErr = util::ToLower(errText);
+        if (resume && (code == 33 || lowErr.find("resume") != std::string::npos ||
+                       lowErr.find("rest") != std::string::npos)) {
+            fs::remove(fs::path(resolved), ec);
+            resume = false;
+            localBytes = 0;
+            if (opt.onProgress) opt.onProgress(0, total);
+            continue;
+        }
+        break;
+    }
+
+    if (cancelled) {
+        res.cancelled = true;
+        res.error = "interrupted; re-run to resume";
+        res.exitCode = 130;
+        res.size = currentBytes();
+        stamp();
+        return res;
+    }
+    if (code != 0) {
+        std::string msg = errText;
+        size_t a = msg.find_first_not_of(" \t\r\n");
+        size_t b = msg.find_last_not_of(" \t\r\n");
+        if (a != std::string::npos) msg = msg.substr(a, b - a + 1);
+        res.error = "ftp failed (curl " + std::to_string(code) + ")" +
+                    (msg.empty() ? "" : ": " + msg);
+        res.exitCode = 5;
+        stamp();
+        return res;
+    }
+
+    uint64_t finalSize = currentBytes();
+    if (total > 0 && finalSize != total) {
+        res.error = "size mismatch: expected " + std::to_string(total) + " bytes, got " +
+                    std::to_string(finalSize);
+        res.exitCode = 5;
+        stamp();
+        return res;
+    }
+    if (opt.onProgress) opt.onProgress(finalSize, finalSize);
+    std::string hashErr;
+    res.sha256Hex = Sha256OfFile(resolved, hashErr);
+    if (res.sha256Hex.empty())
+        PrintLine("[TurboGet] Warning: SHA-256 unavailable: " + hashErr);
+    res.ok = true;
+    res.size = finalSize;
+    stamp();
+    return res;
+}
+
 StateData ReadState(const std::wstring& path, const std::string& urlUtf8, uint64_t size,
                     uint64_t chunkSize, uint64_t chunkCount) {
     StateData st;
@@ -335,6 +674,8 @@ DownloadResult Downloader::Run() {
     ReleaseReservedName(nameReservation_);
     nameReservation_.clear();
     std::atomic<bool>& abortFlag = cancel_;
+    if (opt_.url.rfind(L"ftp://", 0) == 0 || opt_.url.rfind(L"ftps://", 0) == 0)
+        return DownloadFtp(opt_, cancel_, &nameReservation_);
     if (LooksLikeHlsUrl(opt_.url)) return DownloadHls(http_, opt_, cancel_);
     if (LooksLikeDashUrl(opt_.url)) return DownloadDash(http_, opt_, cancel_);
     const auto t0 = std::chrono::steady_clock::now();

@@ -1580,6 +1580,305 @@ def test_http_proxy():
           "proxy not used (%d hits, %d rejected)" % (proxy.hits, proxy.rejected))
 
 
+def test_ftp_download():
+    """FTP via system curl: fresh download, REST resume, missing file."""
+    from ftp_server import FtpServer
+
+    size = 2 << 20
+    data = random.Random(7).randbytes(size)
+    src = os.path.join(SRV, "ftp_sample.bin")
+    with open(src, "wb") as f:
+        f.write(data)
+    srv = FtpServer(SRV)
+    try:
+        url = "ftp://bob:secret@127.0.0.1:%d/ftp_sample.bin" % srv.port
+        dst = os.path.join(OUT, "ftp_out.bin")
+        for p in (dst, dst + ".tgstate"):
+            if os.path.exists(p):
+                os.remove(p)
+        r = run([url, "-o", dst, "-t", "1"])
+        check(r.returncode == 0, "ftp rc %d: %s%s" % (r.returncode, r.stdout, r.stderr))
+        check("FTP:" in r.stdout, "no FTP banner: " + r.stdout)
+        check(sha256_file(dst) == hashlib.sha256(data).hexdigest(), "ftp content mismatch")
+        check(any(x.startswith("USER bob") for x in srv.requests), "no USER sent")
+        check(any(x.startswith("RETR") for x in srv.requests), "no RETR sent")
+
+        # Resume: keep the first half, expect REST at that offset.
+        half = size // 2
+        with open(dst, "wb") as f:
+            f.write(data[:half])
+        srv.requests.clear()
+        r = run([url, "-o", dst, "-t", "1"])
+        check(r.returncode == 0, "ftp resume rc %d: %s%s" % (r.returncode, r.stdout, r.stderr))
+        check("Resume: from" in r.stdout, "no resume line: " + r.stdout)
+        check(("REST %d" % half) in srv.requests, "no REST %d: %s" % (half, srv.requests))
+        check(sha256_file(dst) == hashlib.sha256(data).hexdigest(), "resume content mismatch")
+
+        # Complete file without --force is an error, like HTTP.
+        r = run([url, "-o", dst, "-t", "1"])
+        check(r.returncode == 2, "complete rc %d: %s%s" % (r.returncode, r.stdout, r.stderr))
+
+        # Missing file surfaces the curl/FTP error.
+        r = run(["ftp://127.0.0.1:%d/nope.bin" % srv.port, "-o",
+                 os.path.join(OUT, "ftp_nope.bin"), "-t", "1"])
+        check(r.returncode == 5, "missing rc %d" % r.returncode)
+        check("ftp failed" in (r.stdout + r.stderr), "no ftp error text")
+
+        # FTP through the SOCKS5 bridge (curl gets --proxy socks5://...).
+        from socks_server import SocksServer
+        socks = SocksServer()
+        try:
+            dst2 = os.path.join(OUT, "ftp_socks.bin")
+            r = run([url, "-o", dst2, "-t", "1", "--proxy",
+                     "socks5://127.0.0.1:%d" % socks.port])
+            check(r.returncode == 0, "ftp socks rc %d: %s%s" %
+                  (r.returncode, r.stdout, r.stderr))
+            check(sha256_file(dst2) == hashlib.sha256(data).hexdigest(),
+                  "ftp via socks content mismatch")
+            check(any(p == srv.port for _, p, _ in socks.sessions),
+                  "FTP control connection did not use SOCKS: %s" % socks.sessions)
+        finally:
+            socks.close()
+    finally:
+        srv.close()
+
+
+def test_api_ftp_resume():
+    """API cancel keeps the FTP partial; resume continues with REST."""
+    from ftp_server import FtpServer
+
+    size = 6 << 20
+    data = random.Random(17).randbytes(size)
+    src = os.path.join(SRV, "api_ftp.bin")
+    with open(src, "wb") as f:
+        f.write(data)
+    apidir = os.path.join(WORK, "api_ftp_out")
+    os.makedirs(apidir, exist_ok=True)
+    port = free_port()
+    base = "http://127.0.0.1:%d" % port
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    srv = FtpServer(SRV, throttle=512 * 1024)
+    try:
+        ping = False
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(base + "/api/ping", timeout=1) as r:
+                    ping = json.load(r)["ok"]
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        check(ping, "API server did not start")
+
+        qs = urllib.parse.urlencode(
+            {"url": "ftp://u:p@127.0.0.1:%d/api_ftp.bin" % srv.port, "threads": 1})
+        with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+            tid = json.load(r)["id"]
+
+        task = None
+        for _ in range(200):
+            with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                task = json.load(r)["task"]
+            if task["state"] == "running" and task["done"] >= 256 * 1024:
+                break
+            time.sleep(0.1)
+        check(task["state"] == "running" and task["done"] >= 256 * 1024, task)
+
+        urllib.request.urlopen(base + "/api/tasks/%d/cancel" % tid, timeout=5).read()
+        for _ in range(100):
+            with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                task = json.load(r)["task"]
+            if task["state"] == "cancelled":
+                break
+            time.sleep(0.1)
+        check(task["state"] == "cancelled", task)
+        partial = task["output"]
+        check(os.path.exists(partial) and os.path.getsize(partial) < size,
+              "partial file missing after FTP cancel")
+
+        srv.requests.clear()
+        urllib.request.urlopen(base + "/api/tasks/%d/resume" % tid, timeout=5).read()
+        for _ in range(300):
+            with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                task = json.load(r)["task"]
+            if task["state"] in ("done", "error"):
+                break
+            time.sleep(0.1)
+        check(task["state"] == "done", task)
+        check(sha256_file(partial) == hashlib.sha256(data).hexdigest(),
+              "FTP resume hash mismatch")
+        rests = [int(x.split()[1]) for x in srv.requests
+                 if x.startswith("REST ") and x.split()[1] != "0"]
+        check(rests and rests[-1] > 0, "resume did not use REST: %s" % srv.requests)
+    finally:
+        srv.close()
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
+def lan_reachable_ip(port):
+    """First non-loopback local address that accepts connections on port.
+
+    WinHTTP bypasses the proxy for loopback targets, so SOCKS tests need a
+    real interface address to exercise the proxy path.
+    """
+    cands = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        cands.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            cands.append(info[4][0])
+    except OSError:
+        pass
+    seen = set()
+    for ip in cands:
+        if not ip or ip.startswith("127.") or ip == "0.0.0.0" or ip in seen:
+            continue
+        seen.add(ip)
+        try:
+            c = socket.create_connection((ip, port), timeout=1)
+            c.close()
+            return ip
+        except OSError:
+            pass
+    return "127.0.0.1"
+
+
+def test_socks5_download():
+    """SOCKS5 bridge: authenticated, anonymous and wrong-password paths."""
+    from socks_server import SocksServer
+
+    name = "socks.bin"
+    _, src_hash = make_file(name, 4 << 20, 31)
+    out1 = os.path.join(OUT, "socks1.bin")
+    out2 = os.path.join(OUT, "socks2.bin")
+    out3 = os.path.join(OUT, "socks3.bin")
+    for p in (out1, out2, out3):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV, host="0.0.0.0") as srv:
+        web_port = srv.httpd.server_address[1]
+        web_ip = lan_reachable_ip(web_port)
+        url = "http://%s:%d/%s" % (web_ip, web_port, quote(name))
+        check(web_ip != "127.0.0.1", "no non-loopback interface for the SOCKS test")
+        auth = SocksServer(require_auth=True, user="alice", password="s3cret")
+        anon = SocksServer()
+        try:
+            r = run([url, "-o", out1, "-t", "4", "--proxy",
+                     "socks5://alice:s3cret@127.0.0.1:%d" % auth.port])
+            check(r.returncode == 0, "auth socks rc %d: %s%s" %
+                  (r.returncode, r.stdout, r.stderr))
+            check(sha256_file(out1) == src_hash, "auth socks hash mismatch")
+            check(any(p == web_port for _, p, _ in auth.sessions),
+                  "no SOCKS session to the test server: %s" % auth.sessions)
+            check(any(u == "alice" for _, _, u in auth.sessions),
+                  "proxy did not receive the username: %s" % auth.sessions)
+
+            r = run([url, "-o", out2, "-t", "2", "--proxy",
+                     "socks5h://127.0.0.1:%d" % anon.port])
+            check(r.returncode == 0, "anon socks rc %d: %s%s" %
+                  (r.returncode, r.stdout, r.stderr))
+            check(sha256_file(out2) == src_hash, "anon socks hash mismatch")
+            check(len(anon.sessions) > 0, "anonymous SOCKS server saw no sessions")
+
+            r = run([url, "-o", out3, "-t", "1", "--proxy",
+                     "socks5://alice:wrong@127.0.0.1:%d" % auth.port])
+            check(r.returncode != 0, "wrong password should fail")
+            check("ERROR" in (r.stdout + r.stderr), "no error reported for bad auth")
+        finally:
+            auth.close()
+            anon.close()
+
+
+def test_socks5_connect_tunnel():
+    """The bridge's CONNECT path (used by HTTPS) relays bytes end to end."""
+    from socks_server import SocksServer
+
+    name = "socks_connect.bin"
+    size = 256 * 1024
+    make_file(name, size, 32)
+    socks = SocksServer()
+    apidir = os.path.join(WORK, "socks_api_out")
+    os.makedirs(apidir, exist_ok=True)
+    port = free_port()
+    env = dict(os.environ, TG_DEBUG_SOCKS_BRIDGE="1")
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "-q", "--proxy",
+         "socks5://127.0.0.1:%d" % socks.port],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", env=env)
+    lines = []
+    ready = threading.Event()
+
+    def drain():
+        for line in proc.stderr:
+            lines.append(line)
+            if "listening 127.0.0.1:" in line:
+                ready.set()
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    try:
+        check(ready.wait(10), "SOCKS bridge did not report its port: %s" % lines)
+        match = re.search(r"listening 127\.0\.0\.1:(\d+)", "".join(lines))
+        check(match, "no bridge port in: %s" % lines)
+        bridge_port = int(match.group(1))
+
+        with ServerCtx(SRV, host="0.0.0.0") as web:
+            web_port = web.httpd.server_address[1]
+            web_ip = lan_reachable_ip(web_port)
+            check(web_ip != "127.0.0.1", "no non-loopback interface for the tunnel test")
+            s = socket.create_connection(("127.0.0.1", bridge_port), timeout=10)
+            try:
+                s.sendall(("CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n\r\n"
+                           % (web_ip, web_port, web_ip, web_port)).encode())
+                reply = b""
+                while b"\r\n\r\n" not in reply:
+                    block = s.recv(4096)
+                    check(block, "bridge closed during CONNECT")
+                    reply += block
+                check(reply.startswith(b"HTTP/1.1 200"), "CONNECT failed: %r" % reply)
+                req = ("GET /%s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n\r\n"
+                       % (name, web_ip, web_port)).encode()
+                s.sendall(req)
+                data = b""
+                while True:
+                    block = s.recv(65536)
+                    if not block:
+                        break
+                    data += block
+                head, _, body = data.partition(b"\r\n\r\n")
+                check(b"200" in head.split(b"\r\n")[0], "GET failed: %r" % head[:120])
+                check(len(body) == size, "tunnel body %d != %d" % (len(body), size))
+            finally:
+                s.close()
+        check(any(p == web_port for _, p, _ in socks.sessions),
+              "CONNECT did not reach the SOCKS5 server: %s" % socks.sessions)
+    finally:
+        socks.close()
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        if proc.stderr:
+            proc.stderr.close()
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -1613,6 +1912,10 @@ TESTS = [
     ("API token required", test_api_token),
     ("API: host/origin/path hardening", test_api_security),
     ("multi-source mirror download", test_mirror_sources),
+    ("FTP download + resume + errors", test_ftp_download),
+    ("API: FTP cancel keeps partial + resume", test_api_ftp_resume),
+    ("SOCKS5 download (auth/anon/bad pass)", test_socks5_download),
+    ("SOCKS5 CONNECT tunnel (HTTPS path)", test_socks5_connect_tunnel),
     ("post: extract-audio + archive", test_post_extract_archive),
     ("post: remux mkv", test_post_remux),
     ("post: transcode mp4", test_post_transcode),

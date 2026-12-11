@@ -174,3 +174,5 @@ pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip ou * (vide = défaut)
 类型： 	Type : 
 文件： 	Fichiers : 
 镜像（可选，逗号分隔）	Miroirs (facultatif, séparés par des virgules)
+请输入以 http(s):// 或 ftp(s):// 开头的地址。	Saisissez une adresse commençant par http(s):// ou ftp(s)://.
+留空用系统代理；端口/代理改动需重启	Vide = proxy système ; port/proxy après redémarrage

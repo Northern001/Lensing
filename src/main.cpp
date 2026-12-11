@@ -31,6 +31,8 @@ void PrintUsage() {
         "  turboget \"https://host/img_[001-200].png\"   # wildcard batch\n"
         "\n"
         "  Site grabber: `turboget grab --help` for depth/rules/size filters.\n"
+        "  FTP/FTPS: `turboget ftp://user:pass@host/path` or ftps:// (implicit TLS);\n"
+        "  downloaded through the system curl (Schannel), with --user and resume.\n"
         "\n"
         "Options:\n"
         "  -o, --output <file>      Output path (default: file name from URL)\n"
@@ -40,7 +42,7 @@ void PrintUsage() {
         "  -c, --chunk-size <KiB>   Chunk size in KiB, 16-65536 (default 1024)\n"
         "      --retries <n>        Retries per chunk, 0-20 (default 5)\n"
         "      --limit <KiB/s>      Global speed cap for this task, 0 = off\n"
-        "      --proxy <host:port>  HTTP proxy (default: system proxy settings)\n"
+        "      --proxy <spec>       HTTP proxy host:port, or socks5://[user:pass@]host:port\n"
         "      --cookie \"a=b; c=d\"  Cookie header for the request\n"
         "      --user <user:pass>   Basic/Digest/NTLM login for the server\n"
         "      --on-complete <act>  After success: shutdown | sleep | run:<command>\n"
@@ -78,6 +80,11 @@ int ClampInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 bool HasHttpScheme(const std::wstring& url) {
     return url.rfind(L"http://", 0) == 0 || url.rfind(L"https://", 0) == 0;
+}
+
+bool HasDownloadScheme(const std::wstring& url) {
+    return HasHttpScheme(url) || url.rfind(L"ftp://", 0) == 0 ||
+           url.rfind(L"ftps://", 0) == 0;
 }
 
 bool ParseHeaderArg(const std::wstring& raw, tg::HeaderList& out, std::string& err) {
@@ -435,6 +442,7 @@ int RunMain(int argc, wchar_t** argv) {
         so.retries = retries;
         so.token = apiToken;
         so.limitBytesPerSec = (uint64_t)limitKiB * 1024;
+        so.proxy = proxy;
         so.postActions = postActions;
         return tg::RunApiServer(http, so);
     }
@@ -459,8 +467,8 @@ int RunMain(int argc, wchar_t** argv) {
         }
     }
     for (const auto& u : urls) {
-        if (!HasHttpScheme(u)) {
-            std::cerr << "[TurboGet] ERROR: URL must start with http:// or https://\n";
+        if (!HasDownloadScheme(u)) {
+            std::cerr << "[TurboGet] ERROR: URL must start with http(s):// or ftp(s)://\n";
             return 1;
         }
     }
@@ -499,10 +507,13 @@ int RunMain(int argc, wchar_t** argv) {
         opt.chunkSize = (uint64_t)chunkKiB * 1024;
         opt.retries = retries;
         opt.limitBytesPerSec = (uint64_t)limitKiB * 1024;
+        opt.proxy = proxy;
         opt.force = force;
         opt.quiet = quiet;
         opt.extraHeaders = extraHeaders;
         opt.mirrors = mirrors;
+        opt.ftpUser = authUser;
+        opt.ftpPass = authPass;
         return opt;
     };
 

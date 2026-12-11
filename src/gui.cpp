@@ -221,6 +221,10 @@ bool IsHttpUrlW(const std::wstring& s) {
     return s.rfind(L"http://", 0) == 0 || s.rfind(L"https://", 0) == 0;
 }
 
+bool IsDownloadUrlW(const std::wstring& s) {
+    return IsHttpUrlW(s) || s.rfind(L"ftp://", 0) == 0 || s.rfind(L"ftps://", 0) == 0;
+}
+
 // "https://a/file, https://b/file" -> mirror URLs (http(s) only, max 8).
 std::vector<std::wstring> ParseMirrorList(const std::wstring& text) {
     std::vector<std::wstring> out;
@@ -1347,6 +1351,7 @@ void App::StartApiServer() {
     so.queueExternally = true;
     so.token = cfg_.apiToken;
     so.limitBytesPerSec = (uint64_t)cfg_.limitKiB * 1024;
+    so.proxy = cfg_.proxy;
     so.postActions = ParsePostList(cfg_.post);
     apiHandle_ = tg::StartApiServer(apiHttp_, so);
 }
@@ -1364,8 +1369,8 @@ void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uin
                             std::wstring referer,
                             const std::vector<tg::PostAction>* postOverride,
                             const std::vector<std::wstring>& mirrors) {
-    if (!IsHttpUrlW(url)) {
-        MessageBoxW(hwnd_, T(L"请输入以 http:// 或 https:// 开头的地址。"), L"TurboGet",
+    if (!IsDownloadUrlW(url)) {
+        MessageBoxW(hwnd_, T(L"请输入以 http(s):// 或 ftp(s):// 开头的地址。"), L"TurboGet",
                     MB_OK | MB_ICONWARNING);
         return;
     }
@@ -1402,7 +1407,7 @@ int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int
     std::wstring url;
     int added = 0;
     while (iss >> url) {
-        if (!IsHttpUrlW(url)) continue;
+        if (!IsDownloadUrlW(url)) continue;
         std::vector<std::wstring> expanded = util::ExpandUrlPattern(url);
         if (!expanded.empty()) {
             for (auto& u : expanded) {
@@ -1558,7 +1563,7 @@ void App::LoadTasks() {
 
     for (auto& f : recs) {
         const std::string& url = f["url"];
-        if (!IsHttpUrlW(util::U82W(url))) continue;
+        if (!IsDownloadUrlW(util::U82W(url))) continue;
         auto t = std::make_shared<GuiTask>();
         t->id = nextId_++;
         if (f["type"] == "grab") {
@@ -1698,12 +1703,15 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     o.quiet = true;
     o.autoRename = true;  // 避免覆盖同名文件；续传时 outputPath 已固定，不受影响
     o.limitBytesPerSec = (uint64_t)cfg_.limitKiB * 1024;
+    o.proxy = cfg_.proxy;
     o.extraHeaders = t->headers;
     o.mirrors = t->mirrors;
     // A paused task may have a partial file without a usable .tgstate: a
     // single-stream server (no Range) or a cancel during the speed probe.
-    // Restart that file instead of failing with "already exists".
-    if (!output.empty()) {
+    // Restart that file instead of failing with "already exists". FTP keeps
+    // the partial on purpose: curl resumes it with REST.
+    const bool isFtp = t->url.rfind(L"ftp://", 0) == 0 || t->url.rfind(L"ftps://", 0) == 0;
+    if (!output.empty() && !isFtp) {
         std::error_code ec;
         if (fs::exists(output, ec) && !fs::exists(output + L".tgstate", ec)) o.force = true;
     }
@@ -2451,7 +2459,7 @@ void App::CheckClipboard() {
     std::wstring text = TrimW(GetClipboardText(hwnd_));
     if (text.empty() || text == lastClipboard_) return;
     lastClipboard_ = text;
-    if (cfg_.clipboardWatch && !modal_ && IsHttpUrlW(text)) {
+    if (cfg_.clipboardWatch && !modal_ && IsDownloadUrlW(text)) {
         ShowAddDialog(*this, text);
     }
 }
@@ -3263,7 +3271,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     // Only prefill when the clipboard actually holds a link;
                     // copying code or prose should not fill the URL box.
                     std::wstring clip = TrimW(GetClipboardText(hwnd_));
-                    ShowAddDialog(*this, IsHttpUrlW(clip) ? clip : L"");
+                    ShowAddDialog(*this, IsDownloadUrlW(clip) ? clip : L"");
                     break;
                 }
                 case IDC_GRAB: {
@@ -3703,8 +3711,8 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 HWND eRef = GetDlgItem(h, 2007);
                 GetWindowTextW(eUrl, buf, 2048);
                 std::wstring url = TrimW(buf);
-                if (!IsHttpUrlW(url)) {
-                    MessageBoxW(h, T(L"请输入以 http:// 或 https:// 开头的地址。"), T(L"新建下载"),
+                if (!IsDownloadUrlW(url)) {
+                    MessageBoxW(h, T(L"请输入以 http(s):// 或 ftp(s):// 开头的地址。"), T(L"新建下载"),
                                 MB_OK | MB_ICONWARNING);
                     SetFocus(eUrl);
                     return 0;
@@ -4217,6 +4225,8 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
             label(T(L"代理"), 16, 312, 60);
             d->eProxy = edit(2110, 80, 308, 530, d->cfg.proxy);
+            SendMessageW(d->eProxy, EM_SETCUEBANNER, TRUE,
+                         (LPARAM)L"host:port 或 socks5://host:port");
 
             label(T(L"限速"), 16, 350, 70);
             d->eLimit = edit(2111, 90, 346, 80, std::to_wstring(d->cfg.limitKiB));
@@ -4251,7 +4261,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 d->eOnComplete = edit(2114, 280, 424, 340, runCmd);
             }
 
-            label(T(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效"), 16, 462,
+            label(T(L"留空用系统代理；端口/代理改动需重启"), 16, 462,
                   600);
 
             label(T(L"下载后处理"), 16, 500, 110);
