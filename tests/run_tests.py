@@ -1185,6 +1185,8 @@ def test_api_security():
             long_url = "http://127.0.0.1:9/" + "a" * 9000
             st, _, _ = raw("/api/download?url=" + urllib.parse.quote(long_url, safe=""))
             check(st == 414, "long URL should be 414, got %d" % st)
+            st, _, _ = raw("/api/download?url=http%3A%2F%2F127.0.0.1%3A9%2Fx%00.bin")
+            check(st == 400, "NUL in URL should be 400, got %d" % st)
 
             # output= must stay inside the configured directory; header with
             # CRLF must be dropped without breaking the download.

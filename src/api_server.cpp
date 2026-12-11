@@ -1064,6 +1064,13 @@ bool ApiServerImpl::CancelTask(int id) {
     auto task = FindTask(id);
     if (!task) return false;
     task->cancelRequested.store(true);
+    // A queued task has no worker to notice the flag; mark it now so it never
+    // occupies a queue slot (and disappears from "queued" immediately).
+    if (task->state.load() == kStateQueued) {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        task->message = "cancelled";
+        task->state.store(kStateCancelled);
+    }
     std::shared_ptr<Downloader> dl;
     {
         std::lock_guard<std::mutex> lk(task->mtx);
@@ -1127,6 +1134,10 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
             status = 414;
             return "{\"ok\":false,\"error\":\"url too long\"}";
         }
+        if (url.find('\0') != std::string::npos) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"url contains NUL\"}";
+        }
         if (GetParam(q, "output").size() > 255) {
             status = 400;
             return "{\"ok\":false,\"error\":\"output name too long\"}";
@@ -1149,6 +1160,10 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
         if (url.size() > 8192) {
             status = 414;
             return "{\"ok\":false,\"error\":\"url too long\"}";
+        }
+        if (url.find('\0') != std::string::npos) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"url contains NUL\"}";
         }
         ProbeResult pr = http_.Probe(util::U82W(url), HeadersFromQuery(q));
         std::string body = "{\"ok\":";

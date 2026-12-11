@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.19.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 47/47 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.19.1-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 47/47 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -142,9 +142,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.19.0-demo-win64.zip
+Unblock-File .\TurboGet-0.19.1-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.19.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.19.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -446,6 +446,7 @@ py tests/run_tests.py
 | 0.18.1（已完成） | 全盘审计修复：单流/测速阶段暂停后继续、重新下载菜单与运行竞态、窄窗口长语言工具栏重叠 |
 | 0.18.2（已完成） | 第二轮审计修复：并发调整立即生效、API 任务暂停/继续、Esc 取消弹窗、非链接不预填、退出取消 API 任务、手动检查更新 |
 | 0.19.0（已完成） | 本地 API 安全加固：Host/Origin/Referer 校验、CORS 仅扩展、请求与参数限额、头注入/路径穿越防护、安全回归 |
+| 0.19.1（已完成） | 排队任务取消立即生效（不再占队列槽位）；拒绝 URL 中的 NUL；并发/畸形请求压测收尾 |
 | 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、RTL/CLI 本地化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -500,7 +501,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.19.0-demo）
+├── VERSION               # 版本号单一来源（0.19.1-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
