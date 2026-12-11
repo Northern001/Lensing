@@ -9,7 +9,7 @@ CS101 课程大作业 · 2026 年秋季学期
 | 学号 | REDACTED |
 | 项目名称 | TurboGet — 多连接分段下载器与桌面下载管理器 |
 | GitHub 仓库 | https://github.com/Northern001/TurboGet |
-| 提交版本 | v0.21.0-demo（main 分支，tag `v0.21.0-demo`） |
+| 提交版本 | v1.0.0（main 分支，tag `v1.0.0`） |
 | 发布日期 | 2026-12-11 |
 | 运行平台 | Windows 10/11 x64（win64） |
 
@@ -17,7 +17,7 @@ CS101 课程大作业 · 2026 年秋季学期
 
 浏览器和普通下载工具通常只用一条连接下载文件。很多站点会按连接限速，单连接下载大文件时无法用满带宽；一旦中断，还要从头再来。TurboGet 用 C++17 实现了一个 Windows 桌面下载管理器：先探测服务器能力，再把文件切成字节区间，由多个连接并行下载，完成后合并并校验；已完成的分片写入状态日志，中断后继续，不重复下载。
 
-在分段引擎之上，项目逐步扩展出 HLS/DASH 分片下载、FTP/FTPS、SOCKS5、多源镜像调度、整站抓取、下载后处理、浏览器接管、本地控制 API、12 种界面语言和原生 Win32 图形界面。当前版本 v0.21.0-demo 包含约 1.65 万行 C++ 代码；52 个端到端用例全部通过；在服务器每连接限速 2 MiB/s 的 16 MiB 基准中，8 连接相对单连接加速约 7.4 倍。
+在分段引擎之上，项目逐步扩展出 HLS/DASH 分片下载、FTP/FTPS、SOCKS5、多源镜像调度、整站抓取、下载后处理、浏览器接管、本地控制 API、12 种界面语言和原生 Win32 图形界面。1.0.0 收口了四个硬门槛：每用户安装包、DPAPI 凭据保护、任务/配置原子写、跨进程文件名预留。当前版本 v1.0.0 包含约 1.65 万行 C++ 代码；53 个端到端用例全部通过；在服务器每连接限速 2 MiB/s 的 16 MiB 基准中，8 连接相对单连接加速约 7.4 倍。
 
 本文不只描述“做了什么”，也讨论“为什么这样做”：分段与调度的数据结构、续传正确性、镜像与自适应策略、API 安全边界，以及从单机 GUI 演进为“一个 Core + 多个独立单体”的长期架构判断。
 
@@ -40,7 +40,7 @@ CS101 课程大作业 · 2026 年秋季学期
 
 ### 1.3 范围与非目标
 
-项目只做“通用文件与开放媒体”的下载：不支持 DRM、不破解付费内容、不做直播流录制，也不在当前阶段实现 BitTorrent。Windows 是唯一目标平台，原因是网络层使用系统 WinHTTP、GUI 使用 Win32；跨平台需要重写网络后端，放在长期路线中评估。0.x 一律带 `-demo` 后缀，表示接口与行为仍可能调整。
+项目只做“通用文件与开放媒体”的下载：不支持 DRM、不破解付费内容、不做直播流录制，也不在当前阶段实现 BitTorrent。Windows 是唯一目标平台，原因是网络层使用系统 WinHTTP、GUI 使用 Win32；跨平台需要重写网络后端，放在长期路线中评估。0.x 历史版本带 `-demo` 后缀；1.0.0 起为 Windows 单机稳定版，签名、Core 服务化与跨平台留给 1.x。
 
 ## 二、功能总览
 
@@ -54,6 +54,7 @@ CS101 课程大作业 · 2026 年秋季学期
 | 采集与自动化 | 浏览器扩展（右键、弹窗、接管、媒体嗅探、页面链接批量）、整站抓取、通配符批量、完成后关机/睡眠/运行命令、版本检查与一键更新 |
 | 产品化 | 原生 Win32 GUI、Direct2D 自绘、PerMonitorV2 DPI、任务详情与多选、托盘、剪贴板监视、12 种界面语言、界面缩放、逐任务后处理 |
 | 本地集成 | 仅回环的 HTTP API、任务查询/取消/继续、扩展令牌、Host/Origin/Referer 校验、请求限额与头注入防护 |
+| 1.0 收口 | NSIS 每用户安装包/卸载项；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` |
 
 ### 2.1 版本演进（节选）
 
@@ -65,12 +66,13 @@ CS101 课程大作业 · 2026 年秋季学期
 | 0.13–0.15 | 站点抓取、自适应连接、12 语言界面、紧凑工具栏 | 抓取镜像、连接数探测、多语言目检 |
 | 0.16–0.19 | 下载后处理、逐任务勾选、抓取向导、全盘审计、API 安全 | 4 个后处理用例；Host/Origin/头注入安全回归 |
 | 0.20–0.21 | 多源镜像、FTP/FTPS、SOCKS5、API resume | 双源哈希一致；FTP REST；SOCKS5 CONNECT |
+| 1.0.0 | 安装包、DPAPI、原子写、跨进程预留；53 例测试 | setup.exe 安装/升级/卸载；密文 ini/tasks；4 进程同名下载 |
 
 ## 三、系统架构
 
 ![architecture](docs/screenshots/architecture.png)
 
-图 1 TurboGet 总体架构（v0.21.0-demo）
+图 1 TurboGet 总体架构（v1.0.0）
 
 架构分为四层。客户端层只描述“要下载什么”，不实现下载逻辑；任务与调度层决定“怎么切、谁来下、失败怎么办”；协议适配层只负责“把字节取回来”；状态与系统层负责续传、持久化、后处理与发布。这样的分层不是形式上的，它让同一个引擎可以同时服务桌面 GUI、命令行、浏览器扩展和本地 API。
 
@@ -159,9 +161,15 @@ GUI 使用原生 Win32，自绘任务行、按钮、状态栏和完成提示；D
 
 扩展是 MV3：`webRequest` 按标签页记录 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；弹窗提供下载、页面媒体、页面链接批量、接管开关与令牌；浮条跟随页面最大视频，一键投递。扩展把请求发到 `127.0.0.1` 的本地 API：`/api/ping`、`/api/probe`、`/api/download`、`/api/tasks`、`/api/tasks/<id>`、`/api/tasks/<id>/cancel`、`/api/tasks/<id>/resume`。API 只绑定回环地址，并校验 Host 必须是回环名、浏览器来源只允许扩展、请求行/头/参数有上限；`/api/probe` 让“接管浏览器下载”先探测再取消，失败时保留浏览器原下载。
 
-### 5.3 国际化与持续交付
+### 5.3 1.0 收口：安装包、凭据与原子写
 
-界面字符串以中文源串为键，`src/lang/zh-CN.txt` 与 11 份 TSV 由脚本生成 `i18n.cpp`；缺项回退英文再回退中文。12 种语言覆盖简繁中文、英日韩、德法西葡俄意波；按钮和列宽按 DirectWrite 实测文字宽度自适应，长语言不会截断。构建使用 MinGW-w64 与 Makefile，静态链接 CLI 与 GUI；GitHub Actions 在 Windows 上构建、跑 52 个用例并打包；Release 附带 win64 zip、扩展 zip 与 SHA256SUMS。
+1.0.0 不再增加协议，而是补齐“敢交给别人用”的四件事。**安装包**用 NSIS 做成每用户安装：默认装到 `%LOCALAPPDATA%\Programs\TurboGet`，不需要管理员；开始菜单快捷方式、可选桌面图标、标准卸载项；静默安装 `/S`，升级覆盖程序但保留 `TurboGet.ini` / `TurboGet.tasks`，卸载默认保留数据、只有交互确认才删除。**凭据**方面，`TurboGet.ini` 的 API 令牌与含账号的代理地址、`TurboGet.tasks` 里的 FTP 密码改用 Windows DPAPI（当前用户）加密；任务文件只写 `ftp://user@host/...`，完整 URL 放进 `urlsecret=dpapi:…`，重启时解密恢复。它绑定当前 Windows 用户，换用户/换机器必须重填，这是有意的取舍。
+
+**原子写**覆盖任务列表、配置与 `.tgstate` 头：先写同目录临时文件，`FlushFileBuffers` 落盘，再用 `MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH)` 替换；写到一半崩溃/断电只会留下旧文件，不会留下半个任务表或半个状态头。**跨进程文件名**用 `%TEMP%\TurboGet-locks` 的锁文件（`FILE_FLAG_DELETE_ON_CLOSE`，进程退出自动释放，孤儿锁 1 小时后清理）；GUI 与独立 `serve` 同时下载同名文件会自动编号，CLI 新增 `--auto-rename`。最后，安装包**尚未代码签名**，SmartScreen 仍可能提示“未知发布者”；1.0.0 是“未签名稳定版”，签名与 Store 留给 1.x。
+
+### 5.4 国际化与持续交付
+
+界面字符串以中文源串为键，`src/lang/zh-CN.txt` 与 11 份 TSV 由脚本生成 `i18n.cpp`；缺项回退英文再回退中文。12 种语言覆盖简繁中文、英日韩、德法西葡俄意波；按钮和列宽按 DirectWrite 实测文字宽度自适应，长语言不会截断。构建使用 MinGW-w64 与 Makefile，静态链接 CLI 与 GUI；GitHub Actions 在 Windows 上构建、跑 53 个用例、生成便携包与 NSIS 安装包；Release 附带 setup.exe、win64 zip、扩展 zip 与 SHA256SUMS。
 
 ## 六、关键难点与解决
 
@@ -183,14 +191,14 @@ GUI 使用原生 Win32，自绘任务行、按钮、状态栏和完成提示；D
 
 测试不依赖外网：`range_server.py` 提供 Range、按连接限速、故障注入（某分片首次只发一半就断开）、无 Range、chunked、ETag 变化、Basic 认证、私有 Cookie 资源；`proxy_server.py` 是 HTTP 转发代理；`ftp_server.py` 是最小 PASV FTP（SIZE/REST/RETR，可限速）；`socks_server.py` 是最小 SOCKS5（CONNECT，可选用户名密码）。API 安全用例直接用原始 socket 构造畸形请求。
 
-**当前结果：52/52 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并/转码相关用例自动跳过）。**
+**当前结果：53/53 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并/转码相关用例自动跳过）。**
 
 | 类别 | 覆盖内容 | 代表用例 |
 | :--- | :--- | :--- |
 | 传输基础 | 分段、单连接、强杀续传、半行状态、无 Range/chunked 回退、零字节、404、覆盖保护、哈希守卫、故障重试、文件名、Content-Disposition | basic segmented；interrupt + resume；flaky server |
 | 媒体 | HLS master/AES/并发/续传；DASH 三种模板；音视频合并与无 ffmpeg 回退 | HLS concurrent；DASH SegmentTimeline |
 | 调度与性能 | 自适应分片、自适应连接、动态细分、限速、ETag 变化、多源镜像 | adaptive threads；mirror sources |
-| 协议 | HTTP 代理、Basic 认证、私有 Cookie、IPv6、通配符批量、FTP 下载/续传/错误、FTP 经 SOCKS5、SOCKS5 认证/匿名/错密码、CONNECT 隧道 | FTP download + resume；SOCKS5 CONNECT |
+| 协议 | HTTP 代理、Basic 认证、私有 Cookie、IPv6、通配符批量、FTP 下载/续传/错误、FTP 经 SOCKS5、SOCKS5 认证/匿名/错密码、CONNECT 隧道；4 进程同名下载 | FTP download + resume；SOCKS5 CONNECT；cross-process names |
 | API 与安全 | 令牌、Host/Origin/Referer、重复 Host、预检、方法/请求体/超长 URL/路径穿越/头注入、任务取消/继续、probe+cookie | API security；API FTP resume |
 | 后处理与自动化 | 提取音频、remux、转码、归档、Defender 扫描、完成动作 | post: remux；API post=archive |
 | 其他 | i18n 表对齐、更新检查、基准 | i18n tables；benchmark |
@@ -212,10 +220,10 @@ Benchmark: 16 MiB, 2.0 MiB/s per connection, 1 vs 8 conns
   1 conn : 7.96 s (2.01 MiB/s)
   8 conns: 1.07 s (14.94 MiB/s)
   speedup: 7.4x
-52/52 passed in 96.1s
+53/53 passed in 100.6s
 ```
 
-GUI 侧另做了人工与脚本化的端到端验证：新建/暂停/继续/重下/详情/删除、托盘、单实例、退出确认、语言切换、重启持久化、站点抓取、FTP 任务完成并写入 `state=done`、GUI 代理设置传入 curl（SOCKS 会话数 3）、多源双服务器分片（32/35 请求，哈希一致）、并发队列取消补位。CI 使用 GitHub Actions 在 Windows 上构建、跑测试并打包，v0.21.0-demo 的提交 `d7d8982` 运行成功。
+GUI 侧另做了人工与脚本化的端到端验证：新建/暂停/继续/重下/详情/删除、托盘、单实例、退出确认、语言切换、重启持久化、站点抓取、FTP 任务完成并写入 `state=done`、GUI 代理设置传入 curl（SOCKS 会话数 3）、多源双服务器分片（32/35 请求，哈希一致）、并发队列取消补位。CI 使用 GitHub Actions 在 Windows 上构建、跑测试并打包，v1.0.0 的测试与打包在 CI 通过（工作流修正提交 `6749915`）。
 
 需要诚实说明的测试缺口：当前以端到端为主，没有单元测试与覆盖率门槛；没有 ASan/UBSan、fuzz 与 ARM64 构建；FTPS 没有接真实 TLS 服务器，HTTPS 经 SOCKS5 只用原始 CONNECT 隧道验证过字节转发，没有用真实证书跑完整 TLS。这些是下一阶段要补的，而不是“已经没问题”。
 
@@ -238,12 +246,12 @@ turboget serve [--port 8765] [--token 令牌]
 这一版功能广度已经够用，但工程上仍有明显短板，必须直说：
 
 - **GUI 是单体。** `gui.cpp` 约 4500 行，窗口、任务模型、调度触发、持久化、i18n、API 轮询都在一起；GUI、CLI、`serve` 各有一套任务表，靠轮询拼接，不是共享事实源。
-- **状态不是数据库。** `TurboGet.tasks` 直接覆盖原文件，写到一半崩溃会损坏；`.tgstate` 没有事务与迁移；输出直接写最终文件名，没有 `.part` + 原子改名；跨进程文件名预留只在进程内。
+- **状态仍是文本不是数据库。** 1.0.0 已把任务/配置/状态头改成原子写，但仍是行文本，没有事务与 schema 迁移；输出仍直接写最终文件名，没有 `.part` + 原子落地；跨进程文件名已解决，但 GUI/CLI/`serve` 仍有三套任务表。
 - **调度深度不够。** 没有每任务限速/优先级/分类队列/定时计划；线程数随任务数增长；FTP 是单流且依赖系统 curl；没有 WebDAV/SFTP/S3/torrent。
-- **分发与安全仍是 demo 级。** 没有安装包与代码签名；凭据、代理密码、API 令牌明文存放；扩展权限偏宽；更新包只校验同源 SHA256，没有签名。
-- **质量体系偏薄。** 52 个端到端用例是优点，但缺单元测试、fuzz、sanitizer、GUI CI 和崩溃转储。
+- **分发与安全仍有欠账。** 安装包与 DPAPI 已在 1.0.0 落地，但安装包未签名，SmartScreen 仍会提示；扩展权限偏宽；更新包只校验同源 SHA256，没有发布包签名。
+- **质量体系偏薄。** 53 个端到端用例是优点，但缺单元测试、fuzz、sanitizer、GUI CI 和崩溃转储。
 
-下一步不是继续往 GUI 里加协议，而是把能力收敛成 Core：
+1.0.0 已完成四项硬门槛（安装包、DPAPI、原子写、跨进程预留）；下一步不是继续往 GUI 里加协议，而是把能力收敛成 Core：
 
 | 单体 | 独立价值 | 共享契约 |
 | :--- | :--- | :--- |
@@ -255,7 +263,7 @@ turboget serve [--port 8765] [--token 令牌]
 | Sync | 目录同步（WebDAV/SFTP） | 复用协议/调度 |
 | Server | 远程多用户 Web 面板 | HTTPS 网关 |
 
-迁移分三步：先抽 `TransferService` 与 RPC、把任务状态迁到 SQLite（带旧格式导入）、下载输出改为 `.part` + 原子改名；再把 GUI/CLI 改成 Core 客户端；最后拆出 Grab/Media/Sync/Server。现有 52 个端到端用例作为行为金标准，不做大爆炸重写。完整判断与接口草案见仓库 `docs/SUITE.md`。
+迁移分三步：先抽 `TransferService` 与 RPC、把任务状态迁到 SQLite（带旧格式导入）、下载输出改为 `.part` + 原子改名；再把 GUI/CLI 改成 Core 客户端；最后拆出 Grab/Media/Sync/Server。现有 53 个端到端用例作为行为金标准，不做大爆炸重写。完整判断与接口草案见仓库 `docs/SUITE.md`。
 
 ## 十、AI 使用声明
 
@@ -271,10 +279,10 @@ turboget serve [--port 8765] [--token 令牌]
           多源镜像与 FTP/SOCKS5 的优先级）；对每次迭代的界面与运行结果
           进行验收，确认产品行为；对关键实现与测试结果做复核。
 
-验证方法及结果：py tests/run_tests.py 全量 52 用例通过；16 MiB 限速基准
-          1 连接 7.96 s、8 连接 1.07 s（约 7.4x）；GUI 与 API 的 FTP、
-          多源镜像、队列取消/继续做了实际运行验证；CI 在 Windows 上
-          构建、测试、打包通过（commit d7d8982）。
+验证方法及结果：py tests/run_tests.py 全量 53 用例通过；16 MiB 限速基准
+          1 连接约 7.9 s、8 连接 1.1 s（约 7 倍）；GUI 与 API 的 FTP、
+          多源镜像、队列取消/继续、DPAPI 重启鉴权做了实际运行验证；
+          安装/升级/卸载与 CI（Windows 构建、测试、打包）通过。
 
 引用与复用的外部资源：Microsoft WinHTTP/Win32/Direct2D 文档；SHA-256 按
           FIPS 180-4 自实现；测试使用 Python 标准库；ffmpeg 为可选外部

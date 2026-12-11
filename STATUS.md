@@ -10,7 +10,7 @@
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
 - 最新 Release：v1.0.0（正式版），附带 `TurboGet-1.0.0-setup.exe`、`TurboGet-1.0.0-win64.zip`、`TurboGet-extension-1.0.0.zip` 与 `SHA256SUMS.txt`；安装包未签名，SmartScreen 提示需在 README 解释
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 53 用例 + 便携包 + NSIS 安装包）
-- 测试：`py tests/run_tests.py` → **53/53**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
+- 测试：`py tests/run_tests.py` → **53/53**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.0.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
