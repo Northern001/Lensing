@@ -53,6 +53,7 @@ void PrintUsage() {
         "      --expect-sha256 <h>  Verify the SHA-256 of the result\n"
         "      --header \"K: V\"      Extra request header (repeatable, e.g. Referer)\n"
         "  -f, --force              Overwrite existing file / restart fresh\n"
+        "      --auto-rename        On a name collision append \" (n)\" instead of failing\n"
         "  -q, --quiet              Hide live progress\n"
         "  -h, --help               Show this help\n"
         "      --check-update       Check GitHub for a newer release (exit 10 if found)\n"
@@ -162,6 +163,7 @@ int RunMain(int argc, wchar_t** argv) {
     std::string expectSha;
     bool force = false;
     bool quiet = false;
+    bool autoRename = false;
     std::wstring proxy;
     std::string cookieVal;
     std::wstring authUser, authPass;
@@ -360,6 +362,8 @@ int RunMain(int argc, wchar_t** argv) {
             }
         } else if (key == L"-f" || key == L"--force") {
             force = true;
+        } else if (key == L"--auto-rename") {
+            autoRename = true;
         } else if (key == L"-q" || key == L"--quiet") {
             quiet = true;
         } else if (!key.empty() && key[0] == L'-') {
@@ -509,6 +513,7 @@ int RunMain(int argc, wchar_t** argv) {
         opt.limitBytesPerSec = (uint64_t)limitKiB * 1024;
         opt.proxy = proxy;
         opt.force = force;
+        opt.autoRename = autoRename;
         opt.quiet = quiet;
         opt.extraHeaders = extraHeaders;
         opt.mirrors = mirrors;

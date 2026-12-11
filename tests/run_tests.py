@@ -41,6 +41,7 @@ from range_server import Handler, Scenario  # noqa: E402
 from proxy_server import ProxyServer  # noqa: E402
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERSION = open(os.path.join(BASE, "VERSION"), encoding="utf-8").read().strip()
 EXE = os.path.join(BASE, "turboget.exe")
 WORK = os.path.join(BASE, "tests", "_work")
 SRV = os.path.join(WORK, "srv")
@@ -335,7 +336,7 @@ def test_api_server():
                     break
                 time.sleep(0.1)
         check(ping is not None, "API server did not start")
-        check(ping["ok"] and ping["version"].endswith("-demo"),
+        check(ping["ok"] and ping["version"] == VERSION,
               "unexpected version: %s" % ping)
 
         with ServerCtx(SRV) as srv:
@@ -1879,6 +1880,31 @@ def test_socks5_connect_tunnel():
             proc.stderr.close()
 
 
+def test_cross_process_names():
+    """Four processes resolving the same output name must not clobber."""
+    name = "race.bin"
+    size = 4 << 20
+    _, src_hash = make_file(name, size, 61)
+    outdir = os.path.join(OUT, "race_names")
+    shutil.rmtree(outdir, ignore_errors=True)
+    os.makedirs(outdir)
+    with ServerCtx(SRV, throttle=512 * 1024) as srv:
+        url = srv.url(name)
+        procs = [
+            subprocess.Popen([EXE, url, "-t", "2", "-q", "--auto-rename"], cwd=outdir,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace")
+            for _ in range(4)
+        ]
+        for p in procs:
+            out, err = p.communicate(timeout=60)
+            check(p.returncode == 0, "parallel download failed: %s%s" % (out, err))
+    files = sorted(f for f in os.listdir(outdir) if f.lower().endswith(".bin"))
+    check(len(files) == 4, "expected 4 distinct outputs, got %s" % files)
+    for f in files:
+        check(sha256_file(os.path.join(outdir, f)) == src_hash, "hash mismatch: " + f)
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -1912,6 +1938,7 @@ TESTS = [
     ("API token required", test_api_token),
     ("API: host/origin/path hardening", test_api_security),
     ("multi-source mirror download", test_mirror_sources),
+    ("cross-process output names", test_cross_process_names),
     ("FTP download + resume + errors", test_ftp_download),
     ("API: FTP cancel keeps partial + resume", test_api_ftp_resume),
     ("SOCKS5 download (auth/anon/bad pass)", test_socks5_download),

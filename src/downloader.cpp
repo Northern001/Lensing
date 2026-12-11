@@ -11,8 +11,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <set>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -95,6 +97,54 @@ std::string SourceLabel(const std::wstring& url) {
 // pick the same slot (unlimited concurrency made this race easy to hit).
 std::mutex g_nameMutex;
 std::set<std::wstring> g_reservedNames;
+std::map<std::wstring, HANDLE> g_nameLocks;
+
+// Cross-process reservation: a tiny lock file in %TEMP%\TurboGet-locks,
+// held with FILE_FLAG_DELETE_ON_CLOSE. A crashed process closes its handles,
+// so the lock disappears; an orphan older than an hour is treated as stale.
+std::wstring LockPathForKey(const std::wstring& key) {
+    wchar_t tmp[MAX_PATH] = {0};
+    DWORD n = GetTempPathW(MAX_PATH, tmp);
+    std::wstring dir = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : L".\\";
+    dir += L"TurboGet-locks";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    uint64_t h = 1469598103934665603ULL;
+    for (unsigned char c : util::W2U8(key)) {
+        h ^= c;
+        h *= 1099511628211ULL;
+    }
+    wchar_t name[40];
+    swprintf(name, 40, L"%016llx.lock", (unsigned long long)h);
+    return dir + L"\\" + name;
+}
+
+HANDLE AcquireGlobalNameLock(const std::wstring& key) {
+    const std::wstring path = LockPathForKey(key);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                               FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+        if (h != INVALID_HANDLE_VALUE) return h;
+        DWORD e = GetLastError();
+        if (e != ERROR_FILE_EXISTS && e != ERROR_ALREADY_EXISTS) return INVALID_HANDLE_VALUE;
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad))
+            return INVALID_HANDLE_VALUE;
+        ULARGE_INTEGER ft;
+        ft.LowPart = fad.ftLastWriteTime.dwLowDateTime;
+        ft.HighPart = fad.ftLastWriteTime.dwHighDateTime;
+        FILETIME nowFile;
+        GetSystemTimeAsFileTime(&nowFile);
+        ULARGE_INTEGER now;
+        now.LowPart = nowFile.dwLowDateTime;
+        now.HighPart = nowFile.dwHighDateTime;
+        if (now.QuadPart > ft.QuadPart && now.QuadPart - ft.QuadPart > 3600ULL * 10000000ULL) {
+            DeleteFileW(path.c_str());
+            continue;
+        }
+        return INVALID_HANDLE_VALUE;
+    }
+    return INVALID_HANDLE_VALUE;
+}
 
 int HttpStatusFromError(const std::string& err) {
     size_t p = err.find("HTTP ");
@@ -104,7 +154,9 @@ int HttpStatusFromError(const std::string& err) {
 }
 
 std::wstring NameKey(const fs::path& p) {
-    std::wstring s = p.wstring();
+    std::error_code ec;
+    fs::path abs = fs::absolute(p, ec);
+    std::wstring s = (ec ? p : abs).lexically_normal().wstring();
     std::transform(s.begin(), s.end(), s.begin(),
                    [](wchar_t c) { return (wchar_t)std::towlower(c); });
     return s;
@@ -112,8 +164,17 @@ std::wstring NameKey(const fs::path& p) {
 
 void ReleaseReservedName(const std::wstring& key) {
     if (key.empty()) return;
-    std::lock_guard<std::mutex> lk(g_nameMutex);
-    g_reservedNames.erase(key);
+    HANDLE lock = INVALID_HANDLE_VALUE;
+    {
+        std::lock_guard<std::mutex> lk(g_nameMutex);
+        g_reservedNames.erase(key);
+        auto it = g_nameLocks.find(key);
+        if (it != g_nameLocks.end()) {
+            lock = it->second;
+            g_nameLocks.erase(it);
+        }
+    }
+    if (lock != INVALID_HANDLE_VALUE) CloseHandle(lock);
 }
 
 fs::path UniquePath(const fs::path& desired, std::wstring* reservedKey) {
@@ -126,7 +187,14 @@ fs::path UniquePath(const fs::path& desired, std::wstring* reservedKey) {
         if (onDisk(p)) return false;
         std::wstring key = NameKey(p);
         if (g_reservedNames.count(key)) return false;
+        HANDLE lock = AcquireGlobalNameLock(key);
+        if (lock == INVALID_HANDLE_VALUE) return false;
+        if (onDisk(p)) {  // another process may have created it while we waited
+            CloseHandle(lock);
+            return false;
+        }
         g_reservedNames.insert(key);
+        g_nameLocks[key] = lock;
         if (reservedKey) *reservedKey = key;
         return true;
     };
@@ -645,8 +713,7 @@ uint64_t ChooseAutoChunk(const ProbeResult& pr, const DownloadOptions& opt, Http
 bool WriteStateHeader(const std::wstring& path, const std::string& urlUtf8, uint64_t size,
                       uint64_t chunkSize, uint64_t chunkCount, const std::string& etag,
                       const std::string& mtime) {
-    std::ofstream out(fs::path(path), std::ios::binary | std::ios::trunc);
-    if (!out) return false;
+    std::ostringstream out;
     out << kStateMagic << "\n";
     out << "url " << urlUtf8 << "\n";
     out << "size " << size << "\n";
@@ -654,8 +721,7 @@ bool WriteStateHeader(const std::wstring& path, const std::string& urlUtf8, uint
     out << "count " << chunkCount << "\n";
     if (!etag.empty()) out << "etag " << etag << "\n";
     if (!mtime.empty()) out << "mtime " << mtime << "\n";
-    out.flush();
-    return (bool)out;
+    return util::WriteFileAtomic(path, out.str());
 }
 
 }  // namespace

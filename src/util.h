@@ -18,6 +18,11 @@ std::string FormatDuration(double seconds);   // "3.42 s"
 std::string ToLower(std::string s);
 bool ParseU64(const std::string& s, uint64_t& out);
 
+// Write a file through "<path>.tmp.<pid>": flush to disk, then replace the
+// destination atomically. Returns false (leaving the old file intact) on any
+// failure. Used for config, task list and resume-state headers.
+bool WriteFileAtomic(const std::wstring& path, const std::string& data);
+
 // Percent-decoding for URL path segments (%20 etc). '+' is kept as-is.
 std::string UrlDecode(const std::string& s);
 

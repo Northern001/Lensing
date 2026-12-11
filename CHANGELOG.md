@@ -4,6 +4,37 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+**首个 Windows 稳定版（x64）。** 这一版不再加协议，专门收口 1.0 的四个硬门槛：数据不丢、凭据不裸奔、跨进程不抢名、装得上/卸得掉。
+
+### Added
+
+- **每用户安装包**：`TurboGet-1.0.0-setup.exe`（NSIS，安装到 `%LOCALAPPDATA%\Programs\TurboGet`，无需管理员），开始菜单/可选桌面快捷方式、标准卸载项、静默安装 `/S`；升级覆盖程序但保留 `TurboGet.ini` / `TurboGet.tasks`
+- **DPAPI 凭据保护**：`TurboGet.ini` 的 API 令牌与含账号的代理地址改为 `dpapi:` 密文（当前 Windows 用户可解）；旧明文 ini 可直接读取，下次保存自动迁移
+- **FTP 任务密码脱敏**：`TurboGet.tasks` 只写 `ftp://user@host/...`，完整 URL 存入 `urlsecret=dpapi:…`，重启后解密恢复；文件里不再出现明文密码
+- **跨进程文件名预留**：`%TEMP%\TurboGet-locks` 锁文件 + `FILE_FLAG_DELETE_ON_CLOSE`，GUI 与独立 `serve` 同时下载同名文件会自动 ` (1)`/` (2)`，不再互相覆盖；崩溃后锁自动释放，孤儿锁 1 小时后清理
+- **CLI `--auto-rename`**：命令行也支持同名自动编号（默认仍然拒绝覆盖）
+- 可执行文件写入 `VERSIONINFO`（文件属性显示 1.0.0）
+
+### Changed
+
+- 任务列表、配置、`.tgstate` 头改为“临时文件 + `FlushFileBuffers` + 原子替换”；写到一半崩溃/断电不会留下半个任务文件或半个状态头
+- 版本号从 `0.21.0-demo` 进入 `1.0.0`；扩展 manifest 同步 1.0.0
+- README/STATUS/ROADMAP 更新 1.0 的边界：**1.0 = Windows 单机稳定版**；Core 服务化、SQLite 任务库、跨平台属于 1.x，不在 1.0 里假装完成
+
+### Security
+
+- API 令牌、代理凭据、FTP 密码不再以明文落盘（DPAPI 绑定当前用户；换用户/换机器需要重新输入）
+- 安装包启动前检查 TurboGet 是否运行；卸载默认保留设置与任务，只有交互式确认才删除
+- 诚实说明：安装包**尚未代码签名**，SmartScreen 仍可能提示“未知发布者”；签名证书未申请，不能把未签名包称为“已签名稳定版”
+
+### Tests
+
+- 新增跨进程同名下载用例（4 个进程同时写同一目录，得到 4 个不同文件且哈希一致），测试 52→53
+- GUI E2E 验证：明文令牌/代理迁移为 `dpapi:` 后重启仍能通过 401 校验；FTP 任务文件中密码被脱敏且 `urlsecret` 可解密
+- 静默安装/原地升级/静默卸载实测：升级保留 `TurboGet.ini`，卸载保留用户数据
+
 ## [0.21.0-demo] - 2026-12-11
 
 **FTP/FTPS 与 SOCKS5。**

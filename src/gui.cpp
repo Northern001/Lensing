@@ -28,6 +28,7 @@
 #include "downloader.h"
 #include "grab.h"
 #include "http_client.h"
+#include "secret.h"
 #include "i18n.h"
 #include "postprocess.h"
 #include "util.h"
@@ -330,6 +331,18 @@ std::wstring DefaultDownloadDir() {
 
 std::wstring ConfigPath() { return ExeDir() + L"\\TurboGet.ini"; }
 
+std::string ProtectConfigValue(const std::string& v) {
+    if (v.empty()) return "";
+    std::string p = secret::Protect(v);
+    return p.empty() ? v : p;  // DPAPI failure falls back to plain text
+}
+
+std::string UnprotectConfigValue(const std::string& v) {
+    if (!secret::IsProtected(v)) return v;
+    std::string out;
+    return secret::Unprotect(v, out) ? out : "";
+}
+
 Config LoadConfig() {
     Config c;
     c.dir = DefaultDownloadDir();
@@ -353,9 +366,18 @@ Config LoadConfig() {
         else if (key == "clipboardWatch") c.clipboardWatch = val == "1";
         else if (key == "closeToTray") c.closeToTray = val == "1";
         else if (key == "notifyDone") c.notifyDone = val == "1";
-        else if (key == "proxy") c.proxy = util::U82W(val);
+        else if (key == "proxy") c.proxy = util::U82W(UnprotectConfigValue(val));
         else if (key == "limit") c.limitKiB = std::max(0, std::min(1024 * 1024, atoi(val.c_str())));
-        else if (key == "apiToken") c.apiToken = val;
+        else if (key == "apiToken") {
+            if (secret::IsProtected(val)) {
+                std::string out;
+                // Fail closed: if DPAPI cannot unlock (another Windows user or
+                // machine), do not silently turn the local API into no-token mode.
+                c.apiToken = secret::Unprotect(val, out) ? out : std::string("\x01dpapi-locked");
+            } else {
+                c.apiToken = val;
+            }
+        }
         else if (key == "onComplete") c.onComplete = util::U82W(val);
         else if (key == "winX") c.winX = atoi(val.c_str());
         else if (key == "winY") c.winY = atoi(val.c_str());
@@ -367,8 +389,7 @@ Config LoadConfig() {
 }
 
 void SaveConfig(const Config& c) {
-    std::ofstream out(fs::path(ConfigPath()), std::ios::binary | std::ios::trunc);
-    if (!out) return;
+    std::ostringstream out;
     out << "dir=" << util::W2U8(c.dir) << "\n";
     out << "lang=" << util::W2U8(c.lang) << "\n";
     out << "uiScale=" << c.uiScale << "\n";
@@ -380,14 +401,18 @@ void SaveConfig(const Config& c) {
     out << "clipboardWatch=" << (c.clipboardWatch ? 1 : 0) << "\n";
     out << "closeToTray=" << (c.closeToTray ? 1 : 0) << "\n";
     out << "notifyDone=" << (c.notifyDone ? 1 : 0) << "\n";
-    out << "proxy=" << util::W2U8(c.proxy) << "\n";
+    std::string proxy8 = util::W2U8(c.proxy);
+    // Only hide proxy credentials; a plain host:port stays readable.
+    if (proxy8.find('@') != std::string::npos) proxy8 = ProtectConfigValue(proxy8);
+    out << "proxy=" << proxy8 << "\n";
     out << "limit=" << c.limitKiB << "\n";
-    out << "apiToken=" << c.apiToken << "\n";
+    out << "apiToken=" << ProtectConfigValue(c.apiToken) << "\n";
     out << "onComplete=" << util::W2U8(c.onComplete) << "\n";
     out << "winX=" << c.winX << "\n";
     out << "winY=" << c.winY << "\n";
     out << "winW=" << c.winW << "\n";
     out << "winH=" << c.winH << "\n";
+    util::WriteFileAtomic(ConfigPath(), out.str());
 }
 
 const wchar_t* StateText(int s) {
@@ -1457,9 +1482,24 @@ const char* SaveStateName(int st) {
     }
 }
 
+std::string RedactFtpPassword(const std::string& url, std::string& secretUrl) {
+    secretUrl.clear();
+    if (url.rfind("ftp://", 0) != 0 && url.rfind("ftps://", 0) != 0) return url;
+    size_t scheme = url.find("://");
+    if (scheme == std::string::npos) return url;
+    size_t at = url.find('@', scheme + 3);
+    if (at == std::string::npos) return url;
+    size_t slash = url.find('/', scheme + 3);
+    if (slash != std::string::npos && slash < at) return url;
+    std::string auth = url.substr(scheme + 3, at - (scheme + 3));
+    size_t colon = auth.find(':');
+    if (colon == std::string::npos) return url;  // user only, no password
+    secretUrl = url;
+    return url.substr(0, scheme + 3) + auth.substr(0, colon) + url.substr(at);
+}
+
 void App::SaveTasks() {
-    std::ofstream out(fs::path(TasksFile()), std::ios::binary | std::ios::trunc);
-    if (!out) return;
+    std::ostringstream out;
     out << "# TurboGet tasks v1\n";
     auto put = [&](const char* k, const std::string& v) {
         std::string s = v;
@@ -1472,7 +1512,9 @@ void App::SaveTasks() {
                     const std::vector<tg::PostAction>* posts,
                     const std::vector<std::wstring>* mirrors) {
         out << "[task]\n";
-        put("url", url);
+        std::string urlSecret;
+        put("url", RedactFtpPassword(url, urlSecret));
+        if (!urlSecret.empty()) put("urlsecret", secret::Protect(urlSecret));
         put("dir", util::W2U8(dir));
         put("output", util::W2U8(r.output));
         put("threads", std::to_string(threads));
@@ -1536,7 +1578,7 @@ void App::SaveTasks() {
         if (!GetRow(-v.snap.id, r)) continue;
         emit(r, v.snap.url, cfg_.dir, cfg_.threads, 0, L"", nullptr, nullptr);
     }
-    out.flush();
+    util::WriteFileAtomic(TasksFile(), out.str());
 }
 
 void App::LoadTasks() {
@@ -1562,7 +1604,12 @@ void App::LoadTasks() {
     if (inTask && !cur.empty()) recs.push_back(cur);
 
     for (auto& f : recs) {
-        const std::string& url = f["url"];
+        std::string url = f["url"];
+        auto secretIt = f.find("urlsecret");
+        if (secretIt != f.end() && secret::IsProtected(secretIt->second)) {
+            std::string full;
+            if (secret::Unprotect(secretIt->second, full)) url = full;
+        }
         if (!IsDownloadUrlW(util::U82W(url))) continue;
         auto t = std::make_shared<GuiTask>();
         t->id = nextId_++;

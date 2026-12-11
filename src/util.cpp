@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <winhttp.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -88,6 +89,33 @@ bool ParseU64(const std::string& s, uint64_t& out) {
     }
     out = v;
     return true;
+}
+
+bool WriteFileAtomic(const std::wstring& path, const std::string& data) {
+    if (path.empty()) return false;
+    std::wstring tmp = path + L".tmp." + std::to_wstring(GetCurrentProcessId());
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    bool ok = true;
+    size_t off = 0;
+    while (off < data.size()) {
+        DWORD chunk = (DWORD)std::min<size_t>(data.size() - off, 1u << 20);
+        DWORD written = 0;
+        if (!WriteFile(h, data.data() + off, chunk, &written, nullptr) || written == 0) {
+            ok = false;
+            break;
+        }
+        off += written;
+    }
+    if (ok) ok = FlushFileBuffers(h) != FALSE;
+    CloseHandle(h);
+    if (ok) {
+        ok = MoveFileExW(tmp.c_str(), path.c_str(),
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != FALSE;
+    }
+    if (!ok) DeleteFileW(tmp.c_str());
+    return ok;
 }
 
 std::string UrlDecode(const std::string& s) {

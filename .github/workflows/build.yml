@@ -19,6 +19,7 @@ jobs:
           install: >-
             mingw-w64-x86_64-gcc
             make
+            mingw-w64-x86_64-nsis
 
       - name: Build
         shell: msys2 {0}
@@ -35,8 +36,24 @@ jobs:
         shell: pwsh
         run: python scripts/build_portable.py
 
+      - name: Build installer
+        shell: pwsh
+        run: python scripts/build_installer.py
+
+      - name: Package extension
+        shell: pwsh
+        run: python scripts/build_extension_zip.py
+
+      - name: Release checksums
+        shell: pwsh
+        run: python scripts/build_release_sums.py
+
       - uses: actions/upload-artifact@v4
         with:
           name: TurboGet-win64
-          path: dist/TurboGet-*-win64.zip
+          path: |
+            dist/TurboGet-*-win64.zip
+            dist/TurboGet-*-setup.exe
+            dist/TurboGet-extension-*.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error

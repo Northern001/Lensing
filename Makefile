@@ -1,7 +1,7 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra
 LDFLAGS ?= -static -static-libgcc -static-libstdc++
-LDLIBS = -lwinhttp -lshell32 -lws2_32 -lbcrypt -ld2d1 -ldwrite
+LDLIBS = -lwinhttp -lshell32 -lws2_32 -lbcrypt -ld2d1 -ldwrite -lcrypt32
 WINDRES ?= windres
 
 # TurboGet is 64-bit Windows only (win64).
@@ -15,7 +15,7 @@ CXXFLAGS += -DTG_VERSION=\"$(VERSION)\" -DUNICODE -D_UNICODE -MMD -MP
 COMMON_SRCS = src/downloader.cpp src/http_client.cpp src/api_server.cpp src/filename.cpp \
               src/hls.cpp src/dash.cpp src/segdl.cpp src/mux.cpp src/native_host.cpp src/d2d_util.cpp \
               src/sha256.cpp src/update.cpp src/progress.cpp src/util.cpp src/grab.cpp \
-              src/i18n.cpp src/postprocess.cpp src/socks_bridge.cpp
+              src/i18n.cpp src/postprocess.cpp src/socks_bridge.cpp src/secret.cpp
 COMMON_OBJS = $(COMMON_SRCS:.cpp=.o)
 DEPS = $(COMMON_OBJS:.o=.d) src/main.d src/gui.d
 RES = src/turboget.res

@@ -6,7 +6,9 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.21.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 52/52 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **1.0.0** · Windows 10/11 x64（win64） · C++17 · MIT · 53/53 测试通过 · [CHANGELOG](CHANGELOG.md)
+>
+> 1.0 的第一个稳定版：每用户安装包、DPAPI 凭据保护、原子任务/配置写入、跨进程文件名预留。安装包尚未代码签名，SmartScreen 说明见下文。
 
 ## 项目背景与目标
 
@@ -43,6 +45,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
 | FTP/FTPS（0.21.0）：`ftp://` 与隐式 TLS 的 `ftps://`，PASV、REST 断点续传、`--user` 或 URL 内嵌凭据、限速/进度/哈希；走系统 `curl.exe`（Schannel），单流下载 | ✅ |
 | SOCKS5（0.21.0）：`--proxy socks5://[user:pass@]host:port`；内置回环 CONNECT 桥让 WinHTTP 的 HTTP/HTTPS 走 SOCKS5，主机名由代理解析；FTP 由 curl 直连 SOCKS5 | ✅ |
+| 1.0 稳定性：每用户 NSIS 安装包/卸载项；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
@@ -138,16 +141,21 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
 
-配置保存在 exe 同目录的 `TurboGet.ini`；任务列表持久化在 `TurboGet.tasks`（0.5.0 起，重启保留）；窗口位置/大小也会记忆（0.5.1）。GUI 与扩展任务共享同一「同时任务数」并发队列（0.5.1），多出的任务排队。设为「不限制」时所有任务立即开始，每个任务仍各用自己的连接数。
+配置保存在 exe 同目录的 `TurboGet.ini`；任务列表持久化在 `TurboGet.tasks`（0.5.0 起，重启保留）；窗口位置/大小也会记忆（0.5.1）。1.0 起这两个文件都改为原子写，API 令牌、含账号的代理地址与 FTP 任务密码用 Windows DPAPI 加密（绑定当前用户；换用户/换机器需重填）。GUI 与扩展任务共享同一「同时任务数」并发队列（0.5.1），多出的任务排队。设为「不限制」时所有任务立即开始，每个任务仍各用自己的连接数。
 
 ## 下载与 SmartScreen
 
-发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
+**安装版（推荐）**：运行 `TurboGet-1.0.0-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\TurboGet`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`TurboGet-1.0.0-setup.exe /S /D=D:\Tools\TurboGet`。
+
+**便携版**：`TurboGet-1.0.0-win64.zip` 解压即用。
+
+发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.21.0-demo-win64.zip
-# 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.21.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Unblock-File .\TurboGet-1.0.0-setup.exe
+# 或右键文件 → 属性 → 勾选“解除锁定” → 确定
+Get-FileHash .\TurboGet-1.0.0-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-1.0.0-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -387,7 +395,7 @@ turboget.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:1
 py tests/run_tests.py
 ```
 
-**52/52 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**53/53 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -429,6 +437,7 @@ py tests/run_tests.py
 | dynamic range splitting | 大分片小队列时触发区间折半（输出含 `Dynamic split`），哈希一致 |
 | HTTP proxy forwarding | `--proxy` 经本地转发代理完成下载（假域名只能由代理转发），哈希一致 |
 | FTP download + resume + errors | 本地 PASV FTP：URL 凭据下载哈希一致；保留半截后重跑发送 `REST` 续传；无 `--force` 拒绝覆盖；缺失文件报 curl 错误；经 SOCKS5 下载同样一致 |
+| cross-process output names | 4 个进程同时下载同名文件：得到 `race.bin` / `race (1..3).bin`，四份哈希一致；锁文件随进程退出释放 |
 | API: FTP cancel keeps partial + resume | 限速 FTP 任务取消后保留半截文件；`/api/tasks/<id>/resume` 重新排队并发送非零 `REST`，最终哈希一致 |
 | SOCKS5 download (auth/anon/bad pass) | SOCKS5 桥 + 用户名密码/匿名两种握手；错密码任务失败；服务端记录到目标端口与用户名 |
 | SOCKS5 CONNECT tunnel (HTTPS path) | 直连桥发 `CONNECT`，隧道内取回完整文件；验证 HTTPS 所用的 CONNECT 路径与字节转发 |
@@ -446,14 +455,14 @@ py tests/run_tests.py
 
 | 连接数 | 耗时 | 平均速率 | 加速比 |
 | :---: | :---: | :---: | :---: |
-| 1 | 7.94–7.97 s | 2.01–2.02 MiB/s | 1.0x |
-| 8 | 1.07–1.60 s | 10–14.96 MiB/s | 5.0–7.4x |
+| 1 | 7.92–7.96 s | 2.01–2.02 MiB/s | 1.0x |
+| 8 | 1.07–1.60 s | 13.99–14.97 MiB/s | 5.0–7.4x |
 
 局限说明：测试服务器每次响应后关闭连接（最坏情况），若服务器保持 keep-alive，连接池复用会更快；真实互联网的速度还受出口带宽与服务端策略限制（例：OVH 10 MB 文件 8 连接 5.82 s，约 1.72 MB/s，是因为出口链路本身是瓶颈）。
 
 ## 版本与路线图
 
-版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（Makefile 通过 `-DTG_VERSION` 注入，程序横幅与 User-Agent 自动一致）。版本策略遵循语义化版本的变体：`0.x-demo` 表示预览/演示版，功能与接口可能变化；功能稳定后发布 `1.0`。
+版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（Makefile 通过 `-DTG_VERSION` 注入，程序横幅与 User-Agent 自动一致）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版，接口与行为以现有 53 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名与跨平台属于 1.x。
 
 完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。长期产品线与「一个 Core + 多种单体」的架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -506,8 +515,9 @@ py tests/run_tests.py
 | 0.19.1（已完成） | 排队任务取消立即生效（不再占队列槽位）；拒绝 URL 中的 NUL；并发/畸形请求压测收尾 |
 | 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
 | 0.21.0（已完成） | FTP/FTPS（系统 curl、PASV/REST/限速）与 SOCKS5 回环 CONNECT 桥；FTP 半截续传；API resume；12 语言代理提示 |
-| 0.22 | 大作业报告/演示重做（架构/算法/基准/截图，docx+PDF+PPT）；每任务限速/优先级与速度曲线；跨进程文件名预留 |
-| 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
+| 0.22（已完成） | 大作业报告/演示重做到 0.21：架构/算法/基准/截图/AI 声明；docx+PDF 与 12 页 PPT |
+| 1.0.0（已完成） | Windows 单机稳定版：NSIS 每用户安装包、DPAPI 凭据、任务/配置原子写、跨进程文件名预留；安装包未签名 |
+| 1.x | Core 服务化 + SQLite/JSON-RPC；代码签名与 winget/Store；WebDAV/SFTP、原生分段 FTP；跨平台 |
 
 ## 已知局限与改进方向
 
@@ -536,6 +546,7 @@ TurboGet/
 │   ├── turboget.rc       # 资源脚本（图标）
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
 │   ├── socks_bridge.cpp/h# SOCKS5 → 回环 HTTP CONNECT 桥（HTTP/HTTPS 走 SOCKS5）
+│   ├── secret.cpp/h      # Windows DPAPI 凭据保护（令牌/代理/FTP 密码）
 │   ├── downloader.cpp/h  # 调度核心：分片、队列、续传、重试、校验；FTP/FTPS 分支（curl）
 │   ├── filename.cpp/h    # Content-Disposition/RFC 5987/最终 URL/CT 取名与乱码修复
 │   ├── api_server.cpp/h  # 本地控制 API（serve 模式）与任务管理；音视频配对任务
@@ -551,20 +562,21 @@ TurboGet/
 │   ├── sha256.cpp/h      # SHA-256 实现与文件哈希
 │   └── util.cpp/h        # 格式化、UTF-8/16、URL 解码、文件名清洗
 ├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
+├── installer/            # NSIS 每用户安装包脚本（开始菜单/卸载/升级）
 ├── tests/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
 │   ├── ftp_server.py     # 最小 PASV FTP 服务器（SIZE/REST/RETR，可限速）
 │   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 52 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5）
+│   └── run_tests.py      # 53 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.21.0-demo）
+├── VERSION               # 版本号单一来源（1.0.0）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md
@@ -576,22 +588,22 @@ TurboGet/
 ```text
 使用工具：Qoder（AI 编程智能体，模型参与编码与调试）
 参与环节：需求梳理、架构设计讨论、核心 C++ 代码（CLI/调度/网络/API/GUI）与测试服务器、
-          测试脚本的编写，编译调试，文档初稿。
-本人完成的设计、修改与判断：
-          〔提交前按实际填写：选题与功能范围、验收标准、对代码的审查与修改、
-            亲自运行的测试与基准、对关键算法（分片调度/续传状态/哈希）的解释〕
-验证方法及结果：
-          py tests/run_tests.py 全量 22 用例通过；16 MiB 限速基准 1 vs 8 连接
-          加速约 5.0–7.4x；GUI 手动验收（新建/暂停/续传/删除/托盘/设置）；
-          外网 HTTPS 实测（OVH 10 MB）成功。
-代表性协作案例或记录位置（如有）：
-          docs/benchmark.md 记录了基准数据与“单连接掉速”问题的定位过程；
-          STATUS.md 记录了环境坑与调试过程。
-引用与复用的外部资源：
-          WinHTTP API（Microsoft Learn）；SHA-256 按 FIPS 180-4 自实现；
-          测试用 Python 标准库 http.server；音视频合并调用用户本机的外部 ffmpeg
-          （不随本项目分发，需自行安装）；未复用现成下载器源码。
+          测试脚本、构建/打包/发布脚本的编写，编译调试，文档初稿。
+本人完成的设计、修改与判断：选题与功能范围；各版本的取舍与验收标准（版本策略、
+          逐任务后处理、多源镜像、FTP/SOCKS5、1.0 的安装包/DPAPI/原子写优先级）；
+          对每次迭代的界面、测试与发布结果进行验收，确认产品行为。
+验证方法及结果：py tests/run_tests.py 全量 53 用例通过；16 MiB 限速基准 1 连接
+          7.96 s、8 连接 1.07 s（约 7.4x）；GUI/API 的 FTP、镜像、队列取消/继续、
+          DPAPI 重启鉴权与安装/升级/卸载实测；CI 在 Windows 上构建、测试、打包。
+代表性协作案例或记录位置：docs/benchmark.md（基准方法）；STATUS.md（环境坑与调试）；
+          docs/SUITE.md（长期架构判断）。
+引用与复用的外部资源：WinHTTP/Win32/Direct2D 文档；SHA-256 按 FIPS 180-4 自实现；
+          测试使用 Python 标准库；ffmpeg 为可选外部工具（不随项目分发）；未复用现成下载器源码。
 ```
+
+## 安全与参与
+
+安全策略与威胁模型见 [SECURITY.md](SECURITY.md)；构建、测试、提交约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## License
 

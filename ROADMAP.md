@@ -199,15 +199,16 @@
 - [x] 0.19.1：排队 API 任务取消立即生效；拒绝 URL 中的 NUL；并发队列与畸形请求压测
 - [x] 0.20.0：多源镜像分段下载（同大小校验、在途最少选源、失败冷却换源、源统计；CLI/API/GUI 接入并持久化）
 - [x] 0.21.0：FTP/FTPS（系统 curl，PASV/SIZE/REST/限速，URL 或 `--user` 凭据）与 SOCKS5 回环 CONNECT 桥（无认证/RFC1929，HTTP absolute-URI + HTTPS CONNECT）；FTP 半截保留续传；API `/api/tasks/<id>/resume`；测试 52/52
+- [x] 1.0.0：Windows 单机稳定版——NSIS 每用户安装包/卸载项、DPAPI 凭据、任务/配置/状态头原子写、跨进程文件名预留、`--auto-rename`；测试 53/53。安装包未签名，签名/Store 仍在 1.x
 
-## 0.22 下一版计划（报告与调度）
+## 1.1 下一版计划（Core 服务化）
 
-- [ ] 大作业报告/演示重做：从 v0.3 快照更新到 0.21，架构/调度算法/基准/测试/截图/AI 声明；docx+PDF 与 5 分钟 PPT
-- [ ] 每任务限速/优先级与速度曲线统计：新建下载可选本任务限速与优先级，队列按优先级补位；统计页总速度曲线
-- [ ] 跨进程输出名预留；嗅探列表跨标签聚合与排序
-- [ ] 验收：报告与代码一致；新增调度测试全过
+- [ ] 抽出 `TransferService` 与命名管道 JSON-RPC；GUI/CLI 改成客户端；每任务限速/优先级与速度曲线
+- [ ] SQLite 任务库（`.tasks`/`.tgstate` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
+- [ ] 安装包代码签名路径（SignPath/Certum）、SBOM、winget 清单
+- [ ] 验收：GUI 与独立 serve 共享任务、崩溃注入可恢复、53 个 E2E + 新单测全绿
 
-## 0.8 跨平台
+## 1.x 跨平台
 
 主题：网络层抽象，Linux/macOS 可用。
 
@@ -217,14 +218,16 @@
 - [ ] 测试服务器与用例在 Linux 跑通；CI 三平台绿
 - [ ] 验收：Linux 上 15+ 用例通过；性能与 Windows 差距 <10%
 
-## 1.0
+## 1.0（Windows 稳定版，已完成基础项）
 
-- [ ] CLI/本地 API 稳定（语义化版本）；兼容性承诺写入 README
-- [ ] 代码签名（SignPath / Certum / EV，见 docs/signpath.md）与校验和流程固化
-- [ ] 分发：winget、可选 Microsoft Store；Release 自动附带 zip + SHA256SUMS
+- [x] 每用户安装包/卸载项；安装/升级保留设置与任务
+- [x] 原子任务/配置/状态头写入；跨进程输出名预留；DPAPI 凭据
+- [x] CLI/本地 API 的 1.0 行为冻结；53 个 E2E 作为回归门槛
+- [ ] 代码签名（SignPath / Certum / EV，见 docs/signpath.md）与校验和流程固化（未完成，不计入 1.0.0）
+- [ ] 分发：winget、可选 Microsoft Store；安装包签名
 - [ ] 安全审计与 fuzz 结果公开；依赖与第三方声明
-- [ ] 完整文档：安装、使用、API、故障排查、架构、基准方法
-- [ ] 验收：干净 Windows 机器按 README 一次成功；CI 绿；有签名的发布包
+- [ ] 完整文档：安装、使用、API、故障排查、架构、基准方法（已有主体，持续补）
+- [ ] 验收：干净 Windows 机器安装/卸载一次成功；CI 绿；**有签名的发布包**（1.0.0 未签名，因此只算“未签名稳定版”）
 
 ## 持续工程（每个版本都做）
 
