@@ -26,7 +26,7 @@ jobs:
         run: |
           g++ --version
           make -j4
-          ./turboget.exe --help | head -n 2
+          ./lensing.exe --help | head -n 2
 
       - name: Test
         shell: pwsh
@@ -40,7 +40,7 @@ jobs:
         shell: msys2 {0}
         run: |
           VER=$(cat VERSION)
-          makensis -DAPP_VERSION=$VER -DAPP_VERSION4=$VER.0 installer/TurboGet.nsi
+          makensis -DAPP_VERSION=$VER -DAPP_VERSION4=$VER.0 installer/Lensing.nsi
 
       - name: Package extension
         shell: pwsh
@@ -52,10 +52,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TurboGet-win64
+          name: Lensing-win64
           path: |
-            dist/TurboGet-*-win64.zip
-            dist/TurboGet-*-setup.exe
-            dist/TurboGet-extension-*.zip
+            dist/Lensing-*-win64.zip
+            dist/Lensing-*-setup.exe
+            dist/Lensing-extension-*.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error

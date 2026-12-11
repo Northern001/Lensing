@@ -99,14 +99,14 @@ std::mutex g_nameMutex;
 std::set<std::wstring> g_reservedNames;
 std::map<std::wstring, HANDLE> g_nameLocks;
 
-// Cross-process reservation: a tiny lock file in %TEMP%\TurboGet-locks,
+// Cross-process reservation: a tiny lock file in %TEMP%\Lensing-locks,
 // held with FILE_FLAG_DELETE_ON_CLOSE. A crashed process closes its handles,
 // so the lock disappears; an orphan older than an hour is treated as stale.
 std::wstring LockPathForKey(const std::wstring& key) {
     wchar_t tmp[MAX_PATH] = {0};
     DWORD n = GetTempPathW(MAX_PATH, tmp);
     std::wstring dir = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : L".\\";
-    dir += L"TurboGet-locks";
+    dir += L"Lensing-locks";
     CreateDirectoryW(dir.c_str(), nullptr);
     uint64_t h = 1469598103934665603ULL;
     for (unsigned char c : util::W2U8(key)) {
@@ -365,7 +365,7 @@ DownloadResult DownloadFtp(const DownloadOptions& opt, std::atomic<bool>& cancel
         return res;
     }
     FtpTarget ftp = ParseFtpUrl(opt.url, opt.ftpUser, opt.ftpPass);
-    if (!opt.quiet) PrintLine("[TurboGet] FTP: " + util::W2U8(ftp.cleanUrl));
+    if (!opt.quiet) PrintLine("[Lensing] FTP: " + util::W2U8(ftp.cleanUrl));
 
     std::wstring resolved = opt.outputPath;
     if (resolved.empty()) {
@@ -373,7 +373,7 @@ DownloadResult DownloadFtp(const DownloadOptions& opt, std::atomic<bool>& cancel
         fs::path p = opt.outputDir.empty() ? fs::path(name) : fs::path(opt.outputDir) / name;
         if (opt.autoRename) p = UniquePath(p, nameReservation);
         resolved = p.wstring();
-        if (!opt.quiet) PrintLine("[TurboGet] File: " + util::W2U8(resolved));
+        if (!opt.quiet) PrintLine("[Lensing] File: " + util::W2U8(resolved));
     }
     res.outputPath = resolved;
     if (opt.onOutput) opt.onOutput(resolved);
@@ -414,9 +414,9 @@ DownloadResult DownloadFtp(const DownloadOptions& opt, std::atomic<bool>& cancel
     }
     bool resume = localBytes > 0 && (total == 0 || localBytes < total);
     if (!opt.quiet) {
-        if (total) PrintLine("[TurboGet] Size: " + util::FormatBytes(total));
+        if (total) PrintLine("[Lensing] Size: " + util::FormatBytes(total));
         if (resume)
-            PrintLine("[TurboGet] Resume: from " + util::FormatBytes(localBytes));
+            PrintLine("[Lensing] Resume: from " + util::FormatBytes(localBytes));
     }
 
     auto currentBytes = [&]() -> uint64_t {
@@ -541,7 +541,7 @@ DownloadResult DownloadFtp(const DownloadOptions& opt, std::atomic<bool>& cancel
     std::string hashErr;
     res.sha256Hex = Sha256OfFile(resolved, hashErr);
     if (res.sha256Hex.empty())
-        PrintLine("[TurboGet] Warning: SHA-256 unavailable: " + hashErr);
+        PrintLine("[Lensing] Warning: SHA-256 unavailable: " + hashErr);
     res.ok = true;
     res.size = finalSize;
     stamp();
@@ -698,12 +698,12 @@ uint64_t ChooseAutoChunk(const ProbeResult& pr, const DownloadOptions& opt, Http
 
     char line[320];
     if (bps > 0)
-        snprintf(line, sizeof(line), "[TurboGet] Probe: %s sampled at %s, chunk %s (auto)",
+        snprintf(line, sizeof(line), "[Lensing] Probe: %s sampled at %s, chunk %s (auto)",
                  util::FormatBytes(sample).c_str(), util::FormatSpeed(bps).c_str(),
                  util::FormatBytes(chunk).c_str());
     else
         snprintf(line, sizeof(line),
-                 "[TurboGet] Probe: sample failed (%s; got=%llu, sec=%.3f), chunk %s (auto)",
+                 "[Lensing] Probe: sample failed (%s; got=%llu, sec=%.3f), chunk %s (auto)",
                  err.c_str(), (unsigned long long)got, sec,
                  util::FormatBytes(chunk).c_str());
     PrintLine(line);
@@ -758,7 +758,7 @@ DownloadResult Downloader::Run() {
         return res;
     }
     {
-        std::string line = "[TurboGet] Server: HTTP " + std::to_string(pr.statusCode);
+        std::string line = "[Lensing] Server: HTTP " + std::to_string(pr.statusCode);
         if (!pr.httpProtocol.empty()) line += " (" + util::W2U8(pr.httpProtocol) + ")";
         line += pr.rangeSupported ? ", ranges supported" : ", ranges not supported";
         if (pr.hasSize)
@@ -797,7 +797,7 @@ DownloadResult Downloader::Run() {
             for (const auto& m : opt_.mirrors) {
                 if (m.size() > 8192 ||
                     (m.rfind(L"http://", 0) != 0 && m.rfind(L"https://", 0) != 0)) {
-                    PrintLine("[TurboGet] Mirror skipped (invalid URL): " + util::W2U8(m));
+                    PrintLine("[Lensing] Mirror skipped (invalid URL): " + util::W2U8(m));
                     continue;
                 }
                 if (!seen.insert(util::ToLower(util::W2U8(m))).second) continue;
@@ -807,15 +807,15 @@ DownloadResult Downloader::Run() {
                                      : !mp.hasSize ? "unknown size"
                                      : !mp.rangeSupported ? "no range support"
                                                           : "size mismatch";
-                    PrintLine("[TurboGet] Mirror skipped (" + why + "): " + util::W2U8(m));
+                    PrintLine("[Lensing] Mirror skipped (" + why + "): " + util::W2U8(m));
                     continue;
                 }
                 sources.push_back({m, SourceLabel(m)});
-                PrintLine("[TurboGet] Mirror: " + SourceLabel(m) + " (" +
+                PrintLine("[Lensing] Mirror: " + SourceLabel(m) + " (" +
                           util::FormatBytes(mp.size) + ")");
             }
         } else {
-            PrintLine("[TurboGet] Note: mirrors ignored (server has no range support or size)");
+            PrintLine("[Lensing] Note: mirrors ignored (server has no range support or size)");
         }
     }
 
@@ -828,7 +828,7 @@ DownloadResult Downloader::Run() {
         fs::path p = opt_.outputDir.empty() ? fs::path(name) : fs::path(opt_.outputDir) / name;
         if (opt_.autoRename) p = UniquePath(p, &nameReservation_);
         resolvedPath = p.wstring();
-        PrintLine("[TurboGet] File: " + util::W2U8(resolvedPath));
+        PrintLine("[Lensing] File: " + util::W2U8(resolvedPath));
     }
     res.outputPath = resolvedPath;
     if (opt_.onOutput) opt_.onOutput(resolvedPath);
@@ -867,14 +867,14 @@ DownloadResult Downloader::Run() {
     RateLimiter limiter(opt_.limitBytesPerSec);
     if (limiter.active()) {
         char buf[160];
-        snprintf(buf, sizeof(buf), "[TurboGet] Limit: %s (all connections)",
+        snprintf(buf, sizeof(buf), "[Lensing] Limit: %s (all connections)",
                  util::FormatSpeed((double)opt_.limitBytesPerSec).c_str());
         PrintLine(buf);
     }
 
     // ---- Fallback: server ignores Range --------------------------------------
     if (!pr.rangeSupported || !pr.hasSize) {
-        PrintLine("[TurboGet] Fallback: byte ranges unavailable; using one connection (no resume).");
+        PrintLine("[Lensing] Fallback: byte ranges unavailable; using one connection (no resume).");
         if (outExists && !opt_.force) {
             res.error = "output file already exists (use --force to overwrite)";
             res.exitCode = 2;
@@ -958,7 +958,7 @@ DownloadResult Downloader::Run() {
         uint64_t stChunk = 0, stCount = 0;
         if (!opt_.force && PeekStateChunk(statePathW, opt_.urlUtf8, size, stChunk, stCount)) {
             chunkSize = stChunk;
-            PrintLine("[TurboGet] Resume: keeping chunk " + util::FormatBytes(chunkSize));
+            PrintLine("[Lensing] Resume: keeping chunk " + util::FormatBytes(chunkSize));
         } else {
             chunkSize = ChooseAutoChunk(pr, opt_, http_, cancel_);
         }
@@ -980,10 +980,10 @@ DownloadResult Downloader::Run() {
         return res;
     }
     if (st.status == StateStatus::Corrupt) {
-        PrintLine("[TurboGet] Note: unusable .tgstate file found, restarting from scratch.");
+        PrintLine("[Lensing] Note: unusable .tgstate file found, restarting from scratch.");
     }
     if (st.status == StateStatus::Valid && !outExists) {
-        PrintLine("[TurboGet] Note: previous partial data missing, restarting from scratch.");
+        PrintLine("[Lensing] Note: previous partial data missing, restarting from scratch.");
     }
 
     // Safe resume: the state file records the ETag / Last-Modified seen when
@@ -1011,7 +1011,7 @@ DownloadResult Downloader::Run() {
         else if (!st.mtime.empty())
             ifRange = util::U82W(st.mtime);
         if (!ifRange.empty())
-            PrintLine("[TurboGet] Resume: sending If-Range (" +
+            PrintLine("[Lensing] Resume: sending If-Range (" +
                       (st.etag.empty() ? std::string("Last-Modified") : std::string("ETag")) + ")");
     }
 
@@ -1096,22 +1096,22 @@ DownloadResult Downloader::Run() {
         char buf[256];
         if (adaptive)
             snprintf(buf, sizeof(buf),
-                     "[TurboGet] Plan: %llu chunks x %s, adaptive %d-%d connections",
+                     "[Lensing] Plan: %llu chunks x %s, adaptive %d-%d connections",
                      (unsigned long long)chunkCount, util::FormatBytes(chunkSize).c_str(),
                      minWorkers, maxWorkers);
         else
-            snprintf(buf, sizeof(buf), "[TurboGet] Plan: %llu chunks x %s, %d connections",
+            snprintf(buf, sizeof(buf), "[Lensing] Plan: %llu chunks x %s, %d connections",
                      (unsigned long long)chunkCount, util::FormatBytes(chunkSize).c_str(),
                      workers);
         PrintLine(buf);
     }
     if (sources.size() > 1) {
-        PrintLine("[TurboGet] Sources: " + std::to_string(sources.size()) +
+        PrintLine("[Lensing] Sources: " + std::to_string(sources.size()) +
                   " active (primary + " + std::to_string(sources.size() - 1) + " mirrors)");
     }
     if (doneChunks > 0) {
         char buf[256];
-        snprintf(buf, sizeof(buf), "[TurboGet] Resume: %llu/%llu chunks already complete (%s)",
+        snprintf(buf, sizeof(buf), "[Lensing] Resume: %llu/%llu chunks already complete (%s)",
                  (unsigned long long)doneChunks, (unsigned long long)chunkCount,
                  util::FormatBytes(doneBytes).c_str());
         PrintLine(buf);
@@ -1353,7 +1353,7 @@ DownloadResult Downloader::Run() {
                 if (targetWorkers.load() <= minWorkers) return;
                 targetWorkers.fetch_sub(1);
                 char buf[192];
-                snprintf(buf, sizeof(buf), "[TurboGet] Adaptive: -1 connection (%d, %s)",
+                snprintf(buf, sizeof(buf), "[Lensing] Adaptive: -1 connection (%d, %s)",
                          targetWorkers.load(), reason);
                 PrintLine(buf);
             };
@@ -1414,7 +1414,7 @@ DownloadResult Downloader::Run() {
                     spawnWorker();
                     char buf[192];
                     snprintf(buf, sizeof(buf),
-                             "[TurboGet] Adaptive: +1 connection (%d, %s)", next,
+                             "[Lensing] Adaptive: +1 connection (%d, %s)", next,
                              util::FormatSpeed(speed).c_str());
                     PrintLine(buf);
                 } else if (!probing && targetWorkers.load() > minWorkers &&
@@ -1438,7 +1438,7 @@ DownloadResult Downloader::Run() {
     if (adaptive) {
         char buf[192];
         snprintf(buf, sizeof(buf),
-                 "[TurboGet] Adaptive connections: %d -> %d (peak %d)", workers,
+                 "[Lensing] Adaptive connections: %d -> %d (peak %d)", workers,
                  targetWorkers.load(), peakWorkers.load());
         PrintLine(buf);
     }
@@ -1446,7 +1446,7 @@ DownloadResult Downloader::Run() {
     if (opt_.onProgress) opt_.onProgress(bytesDone.load(), size);
     if (splits.load() > 0) {
         char buf[128];
-        snprintf(buf, sizeof(buf), "[TurboGet] Dynamic split: +%llu parallel ranges",
+        snprintf(buf, sizeof(buf), "[Lensing] Dynamic split: +%llu parallel ranges",
                  (unsigned long long)splits.load());
         PrintLine(buf);
     }
@@ -1456,7 +1456,7 @@ DownloadResult Downloader::Run() {
 
     if (sources.size() > 1) {
         std::lock_guard<std::mutex> lk(sourcesMutex);
-        std::string line = "[TurboGet] Source stats:";
+        std::string line = "[Lensing] Source stats:";
         for (const auto& s : sources) {
             line += " " + s.label + " " + std::to_string(s.ranges) + "r/" +
                     util::FormatBytes(s.bytes);
@@ -1503,7 +1503,7 @@ DownloadResult Downloader::Run() {
 
     std::string hashErr;
     res.sha256Hex = Sha256OfFile(resolvedPath, hashErr);
-    if (res.sha256Hex.empty()) PrintLine("[TurboGet] Warning: SHA-256 unavailable: " + hashErr);
+    if (res.sha256Hex.empty()) PrintLine("[Lensing] Warning: SHA-256 unavailable: " + hashErr);
     res.ok = true;
     res.size = size;
     stamp();

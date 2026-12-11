@@ -10,7 +10,7 @@
 
 namespace tg {
 
-// `turboget grab <url> [options]`: crawl a static site (same host by default,
+// `lensing grab <url> [options]`: crawl a static site (same host by default,
 // bounded depth/page/file counts), collect downloadable files matching the
 // extension and size filters, and mirror them under <dir>/<host>/<url path>.
 struct GrabOptions {

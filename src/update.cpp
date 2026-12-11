@@ -22,8 +22,8 @@ namespace tg {
 namespace {
 
 const char* kDefaultApi =
-    "https://api.github.com/repos/Northern001/TurboGet/releases?per_page=10";
-const char* kReleasesPage = "https://github.com/Northern001/TurboGet/releases";
+    "https://api.github.com/repos/Northern001/Lensing/releases?per_page=10";
+const char* kReleasesPage = "https://github.com/Northern001/Lensing/releases";
 
 std::string EnvUtf8(const wchar_t* name) {
     wchar_t buf[2048];
@@ -172,7 +172,7 @@ std::wstring MakeTempDir(const std::string& version) {
     wchar_t tmp[MAX_PATH];
     DWORD n = GetTempPathW(MAX_PATH, tmp);
     std::wstring base = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : fs::temp_directory_path().wstring();
-    std::wstring name = L"TurboGet-update-" + util::U82W(version) + L"-" +
+    std::wstring name = L"Lensing-update-" + util::U82W(version) + L"-" +
                         std::to_wstring(GetCurrentProcessId());
     fs::path p = fs::path(base) / name;
     std::error_code ec;
@@ -235,11 +235,12 @@ bool IsNewerVersion(const std::string& latest, const std::string& current) {
 
 UpdateInfo CheckForUpdate(HttpClient& http, const std::string& currentVersion) {
     UpdateInfo info;
-    std::string api = EnvUtf8(L"TURBOGET_UPDATE_API");
+    std::string api = EnvUtf8(L"LENSING_UPDATE_API");
+    if (api.empty()) api = EnvUtf8(L"TURBOGET_UPDATE_API");  // 1.0.x compatibility
     if (api.empty()) api = kDefaultApi;
     HeaderList headers = {
         {"Accept", "application/vnd.github+json"},
-        {"User-Agent", "TurboGet/" + std::string(kVersion)},
+        {"User-Agent", "Lensing/" + std::string(kVersion)},
     };
     std::string body;
     body.reserve(256 * 1024);
@@ -268,7 +269,7 @@ UpdateInfo CheckForUpdate(HttpClient& http, const std::string& currentVersion) {
         std::string seg = body.substr(tagEnd, segEnd - tagEnd);
         pos = segEnd;
 
-        std::string zipName = "TurboGet-" + NormalizeVersion(tag) + "-win64.zip";
+        std::string zipName = "Lensing-" + NormalizeVersion(tag) + "-win64.zip";
         std::string zipUrl, zipApi;
         if (!FindAsset(seg, zipName, zipUrl, zipApi)) continue;
 
@@ -299,7 +300,7 @@ bool DownloadUpdatePackage(HttpClient& http, const UpdateInfo& info,
     }
     HeaderList headers = {
         {"Accept", "application/octet-stream"},
-        {"User-Agent", "TurboGet/" + std::string(kVersion)},
+        {"User-Agent", "Lensing/" + std::string(kVersion)},
     };
     // Checksum first: never run an update we cannot verify.
     std::string sums;
@@ -309,7 +310,7 @@ bool DownloadUpdatePackage(HttpClient& http, const UpdateInfo& info,
         sums.append(data, n);
         return true;
     };
-    HeaderList textHeaders = {{"Accept", "text/plain"}, {"User-Agent", "TurboGet/" + std::string(kVersion)}};
+    HeaderList textHeaders = {{"Accept", "text/plain"}, {"User-Agent", "Lensing/" + std::string(kVersion)}};
     bool gotSums = false;
     if (!info.sumsUrl.empty())
         gotSums = http.FetchStream(util::U82W(info.sumsUrl), sink, cancel, err, textHeaders);
@@ -321,7 +322,7 @@ bool DownloadUpdatePackage(HttpClient& http, const UpdateInfo& info,
         err = "无法获取 SHA256SUMS.txt，已取消自动更新（请手动下载）";
         return false;
     }
-    std::string wanted = "TurboGet-" + info.latestVersion + "-win64.zip";
+    std::string wanted = "Lensing-" + info.latestVersion + "-win64.zip";
     std::string expected;
     size_t p = 0;
     while (p < sums.size()) {
@@ -408,11 +409,11 @@ bool ApplyUpdate(const std::wstring& zipPath, const UpdateInfo& info, bool resta
     }
     const std::wstring installDir = ExeDir();
     // Fail early if the installation directory is not writable.
-    std::wstring probe = installDir + L"\\TurboGet.write-test";
+    std::wstring probe = installDir + L"\\Lensing.write-test";
     HANDLE h = CreateFileW(probe.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_TEMPORARY, nullptr);
     if (h == INVALID_HANDLE_VALUE) {
-        err = "安装目录不可写，无法自动更新；请把 TurboGet 放到可写目录或手动解压更新包";
+        err = "安装目录不可写，无法自动更新；请把 Lensing 放到可写目录或手动解压更新包";
         return false;
     }
     CloseHandle(h);
@@ -420,10 +421,10 @@ bool ApplyUpdate(const std::wstring& zipPath, const UpdateInfo& info, bool resta
 
     const std::wstring extractDir = MakeTempDir(info.latestVersion);
     if (!ExtractZip(zipPath, extractDir, err)) return false;
-    fs::path src = fs::path(extractDir) / L"TurboGet";
-    if (!fs::is_regular_file(src / L"turboget-gui.exe", ec) ||
+    fs::path src = fs::path(extractDir) / L"Lensing";
+    if (!fs::is_regular_file(src / L"lensing-gui.exe", ec) ||
         !fs::is_regular_file(src / L"browser-extension" / L"manifest.json", ec)) {
-        err = "更新包结构不正确（缺少 TurboGet/ 运行文件）";
+        err = "更新包结构不正确（缺少 Lensing/ 运行文件）";
         fs::remove_all(extractDir, ec);
         return false;
     }
@@ -440,9 +441,9 @@ bool ApplyUpdate(const std::wstring& zipPath, const UpdateInfo& info, bool resta
     DWORD n = GetTempPathW(MAX_PATH, tmp);
     std::wstring tempRoot = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n)
                                                     : fs::temp_directory_path().wstring();
-    std::wstring script = tempRoot + L"TurboGet-update-" + std::to_wstring(GetCurrentProcessId()) +
+    std::wstring script = tempRoot + L"Lensing-update-" + std::to_wstring(GetCurrentProcessId()) +
                           L".ps1";
-    std::wstring log = tempRoot + L"TurboGet-update-error.log";
+    std::wstring log = tempRoot + L"Lensing-update-error.log";
     std::string ps;
     ps += "\xEF\xBB\xBF";  // UTF-8 BOM for PowerShell 5.1 + Unicode paths
     ps += "$ErrorActionPreference='Stop'\r\n";
@@ -455,10 +456,10 @@ bool ApplyUpdate(const std::wstring& zipPath, const UpdateInfo& info, bool resta
     ps += "  try { Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force; $ok=$true; break }\r\n";
     ps += "  catch { $lastError=$_.Exception.Message; Start-Sleep -Milliseconds 500 }\r\n";
     ps += "}\r\n";
-    ps += "if($ok){ Set-Content -LiteralPath (Join-Path $dst 'TurboGet.extension-updated') -Value '1' -Encoding ASCII }\r\n";
+    ps += "if($ok){ Set-Content -LiteralPath (Join-Path $dst 'Lensing.extension-updated') -Value '1' -Encoding ASCII }\r\n";
     ps += "else { $lastError | Out-File -LiteralPath '" + util::W2U8(psQuote(log)) + "' -Encoding UTF8 }\r\n";
     if (restartGui) {
-        ps += "if($ok){ Start-Process -FilePath (Join-Path $dst 'turboget-gui.exe') }\r\n";
+        ps += "if($ok){ Start-Process -FilePath (Join-Path $dst 'lensing-gui.exe') }\r\n";
     }
     ps += "Remove-Item -LiteralPath '" + util::W2U8(psQuote(extractDir)) +
           "' -Recurse -Force -ErrorAction SilentlyContinue\r\n";

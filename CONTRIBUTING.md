@@ -1,6 +1,6 @@
 # 参与开发
 
-TurboGet 是 Windows x64 的 C++17 项目：WinHTTP + 原生 Win32 GUI + MV3 扩展。目标是“一个可靠的下载引擎 + 若干独立单体”，不是把功能堆进一个窗口。
+Lensing 是 Windows x64 的 C++17 项目：WinHTTP + 原生 Win32 GUI + MV3 扩展。目标是“一个可靠的下载引擎 + 若干独立单体”，不是把功能堆进一个窗口。
 
 ## 环境
 
@@ -12,7 +12,7 @@ TurboGet 是 Windows x64 的 C++17 项目：WinHTTP + 原生 Win32 GUI + MV3 扩
 ## 构建与测试
 
 ```powershell
-make -j8                 # turboget.exe + turboget-gui.exe（静态链接）
+make -j8                 # lensing.exe + lensing-gui.exe（静态链接）
 py tests/run_tests.py    # 53 个端到端用例
 py scripts/build_portable.py
 py scripts/build_installer.py

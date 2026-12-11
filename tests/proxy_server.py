@@ -1,4 +1,4 @@
-"""Minimal plain-HTTP forwarding proxy for the TurboGet test suite.
+"""Minimal plain-HTTP forwarding proxy for the Lensing test suite.
 
 Only what the tests need: accepts absolute-URI requests ("GET http://host/path
 HTTP/1.1"), forwards them to the origin with the origin-form target, and relays

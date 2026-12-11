@@ -22,10 +22,10 @@ exe = next((p for p in candidates if p and Path(p).is_file()), "")
 if not exe:
     raise SystemExit("makensis not found; set MAKENSIS or install NSIS")
 
-out = ROOT / "dist" / f"TurboGet-{VERSION}-setup.exe"
+out = ROOT / "dist" / f"Lensing-{VERSION}-setup.exe"
 out.parent.mkdir(parents=True, exist_ok=True)
 cmd = [exe, f"-DAPP_VERSION={VERSION}", f"-DAPP_VERSION4={VERSION4}",
-       str(ROOT / "installer" / "TurboGet.nsi")]
+       str(ROOT / "installer" / "Lensing.nsi")]
 print("run:", " ".join(cmd))
 subprocess.run(cmd, cwd=ROOT, check=True)
 if not out.is_file():

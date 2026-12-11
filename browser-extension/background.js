@@ -1,4 +1,4 @@
-// TurboGet browser bridge: hands URLs to the local TurboGet serve API.
+// Lensing browser bridge: hands URLs to the local Lensing serve API.
 // Works in Edge and Chrome (Manifest V3).
 
 const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false, token: "" };
@@ -34,7 +34,7 @@ async function pingOnce(timeoutMs = 1500) {
   }
 }
 
-// Ask the native messaging host (turboget-gui.exe --native-host) to start the
+// Ask the native messaging host (lensing-gui.exe --native-host) to start the
 // desktop app and wait until its local API answers. Used when a submit fails
 // with a network error, IDM style.
 let ensureInFlight = null;
@@ -54,9 +54,9 @@ async function ensureApp() {
       resolve(r || { ok: false });
     };
     try {
-      port = chrome.runtime.connectNative("com.turboget.host");
+      port = chrome.runtime.connectNative("com.lensing.host");
     } catch (e) {
-      finish({ ok: false, error: "本机启动器未注册：双击一次 turboget-gui.exe" });
+      finish({ ok: false, error: "本机启动器未注册：双击一次 lensing-gui.exe" });
       return;
     }
     const timer = setTimeout(() => finish({ ok: false, error: "启动超时" }), 15000);
@@ -66,7 +66,7 @@ async function ensureApp() {
     });
     port.onDisconnect.addListener(() => {
       clearTimeout(timer);
-      finish({ ok: false, error: "启动器未注册或已断开（先双击一次 turboget-gui.exe）" });
+      finish({ ok: false, error: "启动器未注册或已断开（先双击一次 lensing-gui.exe）" });
     });
     try {
       port.postMessage({ cmd: "ensure" });
@@ -142,7 +142,7 @@ function notify(title, message) {
 
 // Reads the browser's cookies for a URL (including HttpOnly session cookies,
 // which page scripts cannot see) so the desktop app downloads private pages as
-// the signed-in user. Cookies only travel to the local TurboGet API.
+// the signed-in user. Cookies only travel to the local Lensing API.
 async function cookieHeaderFor(url) {
   try {
     if (!chrome.cookies || !/^https?:/i.test(url)) return "";
@@ -190,12 +190,12 @@ async function sendDownload(url, options = {}) {
     // App closed: boot it through the native host, then retry once.
     const up = await ensureApp();
     if (!(up && up.ok)) {
-      throw new Error(up && up.error ? `TurboGet 未运行（${up.error}）` : "TurboGet 未运行");
+      throw new Error(up && up.error ? `Lensing 未运行（${up.error}）` : "Lensing 未运行");
     }
     try {
       res = await fetch(await apiUrl("/api/download", params));
     } catch (e2) {
-      throw new Error("TurboGet 已启动但连接失败（检查端口与令牌设置）");
+      throw new Error("Lensing 已启动但连接失败（检查端口与令牌设置）");
     }
   }
   if (!res.ok) {
@@ -205,7 +205,7 @@ async function sendDownload(url, options = {}) {
   const data = await res.json();
   if (!data.ok) throw new Error(data.error || "API error");
   updateBadge();
-  notify("已交给 TurboGet", `任务 #${data.id} · 进度见工具栏图标角标`);
+  notify("已交给 Lensing", `任务 #${data.id} · 进度见工具栏图标角标`);
   return data;
 }
 
@@ -244,17 +244,17 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "tg-link",
-      title: "用 TurboGet 下载此链接",
+      title: "用 Lensing 下载此链接",
       contexts: ["link"],
     });
     chrome.contextMenus.create({
       id: "tg-page",
-      title: "用 TurboGet 下载当前页面",
+      title: "用 Lensing 下载当前页面",
       contexts: ["page"],
     });
     chrome.contextMenus.create({
       id: "tg-media",
-      title: "用 TurboGet 下载此媒体",
+      title: "用 Lensing 下载此媒体",
       contexts: ["image", "video", "audio"],
     });
   });
@@ -266,7 +266,7 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
   try {
     await sendDownload(url, { referer: info.pageUrl });
   } catch (e) {
-    notify("TurboGet 未连接", `请先运行 turboget serve（${e.message}）`);
+    notify("Lensing 未连接", `请先运行 lensing serve（${e.message}）`);
   }
 });
 
@@ -286,7 +286,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
     const now = Date.now();
     if (now - lastOfflineNotice > 5 * 60 * 1000) {
       lastOfflineNotice = now;
-      notify("TurboGet 未连接", "本地 serve 未启动，已保留浏览器下载。");
+      notify("Lensing 未连接", "本地 serve 未启动，已保留浏览器下载。");
     }
     return;
   }
@@ -300,7 +300,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
     } catch (e) {
       // the download may already be gone
     }
-    notify("TurboGet 已在下载", `同一链接由任务 #${existing.id} 处理，未重复创建。`);
+    notify("Lensing 已在下载", `同一链接由任务 #${existing.id} 处理，未重复创建。`);
     updateBadge();
     return;
   }
@@ -313,7 +313,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
     const now = Date.now();
     if (now - lastKeepNotice > 60 * 1000) {
       lastKeepNotice = now;
-      notify("已保留浏览器下载", `TurboGet 无法获取此地址（${pf.error}），未取消原下载。`);
+      notify("已保留浏览器下载", `Lensing 无法获取此地址（${pf.error}），未取消原下载。`);
     }
     return;
   }
@@ -350,7 +350,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
 // Observes XHR/media requests per tab and keeps the URLs (m3u8 / mp4 / m4s /
 // webm / flv) plus the headers needed to fetch them again (Referer, UA, Cookie).
 // Bilibili serves DASH video and audio as two separate .m4s tracks; the popup
-// pairs them and TurboGet remuxes them with ffmpeg.
+// pairs them and Lensing remuxes them with ffmpeg.
 const MEDIA_CT_RE =
   /(application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml)|video\/(mp4|webm|x-flv)|audio\/(mp4|mpeg))/i;
 const tabMedia = new Map();    // tabId -> Map(url -> entry)
@@ -363,7 +363,7 @@ const MEDIA_STORE_KEY = "tabMedia";
 // MV3 service workers are suspended after ~30 s idle; keep the capture list in
 // storage.session (memory-backed, cleared when the browser exits) so opening
 // the popup after a pause still shows what was sniffed. URLs and headers never
-// leave this machine except to the local TurboGet API.
+// leave this machine except to the local Lensing API.
 let mediaLoaded = false;
 let mediaSaveTimer = null;
 
@@ -520,7 +520,7 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 });
 
 // Best-effort pick for the floating pill: prefer an m4s video+audio pair
-// (remuxed by TurboGet), then the largest single stream (mp4/hls/...).
+// (remuxed by Lensing), then the largest single stream (mp4/hls/...).
 function pickBestMedia(entries) {
   const m4s = (e) => /\.m4s$/.test(urlPath(e.url));
   const score = (a, b) =>

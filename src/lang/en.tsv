@@ -16,7 +16,7 @@
 失败	Failed
 已取消	Cancelled
 HTTP 初始化失败：	HTTP initialization failed:
-TurboGet 下载管理器	TurboGet Download Manager
+Lensing 下载管理器	Lensing Download Manager
 新建下载	New download
 继续	Resume
 暂停	Pause
@@ -44,7 +44,7 @@ TurboGet 下载管理器	TurboGet Download Manager
 退出(&X)	Exit(&X)
 任务(&T)	Task(&T)
 检查更新(&U)	Check for Updates(&U)
-关于 TurboGet(&A)	About TurboGet(&A)
+关于 Lensing(&A)	About Lensing(&A)
 帮助(&H)	Help(&H)
 请输入以 http:// 或 https:// 开头的地址。	Enter an address starting with http:// or https://.
 保存目录不存在。	The save folder does not exist.
@@ -57,9 +57,9 @@ TurboGet 下载管理器	TurboGet Download Manager
 正在下载更新… 0%	Downloading update… 0%
 更新失败	Update failed
 扩展文件已随本次更新替换。\n\n	The extension files were replaced by this update.\n\n
-商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	The Store version updates automatically; in developer mode, click Reload for TurboGet at edge://extensions.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 Lensing 点“重新加载”。\n\n	The Store version updates automatically; in developer mode, click Reload for Lensing at edge://extensions.\n\n
 现在打开扩展管理页吗？	Open the extension management page now?
-TurboGet 更新完成	TurboGet update complete
+Lensing 更新完成	Lensing update complete
 显示主窗口	Show main window
 检查更新	Check for updates
 退出	Exit
@@ -97,19 +97,19 @@ TurboGet 更新完成	TurboGet update complete
 删除任务	Delete task
 删除任务和文件	Delete task and file
 同时删除已下载的文件和续传状态？	Also delete the downloaded file and resume state?
-TurboGet 下载管理器\n版本 	TurboGet Download Manager\nVersion 
+Lensing 下载管理器\n版本 	Lensing Download Manager\nVersion 
 \n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nMulti-connection segmented downloads · Resume support · Browser integration
 \n平台：Windows 10/11 x64（win64）	\nPlatform: Windows 10/11 x64 (win64)
-关于 TurboGet	About TurboGet
+关于 Lensing	About Lensing
 当前已是最新版本 v	You are running the latest version v
 发现新版本 v	New version available v
 （当前 v	(current v
 \n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nDownload and update now? The update restarts the app and replaces the extension files too.
-发现 TurboGet 更新	TurboGet update available
+发现 Lensing 更新	Lensing update available
 正在下载更新… 	Downloading update… 
 更新已下载并通过 SHA256 校验。\n\n	The update was downloaded and passed SHA256 verification.\n\n
 程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	The app will restart to complete the installation; the extension files are replaced too (the Store version updates automatically, 
-开发者模式请在 edge://extensions 重新加载 TurboGet）。	in developer mode, click Reload for TurboGet at edge://extensions).
+开发者模式请在 edge://extensions 重新加载 Lensing）。	in developer mode, click Reload for Lensing at edge://extensions).
 更新就绪	Update ready
 下载地址	Download address
 粘贴	Paste

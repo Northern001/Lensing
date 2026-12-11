@@ -17,7 +17,7 @@
 
 - **本地 API**：只绑定 `127.0.0.1`；校验 `Host` 必须是回环名（防 DNS rebinding）；带 `Origin` 的请求只接受浏览器扩展来源；请求行/头/参数有上限；`url` 拒绝 NUL，`output` 只取文件名并固定在下载目录；`header`/`cookie` 过滤控制字符与 CRLF。
 - **API 令牌**：可选。启用后所有 API 请求必须带 `token=`；未启用时本机任意进程都可以调用 API，这是“零配置可用”与“安全默认”的取舍，公共/共享电脑请启用令牌。
-- **凭据**：`TurboGet.ini` 的 API 令牌与含账号的代理、`TurboGet.tasks` 的 FTP 密码用 Windows DPAPI（当前用户）加密；但它们仍会在进程内存中以明文存在。换 Windows 用户/换机器无法解密，需要重新输入。
+- **凭据**：`Lensing.ini` 的 API 令牌与含账号的代理、`Lensing.tasks` 的 FTP 密码用 Windows DPAPI（当前用户）加密；但它们仍会在进程内存中以明文存在。换 Windows 用户/换机器无法解密，需要重新输入。
 - **SOCKS5 桥**：只监听 `127.0.0.1` 的随机端口，随进程退出关闭；用于把 WinHTTP 流量转进上游 SOCKS5。它不对外网开放，但同机进程在端口存活期间可以连接。
 - **浏览器扩展**：`<all_urls>`、`webRequest`、`cookies`、`nativeMessaging` 权限用于媒体嗅探/接管/自动拉起桌面端；Cookie 与页面数据只发往 `127.0.0.1`。商店审核版（0.8.1）不含令牌、浮条与 Cookie 转发。
 - **更新**：从 GitHub Releases 读取，校验 `SHA256SUMS.txt` 后替换；**尚未做发布包签名**，因此更新链路的安全上限是 HTTPS + 同源哈希。

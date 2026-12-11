@@ -1,4 +1,4 @@
-"""Benchmark matrix for TurboGet -> Markdown report.
+"""Benchmark matrix for Lensing -> Markdown report.
 
 Runs a local range server with a 2 MiB/s per-connection cap and measures the
 end-to-end download time for several scheduling configurations:
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from range_server import Handler, Scenario  # noqa: E402
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(BASE, "turboget.exe")
+EXE = os.path.join(BASE, "lensing.exe")
 WORK = os.path.join(BASE, "tests", "_work_bench")
 SIZE = 16 << 20  # 16 MiB
 PER_CONN = 2 * 1024 * 1024  # bytes/sec, enforced by the test server
@@ -50,7 +50,7 @@ def main():
         out_path = sys.argv[sys.argv.index("--out") + 1]
 
     if not os.path.isfile(EXE):
-        print("turboget.exe not found, run make first")
+        print("lensing.exe not found, run make first")
         return 2
 
     os.makedirs(WORK, exist_ok=True)
@@ -91,7 +91,7 @@ def main():
         print("  %2d conns  chunk %4d KiB  limit %5s  %6.2f s  %5.2f MiB/s"
               % (threads, chunk_kib, limit_kib or "off", dt, speed), flush=True)
 
-    print("TurboGet benchmark: %d MiB file, %.0f MiB/s per connection"
+    print("Lensing benchmark: %d MiB file, %.0f MiB/s per connection"
           % (SIZE >> 20, PER_CONN / MIB), flush=True)
 
     baseline = None
@@ -108,7 +108,7 @@ def main():
     httpd.server_close()
 
     lines = []
-    lines.append("# TurboGet 基准报告")
+    lines.append("# Lensing 基准报告")
     lines.append("")
     lines.append("- 文件：16 MiB 随机数据；测试服务器单连接限速 2 MiB/s")
     lines.append("- 环境：%s" % sys.platform)

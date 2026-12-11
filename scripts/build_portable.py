@@ -1,7 +1,7 @@
 """Build the portable Windows zip and SHA256SUMS.txt.
 
 Usage:  py scripts/build_portable.py
-Output: dist/TurboGet-<version>-win64.zip
+Output: dist/Lensing-<version>-win64.zip
         dist/SHA256SUMS.txt
 """
 import hashlib
@@ -24,14 +24,14 @@ def sha256(path: Path) -> str:
 
 def main() -> None:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    exe = ROOT / "turboget.exe"
-    gui = ROOT / "turboget-gui.exe"
+    exe = ROOT / "lensing.exe"
+    gui = ROOT / "lensing-gui.exe"
     if not exe.exists():
-        raise SystemExit("turboget.exe not found; run make first")
+        raise SystemExit("lensing.exe not found; run make first")
     if not gui.exists():
-        raise SystemExit("turboget-gui.exe not found; run make first")
+        raise SystemExit("lensing-gui.exe not found; run make first")
 
-    stage = DIST / "stage" / "TurboGet"
+    stage = DIST / "stage" / "Lensing"
     shutil.rmtree(DIST / "stage", ignore_errors=True)
     stage.mkdir(parents=True)
 
@@ -46,7 +46,7 @@ def main() -> None:
     quick = quick.replace("{{VERSION}}", version)
     (stage / "快速开始.txt").write_text(quick, encoding="utf-8-sig")
 
-    zip_path = DIST / f"TurboGet-{version}-win64.zip"
+    zip_path = DIST / f"Lensing-{version}-win64.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for path in stage.parent.rglob("*"):
             if path.is_file():
@@ -55,8 +55,8 @@ def main() -> None:
     sums = DIST / "SHA256SUMS.txt"
     sums.write_text(
         f"{sha256(zip_path)}  {zip_path.name}\n"
-        f"{sha256(exe)}  turboget.exe\n"
-        f"{sha256(gui)}  turboget-gui.exe\n",
+        f"{sha256(exe)}  lensing.exe\n"
+        f"{sha256(gui)}  lensing-gui.exe\n",
         encoding="utf-8",
     )
     print("zip:", zip_path, zip_path.stat().st_size, "bytes")

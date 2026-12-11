@@ -336,7 +336,7 @@ bool FetchPage(HttpClient& http, const std::string& url, const HeaderList& heade
 void PrintGrabUsage() {
     std::cout
         << "Usage:\n"
-        << "  turboget grab <url> [grab options] [download options]\n"
+        << "  lensing grab <url> [grab options] [download options]\n"
         << "\n"
         << "Grab options:\n"
         << "      --depth <n>          Link-follow depth for HTML pages (default 1, 0 = start page only)\n"
@@ -519,7 +519,7 @@ int RunGrab(GrabOptions o, const std::atomic<bool>& cancel, const GrabObserver& 
     if (!o.authUser.empty()) http.SetAuth(o.authUser, o.authPass);
 
     if (!HasHeader(o.headers, "user-agent"))
-        o.headers.emplace_back("User-Agent", std::string("TurboGet/") + kVersion);
+        o.headers.emplace_back("User-Agent", std::string("Lensing/") + kVersion);
     if (!HasHeader(o.headers, "accept"))
         o.headers.emplace_back("Accept", "text/html,*/*;q=0.8");
 

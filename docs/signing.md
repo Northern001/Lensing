@@ -24,14 +24,14 @@
 从浏览器下载的 zip/exe 会带 Mark-of-the-Web。解除锁定即可不再触发 SmartScreen：
 
 ```powershell
-Unblock-File .\TurboGet-0.3.1-win64.zip
+Unblock-File .\Lensing-0.3.1-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定，然后解压
 ```
 
 校验完整性：
 
 ```powershell
-Get-FileHash .\TurboGet-0.3.1-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-0.3.1-win64.zip -Algorithm SHA256
 # 与 Release 页面 SHA256SUMS.txt 对照
 ```
 
@@ -42,10 +42,10 @@ Get-FileHash .\TurboGet-0.3.1-win64.zip -Algorithm SHA256
 
 ```powershell
 # 证书在 Windows 证书存储（推荐，私钥不落地）
-.\sign.ps1 -Path .\turboget.exe -Thumbprint <证书指纹>
+.\sign.ps1 -Path .\lensing.exe -Thumbprint <证书指纹>
 
 # 或使用 PFX（需要密码）
-.\sign.ps1 -Path .\turboget.exe -Pfx .\codesign.pfx
+.\sign.ps1 -Path .\lensing.exe -Pfx .\codesign.pfx
 ```
 
 脚本会执行 SHA-256 签名 + RFC3161 时间戳，并自动 `signtool verify /pa` 校验。
@@ -55,6 +55,6 @@ Get-FileHash .\TurboGet-0.3.1-win64.zip -Algorithm SHA256
 ## 验证签名
 
 ```powershell
-Get-AuthenticodeSignature .\turboget.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
+Get-AuthenticodeSignature .\lensing.exe | Format-List Status, SignerCertificate, TimeStamperCertificate
 # Status 应为 Valid
 ```

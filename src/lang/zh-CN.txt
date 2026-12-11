@@ -16,7 +16,7 @@
 失败
 已取消
 HTTP 初始化失败：
-TurboGet 下载管理器
+Lensing 下载管理器
 新建下载
 继续
 暂停
@@ -44,7 +44,7 @@ TurboGet 下载管理器
 退出(&X)
 任务(&T)
 检查更新(&U)
-关于 TurboGet(&A)
+关于 Lensing(&A)
 帮助(&H)
 请输入以 http:// 或 https:// 开头的地址。
 保存目录不存在。
@@ -57,9 +57,9 @@ TurboGet 下载管理器
 正在下载更新… 0%
 更新失败
 扩展文件已随本次更新替换。\n\n
-商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 Lensing 点“重新加载”。\n\n
 现在打开扩展管理页吗？
-TurboGet 更新完成
+Lensing 更新完成
 显示主窗口
 检查更新
 退出
@@ -97,19 +97,19 @@ TurboGet 更新完成
 删除任务
 删除任务和文件
 同时删除已下载的文件和续传状态？
-TurboGet 下载管理器\n版本 
+Lensing 下载管理器\n版本 
 \n\n多连接分段下载 · 断点续传 · 浏览器接管
 \n平台：Windows 10/11 x64（win64）
-关于 TurboGet
+关于 Lensing
 当前已是最新版本 v
 发现新版本 v
 （当前 v
 \n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。
-发现 TurboGet 更新
+发现 Lensing 更新
 正在下载更新… 
 更新已下载并通过 SHA256 校验。\n\n
 程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，
-开发者模式请在 edge://extensions 重新加载 TurboGet）。
+开发者模式请在 edge://extensions 重新加载 Lensing）。
 更新就绪
 下载地址
 粘贴

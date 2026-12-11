@@ -1,4 +1,4 @@
-// TurboGet popup: submit URLs, watch tasks, tune settings.
+// Lensing popup: submit URLs, watch tasks, tune settings.
 const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false, token: "" };
 const hasChrome = typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync;
 const EXT_VERSION =
@@ -33,13 +33,13 @@ function setVersionWarning() {
     box.hidden = false;
     box.innerHTML =
       `桌面程序已更新到 v${escapeHtml(appVersion)}，扩展仍是 v${escapeHtml(EXT_VERSION)}。` +
-      `商店版会自动更新；开发者模式请到 <b>edge://extensions</b> 重新加载 TurboGet。` +
-      ` <a href="https://github.com/Northern001/TurboGet/releases" target="_blank">打开发布页</a>`;
+      `商店版会自动更新；开发者模式请到 <b>edge://extensions</b> 重新加载 Lensing。` +
+      ` <a href="https://github.com/Northern001/Lensing/releases" target="_blank">打开发布页</a>`;
   } else if (cmpVer(EXT_VERSION, appVersion) > 0) {
     box.hidden = false;
     box.innerHTML =
       `扩展 v${escapeHtml(EXT_VERSION)} 比桌面程序 v${escapeHtml(appVersion)} 新，` +
-      `请更新 TurboGet。 <a href="https://github.com/Northern001/TurboGet/releases" target="_blank">打开发布页</a>`;
+      `请更新 Lensing。 <a href="https://github.com/Northern001/Lensing/releases" target="_blank">打开发布页</a>`;
   } else {
     box.hidden = true;
   }
@@ -51,7 +51,7 @@ async function checkExtensionUpdate() {
   msg.textContent = "正在检查扩展更新…";
   try {
     const res = await fetch(
-      "https://api.github.com/repos/Northern001/TurboGet/releases?per_page=5",
+      "https://api.github.com/repos/Northern001/Lensing/releases?per_page=5",
       { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" }
     );
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -64,8 +64,8 @@ async function checkExtensionUpdate() {
     if (cmpVer(latest, EXT_VERSION) > 0) {
       msg.innerHTML =
         `发现扩展 v${escapeHtml(latest)}（当前 v${escapeHtml(EXT_VERSION)}）。` +
-        `商店版会自动更新；开发者模式请到 edge://extensions 重新加载 TurboGet。` +
-        ` <a href="${escapeHtml(rel.html_url || "https://github.com/Northern001/TurboGet/releases")}" target="_blank">打开发布页</a>`;
+        `商店版会自动更新；开发者模式请到 edge://extensions 重新加载 Lensing。` +
+        ` <a href="${escapeHtml(rel.html_url || "https://github.com/Northern001/Lensing/releases")}" target="_blank">打开发布页</a>`;
       msg.className = "msg ok";
     } else {
       msg.textContent = `扩展已是最新 v${EXT_VERSION}（商店版由浏览器自动更新）`;
@@ -136,7 +136,7 @@ async function ping() {
     return true;
   } catch (e) {
     $("dot").className = "dot off";
-    $("status").textContent = `未连接：先运行 turboget serve --port ${settings.port}`;
+    $("status").textContent = `未连接：先运行 lensing serve --port ${settings.port}`;
     appVersion = "";
     $("ver").textContent = "";
     setVersionWarning();
@@ -382,7 +382,7 @@ function renderMedia(list) {
         <span class="task-name" title="${escapeHtml(e.url)}">${escapeHtml(mediaName(e.url))}</span>
         <span class="state">${qualityText(e)}</span>
       </div>
-      <div class="task-meta">${e.size ? fmtBytes(e.size) + " · " : ""}<a href="#" class="send-media" data-url="${escapeHtml(e.url)}">交给 TurboGet</a></div>
+      <div class="task-meta">${e.size ? fmtBytes(e.size) + " · " : ""}<a href="#" class="send-media" data-url="${escapeHtml(e.url)}">交给 Lensing</a></div>
     </div>`
     )
     .join("");

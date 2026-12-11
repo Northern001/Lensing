@@ -1,4 +1,4 @@
-# TurboGet 基准报告
+# Lensing 基准报告
 
 - 文件：16 MiB 随机数据；测试服务器单连接限速 2 MiB/s
 - 环境：win32

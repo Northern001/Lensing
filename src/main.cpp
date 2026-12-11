@@ -20,18 +20,18 @@ namespace {
 
 void PrintUsage() {
     std::string u =
-        "TurboGet " + std::string(tg::kVersion) +
+        "Lensing " + std::string(tg::kVersion) +
         " - multi-connection segmented downloader\n"
         "Platform: Windows 10/11 x64 (win64)\n"
         "\n"
         "Usage:\n"
-        "  turboget <url> [options]\n"
-        "  turboget grab <url> [--depth <n>] [--accept <ext,ext|*>] [--dir <path>]\n"
-        "  turboget serve [--port <n>] [--dir <path>] [download defaults]\n"
-        "  turboget \"https://host/img_[001-200].png\"   # wildcard batch\n"
+        "  lensing <url> [options]\n"
+        "  lensing grab <url> [--depth <n>] [--accept <ext,ext|*>] [--dir <path>]\n"
+        "  lensing serve [--port <n>] [--dir <path>] [download defaults]\n"
+        "  lensing \"https://host/img_[001-200].png\"   # wildcard batch\n"
         "\n"
-        "  Site grabber: `turboget grab --help` for depth/rules/size filters.\n"
-        "  FTP/FTPS: `turboget ftp://user:pass@host/path` or ftps:// (implicit TLS);\n"
+        "  Site grabber: `lensing grab --help` for depth/rules/size filters.\n"
+        "  FTP/FTPS: `lensing ftp://user:pass@host/path` or ftps:// (implicit TLS);\n"
         "  downloaded through the system curl (Schannel), with --user and resume.\n"
         "\n"
         "Options:\n"
@@ -124,10 +124,10 @@ bool RunOnComplete(const std::wstring& spec) {
     bool waitForExit = false;
     if (spec == L"shutdown") {
         cmdline = L"shutdown.exe /s /t 60";
-        std::cout << "[TurboGet] System will shut down in 60 seconds (run \"shutdown /a\" to cancel).\n";
+        std::cout << "[Lensing] System will shut down in 60 seconds (run \"shutdown /a\" to cancel).\n";
     } else if (spec == L"sleep") {
         cmdline = L"rundll32.exe powrprof.dll,SetSuspendState 0,1,0";
-        std::cout << "[TurboGet] Suspending the system...\n";
+        std::cout << "[Lensing] Suspending the system...\n";
     } else if (spec.rfind(L"run:", 0) == 0) {
         cmdline = L"cmd.exe /c " + spec.substr(4);
         waitForExit = true;
@@ -141,7 +141,7 @@ bool RunOnComplete(const std::wstring& spec) {
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                         nullptr, &si, &pi)) {
-        std::cerr << "[TurboGet] ERROR: cannot start on-complete action\n";
+        std::cerr << "[Lensing] ERROR: cannot start on-complete action\n";
         return false;
     }
     if (waitForExit) WaitForSingleObject(pi.hProcess, INFINITE);
@@ -210,154 +210,154 @@ int RunMain(int argc, wchar_t** argv) {
             return 0;
         } else if (key == L"-o" || key == L"--output") {
             if (!takeValue(output)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
         } else if (key == L"-t" || key == L"--threads") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             threads = ClampInt(_wtoi(v.c_str()), 1, 32);
         } else if (key == L"--threads-min") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             threadsMin = ClampInt(_wtoi(v.c_str()), 1, 32);
         } else if (key == L"--threads-max") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             threadsMax = ClampInt(_wtoi(v.c_str()), 1, 32);
         } else if (key == L"-c" || key == L"--chunk-size") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             chunkKiB = ClampInt(_wtoi(v.c_str()), 0, 65536);
         } else if (key == L"--retries") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             retries = ClampInt(_wtoi(v.c_str()), 0, 20);
         } else if (key == L"--limit") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             limitKiB = ClampInt(_wtoi(v.c_str()), 0, 1024 * 1024);
         } else if (key == L"--proxy") {
             if (!takeValue(proxy)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
         } else if (key == L"--cookie") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             cookieVal = util::W2U8(v);
             if (cookieVal.find_first_of("\r\n") != std::string::npos) {
-                std::cerr << "[TurboGet] ERROR: invalid cookie value\n";
+                std::cerr << "[Lensing] ERROR: invalid cookie value\n";
                 return 1;
             }
         } else if (key == L"--user") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs user:pass\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs user:pass\n";
                 return 1;
             }
             size_t colon = v.find(L':');
             if (colon == std::wstring::npos || colon == 0) {
-                std::cerr << "[TurboGet] ERROR: --user expects \"user:pass\"\n";
+                std::cerr << "[Lensing] ERROR: --user expects \"user:pass\"\n";
                 return 1;
             }
             authUser = v.substr(0, colon);
             authPass = v.substr(colon + 1);
         } else if (key == L"--on-complete") {
             if (!takeValue(onComplete)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             bool ok = onComplete == L"shutdown" || onComplete == L"sleep" ||
                       (onComplete.rfind(L"run:", 0) == 0 && onComplete.size() > 4);
             if (!ok) {
-                std::cerr << "[TurboGet] ERROR: --on-complete expects shutdown | sleep | run:<cmd>\n";
+                std::cerr << "[Lensing] ERROR: --on-complete expects shutdown | sleep | run:<cmd>\n";
                 return 1;
             }
         } else if (key == L"--mirror") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             if (v.rfind(L"http://", 0) != 0 && v.rfind(L"https://", 0) != 0) {
-                std::cerr << "[TurboGet] ERROR: --mirror expects an http(s) URL\n";
+                std::cerr << "[Lensing] ERROR: --mirror expects an http(s) URL\n";
                 return 1;
             }
             mirrors.push_back(v);
         } else if (key == L"--post") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             tg::PostAction action;
             std::string perr;
             if (!tg::ParsePostAction(util::W2U8(v), action, perr)) {
-                std::cerr << "[TurboGet] ERROR: " << perr << "\n";
+                std::cerr << "[Lensing] ERROR: " << perr << "\n";
                 return 1;
             }
             postActions.push_back(action);
         } else if (key == L"--token") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             apiToken = util::W2U8(v);
             if (apiToken.find_first_of("\r\n") != std::string::npos) {
-                std::cerr << "[TurboGet] ERROR: invalid token\n";
+                std::cerr << "[Lensing] ERROR: invalid token\n";
                 return 1;
             }
         } else if (key == L"--expect-sha256") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             expectSha = util::ToLower(util::W2U8(v));
         } else if (key == L"--header") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             std::string herr;
             if (!ParseHeaderArg(v, extraHeaders, herr)) {
-                std::cerr << "[TurboGet] ERROR: " << herr << "\n";
+                std::cerr << "[Lensing] ERROR: " << herr << "\n";
                 return 1;
             }
         } else if (key == L"--port") {
             std::wstring v;
             if (!takeValue(v)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
             servePort = ClampInt(_wtoi(v.c_str()), 1, 65535);
         } else if (key == L"--dir") {
             if (!takeValue(serveDir)) {
-                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
                 return 1;
             }
         } else if (key == L"-f" || key == L"--force") {
@@ -367,7 +367,7 @@ int RunMain(int argc, wchar_t** argv) {
         } else if (key == L"-q" || key == L"--quiet") {
             quiet = true;
         } else if (!key.empty() && key[0] == L'-') {
-            std::cerr << "[TurboGet] ERROR: unknown option " << util::W2U8(key) << "\n\n";
+            std::cerr << "[Lensing] ERROR: unknown option " << util::W2U8(key) << "\n\n";
             PrintUsage();
             return 1;
         } else if (key == L"serve" && !serveMode && url.empty()) {
@@ -375,14 +375,14 @@ int RunMain(int argc, wchar_t** argv) {
         } else if (url.empty() && !serveMode) {
             url = key;
         } else {
-            std::cerr << "[TurboGet] ERROR: unexpected argument " << util::W2U8(key) << "\n";
+            std::cerr << "[Lensing] ERROR: unexpected argument " << util::W2U8(key) << "\n";
             return 1;
         }
     }
 
     if ((threadsMin > 0) != (threadsMax > 0) ||
         (threadsMin > 0 && threadsMax < threadsMin)) {
-        std::cerr << "[TurboGet] ERROR: --threads-min/--threads-max must both be set and "
+        std::cerr << "[Lensing] ERROR: --threads-min/--threads-max must both be set and "
                      "max >= min\n";
         return 1;
     }
@@ -411,7 +411,7 @@ int RunMain(int argc, wchar_t** argv) {
         wchar_t tmp[MAX_PATH];
         DWORD n = GetTempPathW(MAX_PATH, tmp);
         std::wstring dir = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : L".\\";
-        std::wstring zip = dir + L"TurboGet-update-" + util::U82W(info.latestVersion) + L".zip";
+        std::wstring zip = dir + L"Lensing-update-" + util::U82W(info.latestVersion) + L".zip";
         int lastPct = -10;
         bool ok = tg::DownloadUpdatePackage(http, info, zip, initErr, [&](int pct) {
             if (pct >= lastPct + 10 || pct == 100) {
@@ -427,7 +427,7 @@ int RunMain(int argc, wchar_t** argv) {
             std::cerr << initErr << "\n";
             return 5;
         }
-        std::cout << "更新包已准备，程序退出后自动替换；请重新运行 turboget。\n";
+        std::cout << "更新包已准备，程序退出后自动替换；请重新运行 lensing。\n";
         return 0;
     }
 
@@ -435,7 +435,7 @@ int RunMain(int argc, wchar_t** argv) {
         tg::HttpClient http;
         std::string err;
         if (!http.Init(err, proxy)) {
-            std::cerr << "[TurboGet] ERROR: " << err << "\n";
+            std::cerr << "[Lensing] ERROR: " << err << "\n";
             return 1;
         }
         tg::ServeOptions so;
@@ -462,7 +462,7 @@ int RunMain(int argc, wchar_t** argv) {
         std::vector<std::wstring> expanded = util::ExpandUrlPattern(url);
         if (!expanded.empty()) {
             if (!output.empty()) {
-                std::cerr << "[TurboGet] ERROR: --output cannot be combined with a wildcard URL\n";
+                std::cerr << "[Lensing] ERROR: --output cannot be combined with a wildcard URL\n";
                 return 1;
             }
             urls = std::move(expanded);
@@ -472,7 +472,7 @@ int RunMain(int argc, wchar_t** argv) {
     }
     for (const auto& u : urls) {
         if (!HasDownloadScheme(u)) {
-            std::cerr << "[TurboGet] ERROR: URL must start with http(s):// or ftp(s)://\n";
+            std::cerr << "[Lensing] ERROR: URL must start with http(s):// or ftp(s)://\n";
             return 1;
         }
     }
@@ -481,18 +481,18 @@ int RunMain(int argc, wchar_t** argv) {
     if (!output.empty() && !outDir.empty()) {
         std::error_code ec;
         if (!std::filesystem::exists(outDir, ec)) {
-            std::cerr << "[TurboGet] ERROR: output directory does not exist: " << util::W2U8(outDir)
+            std::cerr << "[Lensing] ERROR: output directory does not exist: " << util::W2U8(outDir)
                       << "\n";
             return 1;
         }
     }
 
-    tg::PrintLine("[TurboGet] " + std::string(tg::kVersion) + " - segmented downloader");
+    tg::PrintLine("[Lensing] " + std::string(tg::kVersion) + " - segmented downloader");
 
     tg::HttpClient http;
     std::string err;
     if (!http.Init(err, proxy)) {
-        std::cerr << "[TurboGet] ERROR: " << err << "\n";
+        std::cerr << "[Lensing] ERROR: " << err << "\n";
         return 1;
     }
     http.SetAuth(authUser, authPass);
@@ -525,58 +525,58 @@ int RunMain(int argc, wchar_t** argv) {
     auto runPost = [&](const tg::DownloadResult& r) {
         if (!r.ok || postActions.empty() || r.outputPath.empty()) return;
         tg::PostOutcome po = tg::RunPostActions(postActions, r.outputPath, force);
-        for (const auto& n : po.notes) std::cout << "[TurboGet] Note: " << n << "\n";
-        for (const auto& w : po.warnings) std::cerr << "[TurboGet] Warning: " << w << "\n";
+        for (const auto& n : po.notes) std::cout << "[Lensing] Note: " << n << "\n";
+        for (const auto& w : po.warnings) std::cerr << "[Lensing] Warning: " << w << "\n";
     };
 
     if (urls.size() > 1) {
-        tg::PrintLine("[TurboGet] Batch: " + std::to_string(urls.size()) + " URLs (wildcard)");
+        tg::PrintLine("[Lensing] Batch: " + std::to_string(urls.size()) + " URLs (wildcard)");
         int failures = 0;
         int lastRc = 5;
         int index = 0;
         for (const auto& u : urls) {
             ++index;
-            tg::PrintLine("[TurboGet] (" + std::to_string(index) + "/" +
+            tg::PrintLine("[Lensing] (" + std::to_string(index) + "/" +
                           std::to_string(urls.size()) + ") " + util::W2U8(u));
             tg::Downloader dl(http, makeOptions(u, L""));
             tg::DownloadResult result = dl.Run();
             if (!result.ok) {
                 ++failures;
                 lastRc = result.exitCode ? result.exitCode : 5;
-                std::cerr << "[TurboGet] ERROR: " << result.error << "\n";
+                std::cerr << "[Lensing] ERROR: " << result.error << "\n";
                 continue;
             }
-            tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath) + " (" +
+            tg::PrintLine("[Lensing] Saved: " + util::W2U8(result.outputPath) + " (" +
                           util::FormatBytes(result.size) + ")");
-            if (!result.note.empty()) tg::PrintLine("[TurboGet] Note: " + result.note);
+            if (!result.note.empty()) tg::PrintLine("[Lensing] Note: " + result.note);
             runPost(result);
         }
-        tg::PrintLine("[TurboGet] Batch done: " + std::to_string((int)urls.size() - failures) + "/" +
+        tg::PrintLine("[Lensing] Batch done: " + std::to_string((int)urls.size() - failures) + "/" +
                       std::to_string(urls.size()) + " ok");
         if (failures) return lastRc;
         if (!onComplete.empty()) RunOnComplete(onComplete);
         return 0;
     }
 
-    tg::PrintLine("[TurboGet] URL: " + util::W2U8(urls[0]));
+    tg::PrintLine("[Lensing] URL: " + util::W2U8(urls[0]));
     tg::Downloader dl(http, makeOptions(urls[0], output));
     tg::DownloadResult result = dl.Run();
 
     if (!result.ok) {
-        std::cerr << "[TurboGet] ERROR: " << result.error << "\n";
+        std::cerr << "[Lensing] ERROR: " << result.error << "\n";
         return result.exitCode;
     }
 
-    tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath));
-    if (!result.note.empty()) tg::PrintLine("[TurboGet] Note: " + result.note);
+    tg::PrintLine("[Lensing] Saved: " + util::W2U8(result.outputPath));
+    if (!result.note.empty()) tg::PrintLine("[Lensing] Note: " + result.note);
     runPost(result);
     {
         char buf[256];
-        snprintf(buf, sizeof(buf), "[TurboGet] Size: %llu bytes (%s)",
+        snprintf(buf, sizeof(buf), "[Lensing] Size: %llu bytes (%s)",
                  (unsigned long long)result.size, util::FormatBytes(result.size).c_str());
         tg::PrintLine(buf);
         double avg = result.seconds > 0.001 ? (double)result.size / result.seconds : 0.0;
-        snprintf(buf, sizeof(buf), "[TurboGet] Time: %s, average %s",
+        snprintf(buf, sizeof(buf), "[Lensing] Time: %s, average %s",
                  util::FormatDuration(result.seconds).c_str(), util::FormatSpeed(avg).c_str());
         tg::PrintLine(buf);
     }
@@ -585,10 +585,10 @@ int RunMain(int argc, wchar_t** argv) {
     if (!expectSha.empty()) {
         std::string got = util::ToLower(result.sha256Hex);
         if (got != expectSha) {
-            std::cerr << "[TurboGet] ERROR: SHA-256 mismatch (expected " << expectSha << ")\n";
+            std::cerr << "[Lensing] ERROR: SHA-256 mismatch (expected " << expectSha << ")\n";
             return 3;
         }
-        tg::PrintLine("[TurboGet] SHA-256 verified OK");
+        tg::PrintLine("[Lensing] SHA-256 verified OK");
     }
     if (!onComplete.empty()) RunOnComplete(onComplete);
     return 0;

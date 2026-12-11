@@ -26,8 +26,8 @@ struct UpdateInfo {
 bool IsNewerVersion(const std::string& latest, const std::string& current);
 std::string NormalizeVersion(const std::string& raw);
 
-// Queries the GitHub releases API (override with TURBOGET_UPDATE_API, used by
-// tests) and picks the newest release that ships a TurboGet-*-win64.zip asset.
+// Queries the GitHub releases API (override with LENSING_UPDATE_API, used by
+// tests) and picks the newest release that ships a Lensing-*-win64.zip asset.
 UpdateInfo CheckForUpdate(HttpClient& http, const std::string& currentVersion);
 
 // Downloads the win64 zip to destZip, verifies it against SHA256SUMS.txt and

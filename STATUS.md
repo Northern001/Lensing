@@ -1,4 +1,4 @@
-# TurboGet 当前状态与交接（STATUS）
+# Lensing 当前状态与交接（STATUS）
 
 > 更新：2026-12-11。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -6,9 +6,9 @@
 
 - 版本：**1.0.0**（Windows 单机稳定版；0.x 一律带 `-demo` 的历史已结束，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
-- 仓库：https://github.com/Northern001/TurboGet（Public，main）
+- 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.0.0（正式版），附带 `TurboGet-1.0.0-setup.exe`、`TurboGet-1.0.0-win64.zip`、`TurboGet-extension-1.0.0.zip` 与 `SHA256SUMS.txt`；安装包未签名，SmartScreen 提示需在 README 解释
+- 最新 Release：v1.0.0（正式版），附带 `Lensing-1.0.0-setup.exe`、`Lensing-1.0.0-win64.zip`、`Lensing-extension-1.0.0.zip` 与 `SHA256SUMS.txt`；安装包未签名，SmartScreen 提示需在 README 解释
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 53 用例 + 便携包 + NSIS 安装包）
 - 测试：`py tests/run_tests.py` → **53/53**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.0.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
@@ -16,22 +16,22 @@
 
 ## 已完成（简）
 
-- 1.0.0（稳定版收口）：①NSIS 每用户安装包（`%LOCALAPPDATA%\Programs\TurboGet`，开始菜单/桌面快捷方式、标准卸载项、静默 `/S`；升级保留 ini/tasks，卸载默认保留数据）；②`TurboGet.ini` 的 apiToken 与含账号代理、`TurboGet.tasks` 的 FTP 密码改为 DPAPI 密文（`dpapi:`），旧明文自动迁移；任务 URL 只写 `ftp://user@host`，完整地址进 `urlsecret`；③任务列表/配置/`.tgstate` 头改为临时文件 + `FlushFileBuffers` + `MoveFileEx` 原子替换；④跨进程文件名预留（`%TEMP%\TurboGet-locks`，`FILE_FLAG_DELETE_ON_CLOSE`，孤儿 1 小时清理），CLI 新增 `--auto-rename`；⑤exe 写入 VERSIONINFO 1.0.0；⑥测试 53/53，GUI E2E 验证加密迁移/重启鉴权/FTP 密码脱敏，安装/升级/卸载实测；⑦安装包未签名，1.0.0 只算“未签名稳定版”，签名/Store/Core 服务化留给 1.x
+- 1.0.0（稳定版收口）：①NSIS 每用户安装包（`%LOCALAPPDATA%\Programs\Lensing`，开始菜单/桌面快捷方式、标准卸载项、静默 `/S`；升级保留 ini/tasks，卸载默认保留数据）；②`Lensing.ini` 的 apiToken 与含账号代理、`Lensing.tasks` 的 FTP 密码改为 DPAPI 密文（`dpapi:`），旧明文自动迁移；任务 URL 只写 `ftp://user@host`，完整地址进 `urlsecret`；③任务列表/配置/`.tgstate` 头改为临时文件 + `FlushFileBuffers` + `MoveFileEx` 原子替换；④跨进程文件名预留（`%TEMP%\Lensing-locks`，`FILE_FLAG_DELETE_ON_CLOSE`，孤儿 1 小时清理），CLI 新增 `--auto-rename`；⑤exe 写入 VERSIONINFO 1.0.0；⑥测试 53/53，GUI E2E 验证加密迁移/重启鉴权/FTP 密码脱敏，安装/升级/卸载实测；⑦安装包未签名，1.0.0 只算“未签名稳定版”，签名/Store/Core 服务化留给 1.x
 - 0.21.0（FTP/FTPS + SOCKS5）：①FTP/FTPS 走系统 `curl.exe`（Schannel）：`ParseFtpUrl` 支持 URL 内嵌凭据与 `--user`；`-I` 取 Content-Length、PASV/EPSV、`REST` 续传、错误码 33 时删半截重下一次、`--limit-rate`、轮询文件大小报进度、取消 TerminateProcess；②SOCKS5：`src/socks_bridge` 在 127.0.0.1 随机端口起 HTTP→SOCKS5 桥，支持无认证/RFC1929、IPv4/IPv6/域名（ATYP=3，交给代理解析）、普通 HTTP absolute-URI 改写为 origin-form 并强制 close、HTTPS CONNECT 纯字节隧道；`HttpClient::Init` 识别 `socks5://`/`socks5h://` 后把 WinHTTP 指向桥；③`DownloadOptions.proxy` 传给 curl（FTP 也走代理）；GUI/API/CLI 全部接入；④GUI 地址校验接受 ftp(s)，设置代理提示更新（i18n 12 语言）；⑤API 新增 `/api/tasks/<id>/resume`；⑥FTP 暂停/取消不再被“无 `.tgstate` 强制重下”删掉半截，GUI `StartTask` 与 API `ResumeTask` 对 FTP 跳过 force；⑦新增 4 例测试（FTP 下载/续传/错误+经 SOCKS5 的 FTP、API FTP 取消→REST 续传、SOCKS5 认证/匿名/错密码、CONNECT 隧道），48→52；GUI 实测 FTP 任务完成并持久化 `state=done`；FTP 经 SOCKS5 实测 3 条连接；本机回环目标会被 WinHTTP 绕过代理，SOCKS 测试改用非回环地址
 - 0.20.0（多源镜像）：`DownloadOptions.mirrors`；主地址探测后逐个 Prob(mirror) 校验（同大小 + Range），否则跳过；分段获取时 `acquireSource` 选在途最少、picks 最少的源（全部冷却则取最早恢复），`releaseSource` 记录 ranges/bytes/fails，失败冷却 3s；`If-Range` 只对主地址发送；结束打印 `Source stats`。CLI `--mirror`、API `mirror=`（≤8、去重、校验）、GUI 新建下载「镜像」输入框（逗号/空格分隔、≤8），随任务 `mirrors=` 持久化（`|` 分隔）。新增测试（双源分片/哈希/坏源跳过）47→48；GUI 实测两服务器 served 32/35、4MB 哈希一致；API 实测 mirror= 下载哈希一致
 - 0.19.1（并发/API 边界排错）：①`CancelTask` 对 queued 任务立即置 cancelled（此前排队任务没有 worker 消费 cancelRequested，会占着队列槽位，GUI 还可能在轮到时启动再取消）；②`url`/`audio` 含 NUL 直接 400（WinHTTP 会截断成另一个地址）。压测：max=1 三任务排队/取消/补位、GUI+API 混合队列、20 并发 ping、120 头(400)/70KB 头(431)/小写方法(405)/空体、30 任务批量+清空；测试 47/47
 - 0.19.0（API 安全）：①`Host` 必须回环名（127.0.0.1/localhost/[::1]），重复 Host/伪造域名 403（防 DNS rebinding）；②带 Origin 的请求只接受 `chrome-extension://`/`moz-extension://`，网页 Origin/Referer 403；无 Origin 的本地工具不受影响；③CORS 只回显允许的扩展 Origin（去掉 `*`），OPTIONS 支持私网预检与 Allow-Headers 回显，401 也带 CORS；④请求行 ≤16KiB(414)、头 ≤64KiB(431)、拒绝请求体(413)、仅 GET/OPTIONS(405)；⑤`url`≤8KiB、`output`≤255 且只取文件名固定在下载目录、`header`≤32 条并过滤控制字符/CRLF、`cookie` 控制字符过滤、`post`≤16 条；⑥新增安全测试 1 例（Host/Origin/Referer/重复 Host/预检/方法/请求体/超长 URL/穿越/头注入），46→47；⑦顺带修快速双击「新建下载」会叠出第二个对话框（模态期间主窗忽略命令）。扩展与商店 0.8.1 无需改动（Origin 为 chrome-extension://）；真实扩展流程用 Origin 模拟实测 probe/download/hash 通过
 - 0.18.2（第二轮审计修复）：①设置调高同时任务数后不泵队列 → ApplySettings 末尾 PumpQueue；②运行中 API 任务暂停按钮被禁用 → UpdateButtons 不看 api；③API 任务取消后继续在单流站失败 → ResumeTask 检测无 `.tgstate` 半截并置 force；④四个弹窗 Esc 不关闭 → 模态循环 `ModalEscapePressed`（下拉展开时让 ComboBox 自己处理）；⑤新建下载把剪贴板任意文本当预填 → 仅 IsHttpUrlW 时预填；⑥退出确认只取消 GUI 任务 → 同时取消 running 的 API 任务；⑦帮助/托盘「检查更新」无处理分支 → 补 `case CMD_CHECK_UPDATE: CheckUpdates(true)` 与托盘分支（实测提示已是最新）。覆盖：队列并发、API 暂停/继续/取消（哈希）、详情重试/刷新/复制、Esc、剪贴板监视、run: 完成动作、通配符、托盘最小化、零字节、抓取无匹配、手动更新。测试 46/46
 - 0.18.1（全盘审计修复）：①暂停→继续在无 Range 单流站/自适应测速阶段失败（`output file already exists`）：StartTask 发现 output 存在且无 `.tgstate` 时 `force` 重下；②右键「重新下载」启用条件反了（运行中可用、完成后灰）→ 仅 done/error/paused 可用；③运行中重下的旧 worker 会覆盖新状态/`dl` → `runGen` 代号，过期 worker 不再回写；④窄窗 + 德语 100% 工具栏「打开文件」被「设置」压住 → Layout 按按钮实际宽度计算 `minWindowW_` 并自动加宽（实测 820 请求被抬到 942，无重叠）。审计还覆盖：46 例、真实 HTTPS/HTTP2、更新检查、GUI 新建/暂停/继续/重下/详情/删除（含文件）/托盘/单实例/退出确认/语言切换/通知/重启持久化/站点抓取/内置 API。测试 46/46
-- 0.18.0（站点抓取向导）：`tg::RunGrab()` 从 CLI 单体中拆出（观察者回调 + `atomic<bool>` 取消，当前文件约 100ms 内中止；CLI 输出/退出码不变）；GUI 工具栏「站点抓取」+ 对话框（起始网址/目录/深度 0-1-2-3-5/文件类型/大小上限/仅同站；最大页 100、文件 200 固定）；`GuiTask.isGrab` 任务复用列表：扫描中→抓取中、文件进度 `done/total 文件`、速度按聚合字节、暂停/继续/删除（只删该站点镜像目录）/重新下载(force)/详情；`TurboGet.tasks` 新增 `type=grab` + depth/accept/maxsize/anyhost，重启恢复可续；暂停时单流半截文件无 `.tgstate` 会被清理，续跑重下（分段文件仍走 `.tgstate`）。i18n 156→175 键；`docs/screenshots/gui-grab.png`。GUI 实测：pdf+上限1M 深度1 镜像 2 个 PDF；慢站暂停→继续哈希一致。测试 46/46
-- 0.17.0（逐任务后处理）：新建下载对话框加「下载后处理」5 个勾选（提取音频/无损封装/转码/归档/扫描），初始值从全局 `post=` 预填并保留 remux/transcode 的 mp4/mkv；勾选只作用于本任务，写入 `TurboGet.tasks` 的 `post=` 行（显式全不勾 = `post=` 空，覆盖全局；无该键的旧任务/拖放/剪贴板继续用全局）。GUI 实测：全局空 + 勾归档 → 生成 zip 且任务行 `post=archive`；全不勾 → `post=` 空且无产物；`post=remux:mkv` 全局时对话框预勾「无损封装」，重启恢复的 paused 任务仍按自身 `post=archive` 归档。对话框 320→390 高、勾选两行，德/俄 100% 不截断；i18n 151→156 键。测试 46/46
+- 0.18.0（站点抓取向导）：`tg::RunGrab()` 从 CLI 单体中拆出（观察者回调 + `atomic<bool>` 取消，当前文件约 100ms 内中止；CLI 输出/退出码不变）；GUI 工具栏「站点抓取」+ 对话框（起始网址/目录/深度 0-1-2-3-5/文件类型/大小上限/仅同站；最大页 100、文件 200 固定）；`GuiTask.isGrab` 任务复用列表：扫描中→抓取中、文件进度 `done/total 文件`、速度按聚合字节、暂停/继续/删除（只删该站点镜像目录）/重新下载(force)/详情；`Lensing.tasks` 新增 `type=grab` + depth/accept/maxsize/anyhost，重启恢复可续；暂停时单流半截文件无 `.tgstate` 会被清理，续跑重下（分段文件仍走 `.tgstate`）。i18n 156→175 键；`docs/screenshots/gui-grab.png`。GUI 实测：pdf+上限1M 深度1 镜像 2 个 PDF；慢站暂停→继续哈希一致。测试 46/46
+- 0.17.0（逐任务后处理）：新建下载对话框加「下载后处理」5 个勾选（提取音频/无损封装/转码/归档/扫描），初始值从全局 `post=` 预填并保留 remux/transcode 的 mp4/mkv；勾选只作用于本任务，写入 `Lensing.tasks` 的 `post=` 行（显式全不勾 = `post=` 空，覆盖全局；无该键的旧任务/拖放/剪贴板继续用全局）。GUI 实测：全局空 + 勾归档 → 生成 zip 且任务行 `post=archive`；全不勾 → `post=` 空且无产物；`post=remux:mkv` 全局时对话框预勾「无损封装」，重启恢复的 paused 任务仍按自身 `post=archive` 归档。对话框 320→390 高、勾选两行，德/俄 100% 不截断；i18n 151→156 键。测试 46/46
 - 0.16.1（模态闪烁）：新建下载/设置/任务详情关闭（X / 取消 / 确定）时，主窗口菜单与标题栏会闪一下——改为先 EnableWindow+SetForegroundWindow 交还 owner 再 DestroyWindow，消息循环尾部只在状态不对时恢复（避免重复激活/两次重绘）；逐帧截屏 A/B（旧版关闭瞬间菜单区近 2 万像素异常帧，新版 0 异常帧），关闭后 owner 必为启用且前台。测试 46/46
 - 0.16.0（下载后处理）：新增 src/postprocess（extract-audio/remux/transcode/archive/scan）；CLI 重复 --post、API post=（serve 默认 + 任务覆盖）、GUI 设置“下载后处理”字段并作用于 GUI/API 任务；归档用 Windows tar、扫描用 Defender MpCmdRun；失败只记 warning；顺带修复 0.15.0 漏存 uiScale。测试 46/46（4 个新例）
 - 0.15.0（紧凑 UI）：主窗口工具栏改横向紧凑按钮（图标+文字、36 单位高）；设置新增「界面缩放」（跟随系统/100/125/150%，写 ini `uiScale=`，重启生效；本机 125%）；新增两条 i18n 文案；gui-main/hero 重出。测试 42/42
 - 0.14.2（对话框统一）：新建下载/设置/任务详情字体改 17px；确定/取消/粘贴/浏览/关闭/重试改自绘扁平圆角（主操作蓝底、次要白底描边、悬停/按下/焦点、禁用态），Enter/Esc 行为保留（编辑框 Enter 显式走 IDOK）；标签背景与对话框同色。测试 42/42
 - 0.14.1（界面收尾）：删除主窗口顶部快捷输入条（占位+下载按钮），新建下载/拖放/剪贴板/扩展不受影响；新建下载对话框调整右侧间距（输入框与按钮 10、按钮与窗口右缘 20），长语言按钮不截断；文档截图 hero/gui-main 重出。测试 42/42
 - 0.14.0（多语言界面）：设置新增「界面语言」12 种（简繁中/英日韩/德法西葡俄意波，可跟随系统），切换立即作用于主窗口/菜单/列表/托盘，写入 ini `lang=`；`src/i18n` + `src/lang/*.tsv`（中文源串为键，英文回退）+ `scripts/gen_i18n.py` 生成；工具条/快速栏/列宽按 DirectWrite 实测文字自适应，设置与新建对话框加宽重排；快速栏占位去掉「回车开始」改为「粘贴下载链接…」。测试 42/42（新增 i18n 表校验）
-- 0.13.0（大件前两项）：①Site Grabber `turboget grab`——静态 HTML 广度优先（`--depth`）、`--accept/--reject`、`--min-size/--max-size`（探测过滤）、页/文件上限、同站默认、`<dir>/<host>/<path>` 镜像、已存在跳过（有 `.tgstate` 则续传）、每文件复用完整引擎（Cookie/Referer/限速）；②自适应连接数 `--threads-min/--threads-max`——周期 +1 探测，吞吐增益 ≥12% 保留，无增益回退冻结，错误/骤降 −1；固定 `-t` 不变。测试 41/41（新增 grab 2 例、自适应 1 例）
+- 0.13.0（大件前两项）：①Site Grabber `lensing grab`——静态 HTML 广度优先（`--depth`）、`--accept/--reject`、`--min-size/--max-size`（探测过滤）、页/文件上限、同站默认、`<dir>/<host>/<path>` 镜像、已存在跳过（有 `.tgstate` 则续传）、每文件复用完整引擎（Cookie/Referer/限速）；②自适应连接数 `--threads-min/--threads-max`——周期 +1 探测，吞吐增益 ≥12% 保留，无增益回退冻结，错误/骤降 −1；固定 `-t` 不变。测试 41/41（新增 grab 2 例、自适应 1 例）
 - 0.12.0（协议补齐）：HLS 分片并发 + 断点续传（`<输出>.parts` 完成段缓存 + 清单指纹）；DASH/mpd（SegmentTemplate duration/Timeline、SegmentList、多级 BaseURL、最高带宽视频+音频；有 ffmpeg 合并 MP4，没有则视频落地 + 音频旁路 `.audio.m4a`）；扩展嗅探 `.mpd`；URL 解析保留末尾斜杠（修复 BaseURL ./）；HLS/DASH 带 `--header`/`--cookie` 与限速；媒体错误退出码 6。测试 38/38（新增 HLS 并发/续传、DASH 三模板）
 - 0.11.2（登录态修复）：浏览器扩展全提交路径自动附带站点 Cookie（`cookies` 权限，含 HttpOnly；只发本机 127.0.0.1），修复 GitHub `settings/...` 等私有链接匿名 404；新增 `/api/probe`（只探测不建任务），「接管浏览器下载」先探测再取消，失败保留浏览器原下载并提示；页面链接批量改走后台提交（带 Referer，可自动拉起 GUI）；401/403/404 建议文案补充登录说明。测试 33/33（新增私有文件 404/Cookie、API 探测+Cookie 下载）
 - 0.1：多连接分段、续传、重试、SHA-256、回退、单测 12 项
@@ -47,11 +47,11 @@
 - 0.4.6：同时任务数新增「不限制」（`maxConcurrent=0`）；并发输出文件名进程级预留，避免多任务抢同名文件；Makefile 加头文件依赖（-MMD -MP），避免改头文件后的 ABI 不一致
 - 0.4.7：去掉任务完成的托盘弹窗（连续任务打扰、通知图标被系统缓存成旧版）
 - 0.4.8：完成提示改为应用内自绘轻提示（右下角卡片、新图标、4 秒消失、点击关闭）；设置新增「任务完成后弹出通知」默认开启，本机配置关闭（notifyDone=0）；GUI 与扩展任务完成都会提示
-- 0.5.0：GUI 细节补齐——任务列表持久化到 `TurboGet.tasks`（重启保留，未完成可续传）、剩余时间列、任务详情对话框（可重试/打开/复制）、多选与全部开始/暂停/清除完成、批量链接粘贴；扩展/API 任务也可暂停与继续；输出路径经 `onOutput` 即时记录
+- 0.5.0：GUI 细节补齐——任务列表持久化到 `Lensing.tasks`（重启保留，未完成可续传）、剩余时间列、任务详情对话框（可重试/打开/复制）、多选与全部开始/暂停/清除完成、批量链接粘贴；扩展/API 任务也可暂停与继续；输出路径经 `onOutput` 即时记录
 - 0.5.1：GUI 与扩展/API 任务共享统一并发队列（受同时任务数限制，超出显示排队，结束自动补位）；窗口位置/大小记忆；任务详情每 500ms 自动刷新
 - 0.5.2：重试分类——4xx（除 408/429）不再盲目重试、429 按 Retry-After 等待、5xx/网络错误指数退避；详情新增中文失败建议；下载失败也有应用内轻提示（红色标题）
 - 0.5.3：进度条丝滑化——下载中 33ms（约 30fps）刷新、空闲 250ms；进度胶囊缓动插值与亚像素宽度，速度/剩余时间同步平滑
-- 0.5.4：新增 `TurboGetGUI` 互斥体实现单实例，重复启动只激活已有窗口，避免多实例叠出多个完成提示
+- 0.5.4：新增 `LensingGUI` 互斥体实现单实例，重复启动只激活已有窗口，避免多实例叠出多个完成提示
 - 0.6.0：HLS/m3u8 视频下载——master/media 播放列表、相对地址、AES-128（BCrypt）、fMP4（EXT-X-MAP）、EXT-X-BYTERANGE；CLI/API/GUI 直接可用；扩展「页面媒体」检测 m3u8/mp4/webm；测试 18/18
 - 0.7.0：扩展网页媒体嗅探（参考猫抓）——`webRequest` 记录每标签页的 m3u8/mp4/m4s/webm/flv 与 Referer/UA/Origin/Cookie；弹窗实时列表 + 清空；B 站 `.m4s` 视频/音频配对，API `audio=` 任务用 ffmpeg `-c copy` 合并 MP4（无 ffmpeg 时保留视频、音频另存并备注）；页面扫描支持 iframe 与 m4s；测试 20/20（合并成功/无 ffmpeg 回退）
 - 0.7.1：修复 B 站 `data.bilibili.com/log/web?...` 统计 URL 因查询串含 `.m4s` 被当视频（返回 2 字节 `ok`，导致 2 字节 mp4+完整音频）：媒体判定改为只看 URL 路径；API 拒绝 <4KB 或 text/html/json 的视频响应并在下载后再验大小；扩展读 `__playinfo__` 显示 1080P/480P、配对优先最高分辨率、480P 时提示登录切画质；测试 21/21
@@ -62,21 +62,21 @@
 - 0.11.1（修正）：①「已暂停」换暖橙（#CA5010 点/文字、#E98542 胶囊 + 深色百分比），并统一状态点/胶囊两处琥珀色；②修复持久化恢复把 cancelled 当 paused 的 bug（LoadTasks 增加 cancelled 分支，已用构造任务文件实测四态：done/paused/cancelled/error 渲染正确）；③D2D 设备丢失恢复（EndDraw==D2DERR_RECREATE_TARGET 时释放并重建 RT/画刷）；④DPI 切换字体改为退役延后释放（防对话框悬空句柄）；⑤最大化时 WM_DPICHANGED 不再改窗口矩形。扩展 0.11.1 仅对齐版本。测试 31/31
 - 0.11.0（渲染实验）：`src/d2d_util`（D2D/DWrite 渲染层，DCRenderTarget 绑定现有 DC，画刷/格式缓存，GDI 回退）；任务行/按钮/主窗口背景/状态栏/完成提示卡改 AA 自绘；manifest PerMonitorV2 + WM_DPICHANGED（重建字体/重排）；扩展版本对齐 0.11.0。Mica 暂缓（标准控件无法透出，等全自绘列表）；虚拟列表未替换（owner-draw 只绘可见行）。测试 31/31；人工截图核验主界面/选中态/下载中行
 - 0.10.2：平台表述全面统一为 Windows x64（win64）——README 顶部/环境/局限、GUI「关于」、CLI help、商店说明；Makefile 增加 64 位构建守卫（非 x86_64 直接报错）。测试 31/31
-- 0.10.1：修复浮条 “Failed to fetch”——扩展经 native messaging（com.turboget.host）自动拉起 gui 并重试；GUI 启动时写 manifest+HKCU 注册（Edge/Chrome），并识别 Edge 传入的 `chrome-extension://…` 首参为 host 模式（manifest 不能自定义参数）；sendDownload/接管/弹窗提交同一路径重试一次；令牌 401 与启动失败有明确文案。扩展 0.10.1（nativeMessaging 权限）。测试 31/31（此链路人工实测：关掉 GUI 点浮条 → GUI 自启 → 任务完成）
+- 0.10.1：修复浮条 “Failed to fetch”——扩展经 native messaging（com.lensing.host）自动拉起 gui 并重试；GUI 启动时写 manifest+HKCU 注册（Edge/Chrome），并识别 Edge 传入的 `chrome-extension://…` 首参为 host 模式（manifest 不能自定义参数）；sendDownload/接管/弹窗提交同一路径重试一次；令牌 401 与启动失败有明确文案。扩展 0.10.1（nativeMessaging 权限）。测试 31/31（此链路人工实测：关掉 GUI 点浮条 → GUI 自启 → 任务完成）
 - 0.10.0：体验与协议补齐——①网页悬浮浮条（floating.js，跟随最大 video，后台选最佳流并投递）；②弹窗「页面链接」批量扫描/勾选/提交；③通配符批量 `[001-200]`（CLI/GUI，上限 1000，--output 互斥）；④完成动作 `--on-complete shutdown|sleep|run:<cmd>` 与 GUI「全部完成后」（命令等执行完）；⑤所有请求协商 HTTP/2（探测行回显），IPv6 `::1` 实测；⑥`--user user:pass` 401 挑战后按方案重放（Basic/Digest/NTLM/Negotiate）。测试 31/31（新增通配符/认证/IPv6/完成动作）
 - 0.9.0：可靠性 + 调度收尾——①ETag/Last-Modified 写入 `.tgstate`，续传前比对、分片带 `If-Range`，资源变化拒绝续传（退出码 2，提示 --force）；②`--limit`（CLI/GUI/API/serve 默认值）共享排程限速，多连接合计严格不超限，HLS 分段同样受限；③`--proxy`（会话级 WinHTTP 代理，注意回环地址会被 WinHTTP 绕过）与 `--cookie`/`cookie=`；④API 令牌 `--token`（所有调用需 `token=`，否则 401；扩展弹窗新增令牌输入）；⑤动态细分：队列见底时大区间折半给空闲连接，chunk 可由多个子区间拼完；⑥`tests/bench_report.py` 矩阵报告。27/27（新增 5 例：ETag 变更拒绝、限速、令牌、细分、代理转发）
-- 0.8.0：版本检测与一键更新——`src/update.cpp` 解析 GitHub Releases、语义版本比较、下载 win64 zip、校验 SHA256SUMS、tar/PowerShell 解压、PowerShell 原位替换并重启；CLI `--check-update`/`--update`，GUI 启动 6s 静默检查 + 帮助/托盘「检查更新」；更新后写 `TurboGet.extension-updated`，GUI 提示开发者模式重载扩展。扩展弹窗显示扩展/程序版本，不一致黄色提示；底部「检查更新」查询 Release（商店版自动更新）。测试 22/22，新增 fake release 检查用例
+- 0.8.0：版本检测与一键更新——`src/update.cpp` 解析 GitHub Releases、语义版本比较、下载 win64 zip、校验 SHA256SUMS、tar/PowerShell 解压、PowerShell 原位替换并重启；CLI `--check-update`/`--update`，GUI 启动 6s 静默检查 + 帮助/托盘「检查更新」；更新后写 `Lensing.extension-updated`，GUI 提示开发者模式重载扩展。扩展弹窗显示扩展/程序版本，不一致黄色提示；底部「检查更新」查询 Release（商店版自动更新）。测试 22/22，新增 fake release 检查用例
 - 文档：README（GUI 章节与截图）、CHANGELOG、docs/signing.md、docs/signpath.md、docs/benchmark.md、docs/transcript.md
 
 ## 环境与命令（本机 Windows，重要）
 
 ```powershell
-cd D:\Downloads\Qoderfile\TurboGet
-make                          # MinGW-w64 g++ 16.2；-static，一次生成 turboget.exe + turboget-gui.exe
+cd D:\Downloads\Qoderfile\Lensing
+make                          # MinGW-w64 g++ 16.2；-static，一次生成 lensing.exe + lensing-gui.exe
 py tests/run_tests.py         # 21 个端到端用例 + 基准
-py scripts/build_portable.py  # dist\TurboGet-<VERSION>-win64.zip + SHA256SUMS.txt
-.\turboget.exe serve --port 8765 --dir D:\Downloads
-.\turboget-gui.exe            # 桌面 GUI（内置 API，配置文件 TurboGet.ini）
+py scripts/build_portable.py  # dist\Lensing-<VERSION>-win64.zip + SHA256SUMS.txt
+.\lensing.exe serve --port 8765 --dir D:\Downloads
+.\lensing-gui.exe            # 桌面 GUI（内置 API，配置文件 Lensing.ini）
 ```
 
 **Git 推送的 TLS 坑**：本机 Qoder 自带 MSYS2 git 在 Windows Schannel 下会报
@@ -114,7 +114,7 @@ GCM 凭据已缓存；API 操作用 `git credential fill` 取 token，勿落盘�
 **扩展调试**：改 `browser-extension/` 后在 `edge://extensions` 的卡片点「重新加载」；重启 Edge 若提示
 “关闭开发人员模式下的扩展”，选「以后再说」。
 
-**与其它下载接管扩展**：两者都有浏览器接管，二选一。测 TurboGet 接管时关闭对方的 Edge 集成，或只保留一种接管。
+**与其它下载接管扩展**：两者都有浏览器接管，二选一。测 Lensing 接管时关闭对方的 Edge 集成，或只保留一种接管。
 
 ## 待办（人）
 
@@ -136,7 +136,7 @@ GCM 凭据已缓存；API 操作用 `git credential fill` 取 token，勿落盘�
 
 ```text
 src/            main / gui / downloader / http_client / socks_bridge / secret(DPAPI) / api_server / filename / sha256 / progress / util
-src/app.ico     GUI 图标；src/turboget.rc 资源脚本
+src/app.ico     GUI 图标；src/lensing.rc 资源脚本
 browser-extension/  MV3 扩展（背景、弹窗、图标）
 tests/          range_server.py（Range/限速/故障/CD/ETag）、proxy_server.py、ftp_server.py、socks_server.py、
                 bench_report.py、run_tests.py（52 用例，含 HLS/AES/令牌/代理/限速/FTP/SOCKS5）

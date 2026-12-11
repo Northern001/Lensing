@@ -271,7 +271,7 @@ HttpClient::~HttpClient() {
 }
 
 bool HttpClient::Init(std::string& err, const std::wstring& proxy) {
-    const std::wstring userAgent = L"TurboGet/" + util::U82W(tg::kVersion);
+    const std::wstring userAgent = L"Lensing/" + util::U82W(tg::kVersion);
     std::wstring proxyName = proxy;
     // SOCKS5 is not a WinHTTP proxy type: start a loopback CONNECT bridge and
     // let WinHTTP treat it as an ordinary HTTP proxy.

@@ -486,7 +486,7 @@ DownloadResult DownloadHls(HttpClient& http, const DownloadOptions& opt,
     res.sha256Hex = sha;
     res.outputPath = output;
     if (!opt.quiet) {
-        std::string line = "[TurboGet] HLS: " + std::to_string(sr.totalSegments) +
+        std::string line = "[Lensing] HLS: " + std::to_string(sr.totalSegments) +
                            " segments, " +
                            std::to_string(std::min(16, std::max(1, opt.threads))) + " conns";
         if (media.key.aes) line += ", AES-128";

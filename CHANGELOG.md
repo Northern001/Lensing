@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-11
+
+**更名为 Lensing。** 功能与 1.0.0 相同，只改品牌和随之而来的文件名、注册键与文档；旧数据自动迁移。
+
+### Changed
+
+- 程序名、仓库名与界面称呼：`TurboGet` → `Lensing`；`turboget.exe` → `lensing.exe`，`turboget-gui.exe` → `lensing-gui.exe`。
+- 安装目录 `%LOCALAPPDATA%\Programs\Lensing`；开始菜单、桌面快捷方式、卸载项与 VERSIONINFO 同步。
+- 配置文件改为 `Lensing.ini` / `Lensing.tasks`：同目录旧 `TurboGet.ini` / `TurboGet.tasks` 首次启动自动改名；安装器也会从旧安装目录复制一份。
+- 浏览器扩展 native host 改为 `com.lensing.host`；过渡期同时注册旧的 `com.turboget.host`，已安装的旧扩展仍能拉起新版。
+- 更新检查改为读取 `Lensing-*-win64.zip` 资产；环境变量改用 `LENSING_UPDATE_API` / `LENSING_FFMPEG`，旧名仍兼容。
+- GitHub 仓库、Release 资产、文档、截图与 CS101 报告/PPT 全部换用 Lensing 命名。`.tgstate` 断点后缀保留，旧续传文件仍可继续。
+
 ## [1.0.0] - 2026-12-11
 
 **首个 Windows 稳定版（x64）。** 这一版不再加协议，专门收口 1.0 的四个硬门槛：数据不丢、凭据不裸奔、跨进程不抢名、装得上/卸得掉。

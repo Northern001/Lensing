@@ -329,7 +329,27 @@ std::wstring DefaultDownloadDir() {
     return std::wstring(buf) + L"\\Downloads";
 }
 
-std::wstring ConfigPath() { return ExeDir() + L"\\TurboGet.ini"; }
+std::wstring ConfigPath() { return ExeDir() + L"\\Lensing.ini"; }
+
+// 1.0.1: the product was renamed from TurboGet. Move the old files in place
+// once so portable/installed users keep their settings and task list.
+void MigrateLegacyFiles() {
+    const std::wstring dir = ExeDir();
+    auto moveIfMissing = [&](const wchar_t* from, const wchar_t* to) {
+        std::error_code ec;
+        fs::path a = fs::path(dir) / from;
+        fs::path b = fs::path(dir) / to;
+        if (!fs::exists(b, ec) && fs::exists(a, ec)) {
+            fs::rename(a, b, ec);
+            if (ec) {
+                std::error_code ec2;
+                fs::copy_file(a, b, fs::copy_options::overwrite_existing, ec2);
+            }
+        }
+    };
+    moveIfMissing(L"TurboGet.ini", L"Lensing.ini");
+    moveIfMissing(L"TurboGet.tasks", L"Lensing.tasks");
+}
 
 std::string ProtectConfigValue(const std::string& v) {
     if (v.empty()) return "";
@@ -935,6 +955,7 @@ struct UpdateDoneMsg {
 int App::Run(HINSTANCE hInst, int show) {
     hInst_ = hInst;
     g_inst = hInst;
+    MigrateLegacyFiles();
     SetProcessDPIAware();
     HDC dc = GetDC(nullptr);
     const int sysDpi = GetDeviceCaps(dc, LOGPIXELSY);
@@ -953,7 +974,7 @@ int App::Run(HINSTANCE hInst, int show) {
         if (!http_.Init(herr, cfg_.proxy)) {
             std::wstring m = T(L"HTTP 初始化失败：") + util::U82W(herr);
             GuiLog(m.c_str());
-            MessageBoxW(nullptr, m.c_str(), L"TurboGet", MB_OK | MB_ICONERROR);
+            MessageBoxW(nullptr, m.c_str(), L"Lensing", MB_OK | MB_ICONERROR);
             return 1;
         }
     }
@@ -995,7 +1016,7 @@ int App::Run(HINSTANCE hInst, int show) {
     wc.hIconSm = (HICON)LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, S(16), S(16), 0);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = CreateSolidBrush(kWinBg);
-    wc.lpszClassName = L"TurboGetMainWnd";
+    wc.lpszClassName = L"LensingMainWnd";
     if (!RegisterClassExW(&wc)) {
         wchar_t m[128];
         swprintf(m, 128, L"RegisterClassEx failed: %lu", GetLastError());
@@ -1008,7 +1029,7 @@ int App::Run(HINSTANCE hInst, int show) {
     tc.lpfnWndProc = ToastProc;
     tc.hInstance = hInst;
     tc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    tc.lpszClassName = L"TurboGetToast";
+    tc.lpszClassName = L"LensingToast";
     RegisterClassExW(&tc);
 
     GuiLog(L"class registered");
@@ -1030,7 +1051,7 @@ int App::Run(HINSTANCE hInst, int show) {
         if (x + w > wa.right) x = wa.right - w;
         if (y + h > wa.bottom) y = wa.bottom - h;
     }
-    hwnd_ = CreateWindowExW(0, L"TurboGetMainWnd", T(L"TurboGet 下载管理器"),
+    hwnd_ = CreateWindowExW(0, L"LensingMainWnd", T(L"Lensing 下载管理器"),
                             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
                             y, w, h, nullptr, nullptr, hInst, this);
     if (!hwnd_) {
@@ -1146,7 +1167,7 @@ void App::CreateControls() {
 }
 
 void App::RetranslateUi() {
-    SetWindowTextW(hwnd_, T(L"TurboGet 下载管理器"));
+    SetWindowTextW(hwnd_, T(L"Lensing 下载管理器"));
     struct BtnRef {
         HWND h;
         const wchar_t* text;
@@ -1179,7 +1200,7 @@ void App::RetranslateUi() {
         }
     }
     if (trayAdded_) {
-        StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), T(L"TurboGet 下载管理器"));
+        StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), T(L"Lensing 下载管理器"));
         Shell_NotifyIconW(NIM_MODIFY, &nid_);
     }
     UpdateButtons();
@@ -1207,7 +1228,7 @@ void App::CreateMenuBar() {
 
     HMENU help = CreatePopupMenu();
     AppendMenuW(help, MF_STRING, CMD_CHECK_UPDATE, T(L"检查更新(&U)"));
-    AppendMenuW(help, MF_STRING, CMD_ABOUT, T(L"关于 TurboGet(&A)"));
+    AppendMenuW(help, MF_STRING, CMD_ABOUT, T(L"关于 Lensing(&A)"));
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)help, T(L"帮助(&H)"));
     SetMenu(hwnd_, menu);
 }
@@ -1395,12 +1416,12 @@ void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uin
                             const std::vector<tg::PostAction>* postOverride,
                             const std::vector<std::wstring>& mirrors) {
     if (!IsDownloadUrlW(url)) {
-        MessageBoxW(hwnd_, T(L"请输入以 http(s):// 或 ftp(s):// 开头的地址。"), L"TurboGet",
+        MessageBoxW(hwnd_, T(L"请输入以 http(s):// 或 ftp(s):// 开头的地址。"), L"Lensing",
                     MB_OK | MB_ICONWARNING);
         return;
     }
     if (!fs::exists(fs::path(dir))) {
-        MessageBoxW(hwnd_, T(L"保存目录不存在。"), L"TurboGet", MB_OK | MB_ICONWARNING);
+        MessageBoxW(hwnd_, T(L"保存目录不存在。"), L"Lensing", MB_OK | MB_ICONWARNING);
         return;
     }
     auto t = std::make_shared<GuiTask>();
@@ -1446,7 +1467,7 @@ int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int
     }
     if (!added)
         MessageBoxW(hwnd_, T(L"请输入以 http:// 或 https:// 开头的地址（多个链接用空格或换行分开）。"),
-                    L"TurboGet", MB_OK | MB_ICONWARNING);
+                    L"Lensing", MB_OK | MB_ICONWARNING);
     return added;
 }
 
@@ -1469,7 +1490,7 @@ void App::AddGrabTask(const tg::GrabOptions& options) {
     SaveTasks();
 }
 // ---------------------------------------------------------------------------
-std::wstring TasksFile() { return ExeDir() + L"\\TurboGet.tasks"; }
+std::wstring TasksFile() { return ExeDir() + L"\\Lensing.tasks"; }
 
 const char* SaveStateName(int st) {
     switch (st) {
@@ -1500,7 +1521,7 @@ std::string RedactFtpPassword(const std::string& url, std::string& secretUrl) {
 
 void App::SaveTasks() {
     std::ostringstream out;
-    out << "# TurboGet tasks v1\n";
+    out << "# Lensing tasks v1\n";
     auto put = [&](const char* k, const std::string& v) {
         std::string s = v;
         for (auto& c : s)
@@ -2461,7 +2482,7 @@ void App::StartUpdateDownload(const tg::UpdateInfo& info) {
             wchar_t tmp[MAX_PATH];
             DWORD n = GetTempPathW(MAX_PATH, tmp);
             std::wstring dir = (n > 0 && n < MAX_PATH) ? std::wstring(tmp, n) : L".\\";
-            zip = dir + L"TurboGet-update-" + util::U82W(info.latestVersion) + L".zip";
+            zip = dir + L"Lensing-update-" + util::U82W(info.latestVersion) + L".zip";
             ok = tg::DownloadUpdatePackage(
                 http, info, zip, err, [hwnd](int pct) {
                     PostMessageW(hwnd, WM_APP_UPDATE_PROGRESS, (WPARAM)pct, 0);
@@ -2486,15 +2507,15 @@ void App::ApplyPendingUpdate() {
 }
 
 void App::ShowExtensionUpdateNotice() {
-    std::wstring marker = ExeDir() + L"\\TurboGet.extension-updated";
+    std::wstring marker = ExeDir() + L"\\Lensing.extension-updated";
     std::error_code ec;
     if (!fs::exists(marker, ec)) return;
     fs::remove(marker, ec);
     std::wstring extMsg = std::wstring(T(L"扩展文件已随本次更新替换。\n\n")) +
-                          T(L"商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet "
+                          T(L"商店版会自动更新；开发者模式请在 edge://extensions 对 Lensing "
                             "点“重新加载”。\n\n") +
                           T(L"现在打开扩展管理页吗？");
-    int r = MessageBoxW(hwnd_, extMsg.c_str(), T(L"TurboGet 更新完成"),
+    int r = MessageBoxW(hwnd_, extMsg.c_str(), T(L"Lensing 更新完成"),
                         MB_YESNO | MB_ICONINFORMATION);
     if (r == IDYES) {
         ShellExecuteW(nullptr, L"open", L"msedge.exe", L"edge://extensions", nullptr,
@@ -2523,7 +2544,7 @@ void App::AddTray() {
     nid_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid_.uCallbackMessage = WM_APP_TRAY;
     nid_.hIcon = icon_;
-    StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), T(L"TurboGet 下载管理器"));
+    StringCchCopyW(nid_.szTip, ARRAYSIZE(nid_.szTip), T(L"Lensing 下载管理器"));
     trayAdded_ = Shell_NotifyIconW(NIM_ADD, &nid_) != FALSE;
 }
 
@@ -2625,7 +2646,7 @@ void App::ShowToast(const std::wstring& title, const std::wstring& name, bool er
     int x = wa.right - w - S(18);
     int y = wa.bottom - h - S(18);
     toast_ = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                             L"TurboGetToast", L"", WS_POPUP, x, y, w, h, nullptr, nullptr,
+                             L"LensingToast", L"", WS_POPUP, x, y, w, h, nullptr, nullptr,
                              hInst_, this);
     if (!toast_) return;
     HRGN rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, S(12), S(12));
@@ -2716,7 +2737,7 @@ bool App::ConfirmExit() {
         wchar_t msg[180];
         swprintf(msg, 180, T(L"还有 %d 个任务正在下载。退出会中断下载（已下载分片保留，可续传）。确定退出？"),
                  running);
-        if (MessageBoxW(hwnd_, msg, L"TurboGet", MB_YESNO | MB_ICONQUESTION) != IDYES) return false;
+        if (MessageBoxW(hwnd_, msg, L"Lensing", MB_YESNO | MB_ICONQUESTION) != IDYES) return false;
     }
     for (auto& t : tasks_) {
         if (t->state.load() == TS_RUNNING) {
@@ -3198,7 +3219,7 @@ void App::ShowDetails(int key) {
         wc.hInstance = hInst_;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hbrBackground = CreateSolidBrush(kWinBg);
-        wc.lpszClassName = L"TurboGetDetailsDlg";
+        wc.lpszClassName = L"LensingDetailsDlg";
         RegisterClassExW(&wc);
         registered = true;
     }
@@ -3211,7 +3232,7 @@ void App::ShowDetails(int key) {
     int dw = S(548), dh = S(420);
     int x = pr.left + (pr.right - pr.left - dw) / 2;
     int y = pr.top + (pr.bottom - pr.top - dh) / 2;
-    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetDetailsDlg",
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"LensingDetailsDlg",
                                T(L"任务详情"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, dw, dh,
                                hwnd_, nullptr, hInst_, &d);
     if (!dlg) return;
@@ -3258,7 +3279,7 @@ void App::ShowContextMenu(int x, int y) {
         case CMD_CTX_REDL: RedownloadSelected(); break;
         case CMD_CTX_DEL: RemoveSelected(false); break;
         case CMD_CTX_DELFILE: {
-            if (MessageBoxW(hwnd_, T(L"同时删除已下载的文件和续传状态？"), L"TurboGet",
+            if (MessageBoxW(hwnd_, T(L"同时删除已下载的文件和续传状态？"), L"Lensing",
                             MB_YESNO | MB_ICONWARNING) == IDYES)
                 RemoveSelected(true);
             break;
@@ -3346,11 +3367,11 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     CheckUpdates(true);
                     break;
                 case CMD_ABOUT: {
-                    std::wstring text = T(L"TurboGet 下载管理器\n版本 ") +
+                    std::wstring text = T(L"Lensing 下载管理器\n版本 ") +
                                         util::U82W(tg::kVersion) +
                                         T(L"\n\n多连接分段下载 · 断点续传 · 浏览器接管") +
                                         T(L"\n平台：Windows 10/11 x64（win64）");
-                    MessageBoxW(hwnd_, text.c_str(), T(L"关于 TurboGet"), MB_OK | MB_ICONINFORMATION);
+                    MessageBoxW(hwnd_, text.c_str(), T(L"关于 Lensing"), MB_OK | MB_ICONINFORMATION);
                     break;
                 }
                 default: break;
@@ -3500,7 +3521,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 T(L"发现新版本 v") + util::U82W(m->info.latestVersion) + T(L"（当前 v") +
                 util::U82W(tg::kVersion) + L"）\n\n" + util::U82W(m->info.releaseUrl) +
                 T(L"\n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。");
-            if (MessageBoxW(hwnd_, text.c_str(), T(L"发现 TurboGet 更新"),
+            if (MessageBoxW(hwnd_, text.c_str(), T(L"发现 Lensing 更新"),
                             MB_YESNO | MB_ICONQUESTION) == IDYES) {
                 StartUpdateDownload(m->info);
             }
@@ -3526,7 +3547,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             std::wstring readyMsg =
                 std::wstring(T(L"更新已下载并通过 SHA256 校验。\n\n")) +
                 T(L"程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，") +
-                T(L"开发者模式请在 edge://extensions 重新加载 TurboGet）。");
+                T(L"开发者模式请在 edge://extensions 重新加载 Lensing）。");
             MessageBoxW(hwnd_, readyMsg.c_str(), T(L"更新就绪"),
                         MB_OK | MB_ICONINFORMATION);
             ApplyPendingUpdate();
@@ -3847,7 +3868,7 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
         wc.hInstance = app.HInst();
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hbrBackground = CreateSolidBrush(kWinBg);
-        wc.lpszClassName = L"TurboGetAddDlg";
+        wc.lpszClassName = L"LensingAddDlg";
         RegisterClassExW(&wc);
         registered = true;
     }
@@ -3867,7 +3888,7 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     int w = S(640), h = S(452);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
-    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetAddDlg",
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"LensingAddDlg",
                                T(L"新建下载"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h,
                                app.Hwnd(), nullptr, app.HInst(), &d);
     if (!dlg) return false;
@@ -4115,7 +4136,7 @@ bool ShowGrabDialog(App& app) {
         wc.hInstance = app.HInst();
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hbrBackground = CreateSolidBrush(kWinBg);
-        wc.lpszClassName = L"TurboGetGrabDlg";
+        wc.lpszClassName = L"LensingGrabDlg";
         RegisterClassExW(&wc);
         registered = true;
     }
@@ -4129,7 +4150,7 @@ bool ShowGrabDialog(App& app) {
     int w = S(640), h = S(396);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
-    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetGrabDlg",
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"LensingGrabDlg",
                                T(L"站点抓取"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h,
                                app.Hwnd(), nullptr, app.HInst(), &d);
     if (!dlg) return false;
@@ -4474,7 +4495,7 @@ bool ShowSettingsDialog(App& app) {
         wc.hInstance = app.HInst();
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         wc.hbrBackground = CreateSolidBrush(kWinBg);
-        wc.lpszClassName = L"TurboGetSettingsDlg";
+        wc.lpszClassName = L"LensingSettingsDlg";
         RegisterClassExW(&wc);
         registered = true;
     }
@@ -4486,7 +4507,7 @@ bool ShowSettingsDialog(App& app) {
     int w = S(640), h = S(656);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
-    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetSettingsDlg",
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"LensingSettingsDlg",
                                T(L"设置"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h, app.Hwnd(),
                                nullptr, app.HInst(), &d);
     if (!dlg) return false;
@@ -4525,10 +4546,10 @@ void App::ApplySettings(const Config& c) {
     UpdateStatus();
     PumpQueue();  // a raised concurrency limit should start queued work now
     if (scaleChanged)
-        MessageBoxW(hwnd_, T(L"界面缩放将在重启程序后生效。"), L"TurboGet",
+        MessageBoxW(hwnd_, T(L"界面缩放将在重启程序后生效。"), L"Lensing",
                     MB_OK | MB_ICONINFORMATION);
     if (apiChanged && cfg_.apiEnabled)
-        MessageBoxW(hwnd_, T(L"本地 API 的开关或端口已修改，重启程序后生效。"), L"TurboGet",
+        MessageBoxW(hwnd_, T(L"本地 API 的开关或端口已修改，重启程序后生效。"), L"Lensing",
                     MB_OK | MB_ICONINFORMATION);
 }
 
@@ -4563,9 +4584,9 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int show) {
     }
     native_host::Register();  // keep the Edge/Chrome launcher manifest current
 
-    HANDLE single = CreateMutexW(nullptr, FALSE, L"TurboGetGUI");
+    HANDLE single = CreateMutexW(nullptr, FALSE, L"LensingGUI");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        HWND existing = FindWindowW(nullptr, T(L"TurboGet 下载管理器"));
+        HWND existing = FindWindowW(nullptr, T(L"Lensing 下载管理器"));
         if (existing) {
             ShowWindow(existing, SW_SHOW);
             ShowWindow(existing, SW_RESTORE);

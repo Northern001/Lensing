@@ -679,7 +679,7 @@ DownloadResult DownloadDash(HttpClient& http, const DownloadOptions& opt,
             return false;
         }
         if (!opt.quiet) {
-            PrintLine(std::string("[TurboGet] DASH ") + (video ? "video" : "audio") + ": " +
+            PrintLine(std::string("[Lensing] DASH ") + (video ? "video" : "audio") + ": " +
                       std::to_string(sr.totalSegments) + " segments" +
                       (sr.resumedSegments
                            ? ", resumed " + std::to_string(sr.resumedSegments)
@@ -750,7 +750,7 @@ DownloadResult DownloadDash(HttpClient& http, const DownloadOptions& opt,
     res.sha256Hex = sha;
     res.outputPath = output;
     if (!opt.quiet) {
-        PrintLine("[TurboGet] DASH: " + std::string(videoRep ? "video" : "") +
+        PrintLine("[Lensing] DASH: " + std::string(videoRep ? "video" : "") +
                   (videoRep && audioRep ? " + audio" : "") + " -> " +
                   util::W2U8(fs::path(output).filename().wstring()));
     }

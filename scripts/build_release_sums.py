@@ -7,11 +7,11 @@ DIST = ROOT / "dist"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
 assets = [
-    DIST / f"TurboGet-{VERSION}-setup.exe",
-    DIST / f"TurboGet-{VERSION}-win64.zip",
-    DIST / f"TurboGet-extension-{VERSION}.zip",
-    ROOT / "turboget.exe",
-    ROOT / "turboget-gui.exe",
+    DIST / f"Lensing-{VERSION}-setup.exe",
+    DIST / f"Lensing-{VERSION}-win64.zip",
+    DIST / f"Lensing-extension-{VERSION}.zip",
+    ROOT / "lensing.exe",
+    ROOT / "lensing-gui.exe",
 ]
 missing = [p.name for p in assets if not p.is_file()]
 if missing:

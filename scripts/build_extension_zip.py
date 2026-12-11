@@ -17,7 +17,7 @@ for root, _, names in os.walk(os.path.join(EXT, "icons")):
         files.append(os.path.relpath(os.path.join(root, n), EXT).replace("\\", "/"))
 
 os.makedirs(DIST, exist_ok=True)
-out = os.path.join(DIST, f"TurboGet-extension-{version}.zip")
+out = os.path.join(DIST, f"Lensing-extension-{version}.zip")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for rel in files:
         z.write(os.path.join(EXT, rel), rel)

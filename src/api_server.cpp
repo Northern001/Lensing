@@ -419,18 +419,18 @@ int ApiServerImpl::Run() {
     std::error_code ec;
     fs::create_directories(fs::path(dir_), ec);
     if (ec) {
-        PrintLine("[TurboGet] ERROR: cannot create download directory: " + util::W2U8(dir_));
+        PrintLine("[Lensing] ERROR: cannot create download directory: " + util::W2U8(dir_));
         return 1;
     }
 
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-        PrintLine("[TurboGet] ERROR: WSAStartup failed");
+        PrintLine("[Lensing] ERROR: WSAStartup failed");
         return 1;
     }
     SOCKET listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener == INVALID_SOCKET) {
-        PrintLine("[TurboGet] ERROR: socket() failed");
+        PrintLine("[Lensing] ERROR: socket() failed");
         WSACleanup();
         return 1;
     }
@@ -441,7 +441,7 @@ int ApiServerImpl::Run() {
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons((u_short)opt_.port);
     if (bind(listener, (sockaddr*)&addr, sizeof(addr)) == SOCKET_ERROR) {
-        PrintLine("[TurboGet] ERROR: port " + std::to_string(opt_.port) +
+        PrintLine("[Lensing] ERROR: port " + std::to_string(opt_.port) +
                   " is already in use (or blocked)");
         closesocket(listener);
         WSACleanup();
@@ -449,11 +449,11 @@ int ApiServerImpl::Run() {
     }
     listen(listener, SOMAXCONN);
 
-    PrintLine("[TurboGet] " + std::string(kVersion) + " - local API server (browser integration)");
-    PrintLine("[TurboGet] Listening on http://127.0.0.1:" + std::to_string(opt_.port) +
+    PrintLine("[Lensing] " + std::string(kVersion) + " - local API server (browser integration)");
+    PrintLine("[Lensing] Listening on http://127.0.0.1:" + std::to_string(opt_.port) +
               " (loopback only)");
-    PrintLine("[TurboGet] Download dir: " + util::W2U8(dir_));
-    PrintLine("[TurboGet] Ctrl+C to stop.");
+    PrintLine("[Lensing] Download dir: " + util::W2U8(dir_));
+    PrintLine("[Lensing] Ctrl+C to stop.");
 
     while (!ShutdownRequested()) {
         fd_set set;
@@ -472,7 +472,7 @@ int ApiServerImpl::Run() {
     }
     closesocket(listener);
     WSACleanup();
-    PrintLine("[TurboGet] Server stopped.");
+    PrintLine("[Lensing] Server stopped.");
     return 0;
 }
 
@@ -1145,7 +1145,7 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
             std::lock_guard<std::mutex> lk(tasksMutex_);
             count = tasks_.size();
         }
-        return "{\"ok\":true,\"name\":\"TurboGet\",\"version\":\"" + std::string(kVersion) +
+        return "{\"ok\":true,\"name\":\"Lensing\",\"version\":\"" + std::string(kVersion) +
                "\",\"tasks\":" + std::to_string(count) + "}";
     }
     if (path == "/api/download") {

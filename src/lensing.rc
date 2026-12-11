@@ -1,11 +1,11 @@
 #include <windows.h>
 1 ICON "app.ico"
 
-1 24 "turboget.manifest"
+1 24 "lensing.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,0,1,0
+PRODUCTVERSION 1,0,1,0
 FILEOS 0x40004L
 FILETYPE 0x1L
 BEGIN
@@ -14,12 +14,12 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "Northern001"
-      VALUE "FileDescription", "TurboGet desktop download manager"
-      VALUE "FileVersion", "1.0.0"
-      VALUE "InternalName", "TurboGet"
+      VALUE "FileDescription", "Lensing desktop download manager"
+      VALUE "FileVersion", "1.0.1"
+      VALUE "InternalName", "Lensing"
       VALUE "LegalCopyright", "MIT License"
-      VALUE "ProductName", "TurboGet"
-      VALUE "ProductVersion", "1.0.0"
+      VALUE "ProductName", "Lensing"
+      VALUE "ProductVersion", "1.0.1"
     END
   END
   BLOCK "VarFileInfo"

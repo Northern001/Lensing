@@ -1,4 +1,4 @@
-"""End-to-end test suite for TurboGet.
+"""End-to-end test suite for Lensing.
 
 Scenarios covered:
   1. basic multi-connection segmented download, SHA-256 == source
@@ -42,7 +42,7 @@ from proxy_server import ProxyServer  # noqa: E402
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION = open(os.path.join(BASE, "VERSION"), encoding="utf-8").read().strip()
-EXE = os.path.join(BASE, "turboget.exe")
+EXE = os.path.join(BASE, "lensing.exe")
 WORK = os.path.join(BASE, "tests", "_work")
 SRV = os.path.join(WORK, "srv")
 OUT = os.path.join(WORK, "out")
@@ -902,6 +902,7 @@ def test_api_merge_without_ffmpeg():
     os.makedirs(apidir, exist_ok=True)
     env = os.environ.copy()
     env["PATH"] = r"C:\Windows\System32;C:\Windows"
+    env.pop("LENSING_FFMPEG", None)
     env.pop("TURBOGET_FFMPEG", None)
     proc, base = _start_api(apidir, env)
     try:
@@ -932,7 +933,7 @@ def test_update_check():
         "tag_name": "v99.0.0-demo",
         "html_url": "https://example.com/release",
         "assets": [
-            {"name": "TurboGet-99.0.0-demo-win64.zip",
+            {"name": "Lensing-99.0.0-demo-win64.zip",
              "browser_download_url": "https://example.com/file.zip",
              "url": "https://api.example/assets/1"},
             {"name": "SHA256SUMS.txt",
@@ -944,18 +945,18 @@ def test_update_check():
         json.dump(fake, f, separators=(",", ":"))
     with open(os.path.join(SRV, "releases_now.json"), "w", encoding="utf-8") as f:
         now = [dict(fake[0], tag_name="v" + version,
-                    assets=[{"name": "TurboGet-%s-win64.zip" % version,
+                    assets=[{"name": "Lensing-%s-win64.zip" % version,
                              "browser_download_url": "https://example.com/file.zip",
                              "url": "https://api.example/assets/1"}])]
         json.dump(now, f, separators=(",", ":"))
     with ServerCtx(SRV) as srv:
         env = os.environ.copy()
-        env["TURBOGET_UPDATE_API"] = srv.url("releases.json")
+        env["LENSING_UPDATE_API"] = srv.url("releases.json")
         r = run(["--check-update"], env=env)
         check(r.returncode == 10, "expected update exit 10, got %d: %s" % (r.returncode, r.stdout))
         check("99.0.0-demo" in r.stdout, r.stdout)
 
-        env["TURBOGET_UPDATE_API"] = srv.url("releases_now.json")
+        env["LENSING_UPDATE_API"] = srv.url("releases_now.json")
         r = run(["--check-update"], env=env)
         check(r.returncode == 0, "expected up-to-date exit 0, got %d: %s" % (r.returncode, r.stdout))
         check("已是最新版本" in r.stdout, r.stdout)
@@ -1964,7 +1965,7 @@ TESTS = [
 
 def main():
     if not os.path.isfile(EXE):
-        print("turboget.exe not found, run make first")
+        print("lensing.exe not found, run make first")
         return 2
     shutil.rmtree(WORK, ignore_errors=True)
     for d in (SRV, OUT):

@@ -16,7 +16,7 @@
 失败	Błąd
 已取消	Anulowano
 HTTP 初始化失败：	Błąd inicjalizacji HTTP:
-TurboGet 下载管理器	TurboGet Menedżer pobierania
+Lensing 下载管理器	Lensing Menedżer pobierania
 新建下载	Nowy
 继续	Wznów
 暂停	Pauza
@@ -44,7 +44,7 @@ TurboGet 下载管理器	TurboGet Menedżer pobierania
 退出(&X)	Zakończ(&X)
 任务(&T)	Zadanie(&T)
 检查更新(&U)	Sprawdź aktualizacje(&U)
-关于 TurboGet(&A)	O TurboGet(&A)
+关于 Lensing(&A)	O Lensing(&A)
 帮助(&H)	Pomoc(&H)
 请输入以 http:// 或 https:// 开头的地址。	Podaj adres zaczynający się od http:// lub https://.
 保存目录不存在。	Folder zapisu nie istnieje.
@@ -57,9 +57,9 @@ TurboGet 下载管理器	TurboGet Menedżer pobierania
 正在下载更新… 0%	Pobieranie aktualizacji… 0%
 更新失败	Aktualizacja nie powiodła się
 扩展文件已随本次更新替换。\n\n	Pliki rozszerzenia zostały zastąpione przez tę aktualizację.\n\n
-商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	Wersja ze sklepu aktualizuje się sama; w trybie deweloperskim kliknij „Załaduj ponownie” przy TurboGet na stronie edge://extensions.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 Lensing 点“重新加载”。\n\n	Wersja ze sklepu aktualizuje się sama; w trybie deweloperskim kliknij „Załaduj ponownie” przy Lensing na stronie edge://extensions.\n\n
 现在打开扩展管理页吗？	Czy otworzyć teraz stronę zarządzania rozszerzeniami?
-TurboGet 更新完成	TurboGet został zaktualizowany
+Lensing 更新完成	Lensing został zaktualizowany
 显示主窗口	Pokaż okno główne
 检查更新	Sprawdź aktualizacje
 退出	Zakończ
@@ -97,19 +97,19 @@ TurboGet 更新完成	TurboGet został zaktualizowany
 删除任务	Usuń zadanie
 删除任务和文件	Usuń zadanie i pliki
 同时删除已下载的文件和续传状态？	Usunąć także pobrane pliki i stan wznawiania?
-TurboGet 下载管理器\n版本 	TurboGet Menedżer pobierania\nWersja 
+Lensing 下载管理器\n版本 	Lensing Menedżer pobierania\nWersja 
 \n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nPobieranie segmentowe wielopołączeniowe · Wznawianie od miejsca przerwania · Przejmowanie linków z przeglądarki
 \n平台：Windows 10/11 x64（win64）	\nPlatforma: Windows 10/11 x64 (win64)
-关于 TurboGet	O TurboGet
+关于 Lensing	O Lensing
 当前已是最新版本 v	Masz już najnowszą wersję v
 发现新版本 v	Dostępna nowa wersja v
 （当前 v	(obecna wersja v
 \n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nCzy chcesz teraz pobrać i zainstalować aktualizację? Program zostanie uruchomiony ponownie, a pliki rozszerzenia również zostaną zastąpione.
-发现 TurboGet 更新	Dostępna aktualizacja TurboGet
+发现 Lensing 更新	Dostępna aktualizacja Lensing
 正在下载更新… 	Pobieranie aktualizacji… 
 更新已下载并通过 SHA256 校验。\n\n	Aktualizacja została pobrana i zweryfikowana przez SHA256.\n\n
 程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	Program zostanie ponownie uruchomiony, aby dokończyć instalację; pliki rozszerzenia również zostaną zastąpione (wersja ze sklepu aktualizuje się sama,
-开发者模式请在 edge://extensions 重新加载 TurboGet）。	w trybie deweloperskim wczytaj TurboGet ponownie na stronie edge://extensions).
+开发者模式请在 edge://extensions 重新加载 Lensing）。	w trybie deweloperskim wczytaj Lensing ponownie na stronie edge://extensions).
 更新就绪	Aktualizacja gotowa
 下载地址	Adres pobierania
 粘贴	Wklej

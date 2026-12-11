@@ -29,7 +29,9 @@ std::wstring ExeDir() {
 }
 
 int PortFromIni(const std::wstring& dir) {
-    std::ifstream in(fs::path(dir + L"\\TurboGet.ini"), std::ios::binary);
+    std::ifstream in(fs::path(dir + L"\\Lensing.ini"), std::ios::binary);
+    if (!in.is_open())
+        in.open(fs::path(dir + L"\\TurboGet.ini"), std::ios::binary);  // 1.0.x
     std::string line;
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -73,17 +75,17 @@ bool PortOpen(int port) {
 }
 
 bool GuiRunning() {
-    HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, L"TurboGetGUI");
+    HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, L"LensingGUI");
     if (!h) return false;
     CloseHandle(h);
     return true;
 }
 
 bool LaunchGui(const std::wstring& dir, std::string& err) {
-    std::wstring exe = dir + L"\\turboget-gui.exe";
+    std::wstring exe = dir + L"\\lensing-gui.exe";
     std::error_code ec;
     if (!fs::exists(fs::path(exe), ec)) {
-        err = "turboget-gui.exe 不在程序目录中";
+        err = "lensing-gui.exe 不在程序目录中";
         return false;
     }
     STARTUPINFOW si{};
@@ -94,7 +96,7 @@ bool LaunchGui(const std::wstring& dir, std::string& err) {
     buf.push_back(L'\0');
     if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                         dir.c_str(), &si, &pi)) {
-        err = "无法启动 turboget-gui.exe";
+        err = "无法启动 lensing-gui.exe";
         return false;
     }
     CloseHandle(pi.hThread);
@@ -131,8 +133,7 @@ void SetRegDefault(HKEY root, const wchar_t* sub, const std::wstring& value) {
 
 void Register() {
     std::wstring dir = ExeDir();
-    std::wstring exe = dir + L"\\turboget-gui.exe";
-    std::wstring manifest = dir + L"\\com.turboget.host.json";
+    std::wstring exe = dir + L"\\lensing-gui.exe";
 
     std::string exeU8 = util::W2U8(exe);
     std::string escaped;
@@ -141,28 +142,36 @@ void Register() {
         if (c == '\\' || c == '"') escaped.push_back('\\');
         escaped.push_back(c);
     }
-    std::string json =
-        "{\n"
-        "  \"name\": \"com.turboget.host\",\n"
-        "  \"description\": \"TurboGet launcher\",\n"
-        "  \"path\": \"" +
-        escaped +
-        "\",\n"
-        "  \"type\": \"stdio\",\n"
-        "  \"allowed_origins\": [\n"
-        "    \"chrome-extension://gjkcpjgebdbihimlaegegcbpekcihkic/\",\n"
-        "    \"chrome-extension://lagknohbkbcgegjngbnlaffckppciab/\"\n"
-        "  ]\n"
-        "}\n";
-    {
-        std::ofstream out(fs::path(manifest), std::ios::binary | std::ios::trunc);
-        if (!out) return;
-        out << json;
-    }
-    SetRegDefault(HKEY_CURRENT_USER,
-                  L"Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.turboget.host", manifest);
-    SetRegDefault(HKEY_CURRENT_USER,
-                  L"Software\\Google\\Chrome\\NativeMessagingHosts\\com.turboget.host", manifest);
+
+    auto writeHost = [&](const wchar_t* fileName, const char* hostName, const char* desc) {
+        std::wstring manifest = dir + L"\\" + fileName;
+        std::string json =
+            "{\n"
+            "  \"name\": \"" + std::string(hostName) + "\",\n"
+            "  \"description\": \"" + std::string(desc) + "\",\n"
+            "  \"path\": \"" + escaped + "\",\n"
+            "  \"type\": \"stdio\",\n"
+            "  \"allowed_origins\": [\n"
+            "    \"chrome-extension://gjkcpjgebdbihimlaegegcbpekcihkic/\",\n"
+            "    \"chrome-extension://lagknohbkbcgegjngbnlaffckppciab/\"\n"
+            "  ]\n"
+            "}\n";
+        {
+            std::ofstream out(fs::path(manifest), std::ios::binary | std::ios::trunc);
+            if (!out) return;
+            out << json;
+        }
+        std::wstring edge = std::wstring(L"Software\\Microsoft\\Edge\\NativeMessagingHosts\\") +
+                            util::U82W(hostName);
+        std::wstring chrome = std::wstring(L"Software\\Google\\Chrome\\NativeMessagingHosts\\") +
+                              util::U82W(hostName);
+        SetRegDefault(HKEY_CURRENT_USER, edge.c_str(), manifest);
+        SetRegDefault(HKEY_CURRENT_USER, chrome.c_str(), manifest);
+    };
+
+    writeHost(L"com.lensing.host.json", "com.lensing.host", "Lensing launcher");
+    // Keep the 1.0.x host name registered so an already-installed extension keeps working.
+    writeHost(L"com.turboget.host.json", "com.turboget.host", "Lensing launcher (legacy host name)");
 }
 
 int Run() {
@@ -200,7 +209,7 @@ int Run() {
                 else if (!launched)
                     reply = "{\"ok\":false,\"error\":\"" + lerr + "\"}";
                 else
-                    reply = "{\"ok\":false,\"error\":\"已尝试启动 TurboGet，但本地 API 没有就绪（端口 " +
+                    reply = "{\"ok\":false,\"error\":\"已尝试启动 Lensing，但本地 API 没有就绪（端口 " +
                             std::to_string(port) + "）\"}";
             }
         }

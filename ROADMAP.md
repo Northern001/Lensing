@@ -1,6 +1,6 @@
-# TurboGet 长期优化路线图（ROADMAP）
+# Lensing 长期优化路线图（ROADMAP）
 
-> 目标：把 TurboGet 从「能用的课设下载器」打磨成「长期可维护、可验证、可分发」的工具。
+> 目标：把 Lensing 从「能用的课设下载器」打磨成「长期可维护、可验证、可分发」的工具。
 > 版本策略：0.x 一律 `-demo`；小步提交、每版带测试与基准；1.0 才冻结 CLI/API。
 
 ## 原则
@@ -19,7 +19,7 @@
 - [x] 分片自适应：按速度在 256 KiB–4 MiB 间选片；慢链路用小片，快链路用大片；续传沿用旧分片
 - [x] 桌面 GUI（原 0.6 提前）：原生 Win32 单窗口，任务列表 + owner-draw 进度条 + 速度/状态
 - [x] GUI 功能：新建下载（目录/连接数/分片/Referer）、暂停/继续（续传）、删除、打开文件/目录
-- [x] GUI 设置与体验：`TurboGet.ini`、同时任务数、剪贴板监视、关闭到托盘、托盘菜单、失败原因状态栏
+- [x] GUI 设置与体验：`Lensing.ini`、同时任务数、剪贴板监视、关闭到托盘、托盘菜单、失败原因状态栏
 - [x] GUI 内置本地 API（8765），浏览器扩展可直接投递任务
 - [x] Makefile 一次构建 CLI + GUI；GUI 图标资源与静态链接
 - [x] 动态细分（0.9.0）：worker 领到宽区间且队列已空时，把剩余区间折半放回队列，chunk 可由多个子区间拼完
@@ -52,7 +52,7 @@
 
 ## 0.5.0 GUI 任务管理补齐（已完成，v0.5.0-demo）
 
-- [x] 任务列表持久化（`TurboGet.tasks`，重启保留，未完成可续传）
+- [x] 任务列表持久化（`Lensing.tasks`，重启保留，未完成可续传）
 - [x] 剩余时间列、任务详情对话框（继续/重试/打开/复制）
 - [x] Ctrl/Shift 多选、全部开始/全部暂停/清除已完成
 - [x] 快速地址栏与新建下载批量粘贴链接
@@ -61,7 +61,7 @@
 ## 0.5.1 队列与窗口细节（已完成，v0.5.1-demo）
 
 - [x] GUI 与扩展/API 任务共享统一并发队列（受同时任务数限制，超出排队，结束自动补位）
-- [x] 主窗口位置与大小记忆（`TurboGet.ini` winX/winY/winW/winH）
+- [x] 主窗口位置与大小记忆（`Lensing.ini` winX/winY/winW/winH）
 - [x] 任务详情每 500 ms 自动刷新
 
 ## 0.5.2 重试与错误提示（已完成，v0.5.2-demo）
@@ -76,7 +76,7 @@
 
 ## 0.5.4 单实例（已完成，v0.5.4-demo）
 
-- [x] `TurboGetGUI` 互斥体：重复启动只激活已有窗口，避免多个完成提示叠加
+- [x] `LensingGUI` 互斥体：重复启动只激活已有窗口，避免多个完成提示叠加
 
 ## 0.5 可靠性与协议
 
@@ -101,7 +101,7 @@
 
 - [x] HLS/m3u8：master/media 播放列表、相对地址、AES-128（BCrypt）、fMP4（EXT-X-MAP）、EXT-X-BYTERANGE
 - [x] CLI / 本地 API / GUI 直接接受 m3u8 URL，输出 `.ts`/`.mp4`
-- [x] 扩展「页面媒体」检测 m3u8/mp4/webm/flv，一键交给 TurboGet
+- [x] 扩展「页面媒体」检测 m3u8/mp4/webm/flv，一键交给 Lensing
 - [x] 测试新增 HLS master 与 AES-128 用例（18/18）
 
 ## 0.7.0 网页媒体嗅探（已完成，v0.7.0-demo）
@@ -171,7 +171,7 @@
 
 ## 0.13 大件（已完成前两项，v0.13.0-demo）
 
-- [x] Site Grabber `turboget grab`：静态 HTML 广度优先（`--depth`）、`--accept/--reject`、`--min-size/--max-size`、页/文件上限、同站默认（`--any-host`）、`<dir>/<host>/<path>` 镜像、跳过已存在（`.tgstate` 续传）、Cookie/Referer/限速
+- [x] Site Grabber `lensing grab`：静态 HTML 广度优先（`--depth`）、`--accept/--reject`、`--min-size/--max-size`、页/文件上限、同站默认（`--any-host`）、`<dir>/<host>/<path>` 镜像、跳过已存在（`.tgstate` 续传）、Cookie/Referer/限速
 - [x] 自适应连接数：`--threads-min/--threads-max`（1–32），周期探测 +1 连接、吞吐提升 ≥12% 保留，无增益回退并冻结；错误突发/吞吐骤降 −1
 - [x] 测试 41/41（新增整站抓取 2 例、自适应 1 例）
 - [x] 下载后处理（0.16.0）：extract-audio / remux / transcode / archive / scan，CLI/API/GUI 统一接入
@@ -262,7 +262,7 @@
 
 新会话开场可以直接说：
 
-> 继续 TurboGet 长期优化。先读 `D:\Downloads\Qoderfile\TurboGet\STATUS.md` 和 `ROADMAP.md`，
+> 继续 Lensing 长期优化。先读 `D:\Downloads\Qoderfile\Lensing\STATUS.md` 和 `ROADMAP.md`，
 > 从 0.4 开始；构建 `make`，测试 `py tests/run_tests.py`。
 
 然后按 STATUS 的「下一步」与 ROADMAP 的勾选项推进。

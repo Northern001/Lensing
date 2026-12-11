@@ -16,7 +16,7 @@
 失败	Falhou
 已取消	Cancelado
 HTTP 初始化失败：	Falha ao inicializar HTTP:
-TurboGet 下载管理器	Gerenciador de downloads TurboGet
+Lensing 下载管理器	Gerenciador de downloads Lensing
 新建下载	Novo
 继续	Retomar
 暂停	Pausar
@@ -44,7 +44,7 @@ TurboGet 下载管理器	Gerenciador de downloads TurboGet
 退出(&X)	Sair(&X)
 任务(&T)	Tarefa(&T)
 检查更新(&U)	Verificar atualizações(&U)
-关于 TurboGet(&A)	Sobre o TurboGet(&A)
+关于 Lensing(&A)	Sobre o Lensing(&A)
 帮助(&H)	Ajuda(&H)
 请输入以 http:// 或 https:// 开头的地址。	Insira um endereço que comece com http:// ou https://.
 保存目录不存在。	A pasta de salvamento não existe.
@@ -57,9 +57,9 @@ TurboGet 下载管理器	Gerenciador de downloads TurboGet
 正在下载更新… 0%	Baixando atualização… 0%
 更新失败	Falha na atualização
 扩展文件已随本次更新替换。\n\n	Os arquivos da extensão foram substituídos nesta atualização.\n\n
-商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	A versão da loja é atualizada automaticamente; no modo desenvolvedor, clique em Recarregar no TurboGet em edge://extensions.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 Lensing 点“重新加载”。\n\n	A versão da loja é atualizada automaticamente; no modo desenvolvedor, clique em Recarregar no Lensing em edge://extensions.\n\n
 现在打开扩展管理页吗？	Abrir a página de extensões agora?
-TurboGet 更新完成	Atualização do TurboGet concluída
+Lensing 更新完成	Atualização do Lensing concluída
 显示主窗口	Mostrar janela principal
 检查更新	Verificar atualizações
 退出	Sair
@@ -97,19 +97,19 @@ TurboGet 更新完成	Atualização do TurboGet concluída
 删除任务	Excluir tarefa
 删除任务和文件	Excluir tarefa e arquivo
 同时删除已下载的文件和续传状态？	Excluir também o arquivo baixado e o estado de retomada?
-TurboGet 下载管理器\n版本 	Gerenciador de downloads TurboGet\nVersão 
+Lensing 下载管理器\n版本 	Gerenciador de downloads Lensing\nVersão 
 \n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nDownload segmentado multiconexão · Retomada · Integração com o navegador
 \n平台：Windows 10/11 x64（win64）	\nPlataforma: Windows 10/11 x64 (win64)
-关于 TurboGet	Sobre o TurboGet
+关于 Lensing	Sobre o Lensing
 当前已是最新版本 v	Você já tem a versão mais recente v
 发现新版本 v	Nova versão disponível v
 （当前 v	(atual v
 \n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nBaixar e instalar a atualização agora? A atualização vai reiniciar o programa e os arquivos da extensão também serão substituídos.
-发现 TurboGet 更新	Atualização do TurboGet disponível
+发现 Lensing 更新	Atualização do Lensing disponível
 正在下载更新… 	Baixando atualização… 
 更新已下载并通过 SHA256 校验。\n\n	A atualização foi baixada e passou na verificação SHA256.\n\n
 程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	O programa será reiniciado para concluir a instalação; os arquivos da extensão também serão substituídos (a versão da loja é atualizada automaticamente, 
-开发者模式请在 edge://extensions 重新加载 TurboGet）。	no modo desenvolvedor, recarregue o TurboGet em edge://extensions).
+开发者模式请在 edge://extensions 重新加载 Lensing）。	no modo desenvolvedor, recarregue o Lensing em edge://extensions).
 更新就绪	Atualização pronta
 下载地址	Endereço do download
 粘贴	Colar

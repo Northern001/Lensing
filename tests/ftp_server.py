@@ -36,7 +36,7 @@ class FtpServer:
             threading.Thread(target=self._client, args=(conn,), daemon=True).start()
 
     def _client(self, conn):
-        conn.sendall(b"220 TurboGet test FTP\r\n")
+        conn.sendall(b"220 Lensing test FTP\r\n")
         f = conn.makefile("rb")
         rest = 0
         data_listener = None

@@ -62,7 +62,8 @@ std::wstring ReadLogTail(const std::wstring& path) {
 
 std::wstring FindFfmpeg() {
     wchar_t buf[MAX_PATH];
-    DWORD n = GetEnvironmentVariableW(L"TURBOGET_FFMPEG", buf, MAX_PATH);
+    DWORD n = GetEnvironmentVariableW(L"LENSING_FFMPEG", buf, MAX_PATH);
+    if (n == 0) n = GetEnvironmentVariableW(L"TURBOGET_FFMPEG", buf, MAX_PATH);  // 1.0.x
     if (n > 0 && n < MAX_PATH) {
         std::wstring v(buf, n);
         std::error_code ec;

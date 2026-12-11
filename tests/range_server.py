@@ -1,4 +1,4 @@
-"""Local HTTP test server for TurboGet.
+"""Local HTTP test server for Lensing.
 
 Features used by the test suite:
   * HTTP Range requests (206 + Content-Range), like a real download host

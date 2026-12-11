@@ -1,32 +1,32 @@
-# TurboGet 下载助手 — 隐私政策 / Privacy Policy
+# Lensing 下载助手 — 隐私政策 / Privacy Policy
 
 生效日期：2026-12-10（0.11.2 修订：新增 `cookies` 权限说明）
 
-TurboGet 下载助手（以下简称“扩展”）是桌面下载器 TurboGet 的浏览器桥接扩展。扩展只与你电脑上运行的本机服务通信，不向任何外部服务器发送数据。
+Lensing 下载助手（以下简称“扩展”）是桌面下载器 Lensing 的浏览器桥接扩展。扩展只与你电脑上运行的本机服务通信，不向任何外部服务器发送数据。
 
 ## 1. 扩展处理的数据
 
 | 数据 | 用途 | 存放位置 |
 | :--- | :--- | :--- |
 | 当前标签页的媒体请求 URL（m3u8 / mp4 / m4s / webm / flv 等） | 在弹窗中列出可下载的媒体 | 扩展内存 / `storage.session`（浏览器退出即清空） |
-| 媒体请求的 Referer、User-Agent、Origin、Cookie 请求头 | 让本机 TurboGet 能下载需要防盗链/登录的媒体 | 同上，仅保存在本机 |
-| 目标站点 Cookie（0.11.2 起，`chrome.cookies` 读取，含 HttpOnly） | 提交下载时把当前登录态交给本机 TurboGet，私有页面无需手工复制 Cookie | 仅在提交瞬间读取并发送到 `127.0.0.1`，扩展不落盘 |
+| 媒体请求的 Referer、User-Agent、Origin、Cookie 请求头 | 让本机 Lensing 能下载需要防盗链/登录的媒体 | 同上，仅保存在本机 |
+| 目标站点 Cookie（0.11.2 起，`chrome.cookies` 读取，含 HttpOnly） | 提交下载时把当前登录态交给本机 Lensing，私有页面无需手工复制 Cookie | 仅在提交瞬间读取并发送到 `127.0.0.1`，扩展不落盘 |
 | 扩展设置（API 端口、连接数、分片、是否接管下载等） | 记住用户选择 | `chrome.storage.sync`（由浏览器同步，若用户开启同步） |
-| 任务状态与进度 | 在弹窗/角标显示 | 仅从本机 TurboGet API 读取 |
+| 任务状态与进度 | 在弹窗/角标显示 | 仅从本机 Lensing API 读取 |
 
 **扩展不收集**：浏览历史、账号密码、页面正文、输入内容、地理位置、分析统计或广告标识。扩展不含任何第三方统计 SDK，不向远程服务器发起请求（除加载自身资源外）。
 
 ## 2. 数据如何流动
 
-- 嗅探到的媒体 URL 与请求头**只发送到本机** `http://127.0.0.1:<端口>`（默认 8765）的 TurboGet API。
-- 下载任务由用户本机的 TurboGet 桌面程序执行；文件保存在用户选择的本地目录。
+- 嗅探到的媒体 URL 与请求头**只发送到本机** `http://127.0.0.1:<端口>`（默认 8765）的 Lensing API。
+- 下载任务由用户本机的 Lensing 桌面程序执行；文件保存在用户选择的本地目录。
 - 扩展不会把数据发送到 GitHub、开发者或任何第三方服务器。
 
 ## 3. 数据保留与删除
 
 - 嗅探列表保存在 `storage.session`，浏览器退出、标签页导航或点击弹窗“清空”后清除。
 - 扩展设置保存在 `chrome.storage.sync`，可在扩展设置或卸载扩展时清除。
-- 本机 TurboGet 的任务与文件由用户在桌面程序中管理/删除。
+- 本机 Lensing 的任务与文件由用户在桌面程序中管理/删除。
 
 ## 4. 权限说明
 
@@ -34,14 +34,14 @@ TurboGet 下载助手（以下简称“扩展”）是桌面下载器 TurboGet �
 - `*://*/*`：媒体可能来自任意站点，需要在用户访问的页面上识别媒体；不读取与媒体无关的数据。
 - `scripting` / `activeTab`：在用户点击“检测当前页”时扫描页面 DOM、性能条目与页面提供的播放信息。
 - `tabs`：确定当前标签页并展示其媒体列表。
-- `downloads`：在用户开启“接管浏览器下载”后取消浏览器下载并转交本机 TurboGet。
-- `cookies`（0.11.2）：在用户提交下载时读取目标站点的 Cookie（含 HttpOnly 登录态），只发送到本机 `127.0.0.1` 的 TurboGet；接管前用它调用本机 `/api/probe` 预检，探测失败时保留浏览器下载。
+- `downloads`：在用户开启“接管浏览器下载”后取消浏览器下载并转交本机 Lensing。
+- `cookies`（0.11.2）：在用户提交下载时读取目标站点的 Cookie（含 HttpOnly 登录态），只发送到本机 `127.0.0.1` 的 Lensing；接管前用它调用本机 `/api/probe` 预检，探测失败时保留浏览器下载。
 - `storage`：保存设置与临时媒体列表。
 - `notifications` / `alarms` / `contextMenus`：任务提示、角标刷新与右键菜单。
 
 ## 5. 联系方式
 
-问题或数据删除请求：https://github.com/Northern001/TurboGet/issues
+问题或数据删除请求：https://github.com/Northern001/Lensing/issues
 
 ## 6. 变更
 

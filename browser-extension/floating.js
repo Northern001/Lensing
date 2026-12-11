@@ -1,4 +1,4 @@
-// TurboGet floating pill: follows the largest <video> on the page and hands
+// Lensing floating pill: follows the largest <video> on the page and hands
 // the best sniffed media of this tab to the local app with one click.
 // The pill lives in a shadow root so host page styles cannot disturb it.
 (() => {
@@ -59,9 +59,9 @@
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
       </style>
-      <button class="pill" title="用 TurboGet 下载这个视频">
+      <button class="pill" title="用 Lensing 下载这个视频">
         <svg viewBox="0 0 16 16"><path d="M7.2 1h1.6v8.1l2.8-2.8 1.1 1.1L8 12.1 3.3 7.4l1.1-1.1 2.8 2.8V1zM2 14h12v-2h1.6v2.4c0 .9-.7 1.6-1.6 1.6H2c-.9 0-1.6-.7-1.6-1.6V12H2v2z"/></svg>
-        <span class="lbl">TurboGet</span>
+        <span class="lbl">Lensing</span>
       </button>`;
     btn = shadow.querySelector(".pill");
     label = shadow.querySelector(".lbl");
@@ -129,10 +129,10 @@
     if (label) label.textContent = "提交中…";
     try {
       const r = await chrome.runtime.sendMessage({ type: "tg-panel" });
-      if (r && r.ok) showNotice(`已交给 TurboGet · 任务 #${r.id}`);
-      else showNotice((r && r.error) || "提交失败：请确认 TurboGet 已安装并可运行");
+      if (r && r.ok) showNotice(`已交给 Lensing · 任务 #${r.id}`);
+      else showNotice((r && r.error) || "提交失败：请确认 Lensing 已安装并可运行");
     } catch (e) {
-      showNotice("TurboGet 未连接，请先运行 turboget serve");
+      showNotice("Lensing 未连接，请先运行 lensing serve");
     } finally {
       busy = false;
       btn.classList.remove("busy");

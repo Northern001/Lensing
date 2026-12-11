@@ -5,7 +5,7 @@
 
 namespace tg {
 
-// Locates ffmpeg.exe (TURBOGET_FFMPEG, PATH, or common install dirs).
+// Locates ffmpeg.exe (LENSING_FFMPEG, PATH, or common install dirs).
 // Returns an empty string when not found.
 std::wstring FindFfmpeg();
 

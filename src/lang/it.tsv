@@ -16,7 +16,7 @@
 失败	Non riuscito
 已取消	Annullato
 HTTP 初始化失败：	Inizializzazione HTTP non riuscita:
-TurboGet 下载管理器	TurboGet Gestore download
+Lensing 下载管理器	Lensing Gestore download
 新建下载	Nuovo
 继续	Riprendi
 暂停	Pausa
@@ -44,7 +44,7 @@ TurboGet 下载管理器	TurboGet Gestore download
 退出(&X)	Esci(&X)
 任务(&T)	Attività(&T)
 检查更新(&U)	Verifica aggiornamenti(&U)
-关于 TurboGet(&A)	Informazioni su TurboGet(&A)
+关于 Lensing(&A)	Informazioni su Lensing(&A)
 帮助(&H)	Aiuto(&H)
 请输入以 http:// 或 https:// 开头的地址。	Inserisci un indirizzo che inizi con http:// o https://.
 保存目录不存在。	La cartella di salvataggio non esiste.
@@ -57,9 +57,9 @@ TurboGet 下载管理器	TurboGet Gestore download
 正在下载更新… 0%	Download dell'aggiornamento… 0%
 更新失败	Aggiornamento non riuscito
 扩展文件已随本次更新替换。\n\n	I file dell'estensione sono stati sostituiti con questo aggiornamento.\n\n
-商店版会自动更新；开发者模式请在 edge://extensions 对 TurboGet 点“重新加载”。\n\n	La versione dello Store si aggiorna da sola; in modalità sviluppatore fai clic su “Ricarica” per TurboGet in edge://extensions.\n\n
+商店版会自动更新；开发者模式请在 edge://extensions 对 Lensing 点“重新加载”。\n\n	La versione dello Store si aggiorna da sola; in modalità sviluppatore fai clic su “Ricarica” per Lensing in edge://extensions.\n\n
 现在打开扩展管理页吗？	Aprire ora la pagina di gestione delle estensioni?
-TurboGet 更新完成	TurboGet aggiornato
+Lensing 更新完成	Lensing aggiornato
 显示主窗口	Mostra finestra principale
 检查更新	Verifica aggiornamenti
 退出	Esci
@@ -97,19 +97,19 @@ TurboGet 更新完成	TurboGet aggiornato
 删除任务	Elimina attività
 删除任务和文件	Elimina attività e file
 同时删除已下载的文件和续传状态？	Eliminare anche i file scaricati e lo stato di ripresa?
-TurboGet 下载管理器\n版本 	TurboGet Gestore download\nVersione 
+Lensing 下载管理器\n版本 	Lensing Gestore download\nVersione 
 \n\n多连接分段下载 · 断点续传 · 浏览器接管	\n\nDownload segmentato multi-connessione · Ripresa da punto interrotto · Integrazione browser
 \n平台：Windows 10/11 x64（win64）	\nPiattaforma: Windows 10/11 x64 (win64)
-关于 TurboGet	Informazioni su TurboGet
+关于 Lensing	Informazioni su Lensing
 当前已是最新版本 v	Hai già l'ultima versione v
 发现新版本 v	Nuova versione disponibile v
 （当前 v	(versione attuale v
 \n\n是否现在下载并更新？更新会重启程序，扩展文件也会一起替换。	\n\nVuoi scaricare e installare l'aggiornamento ora? Il programma verrà riavviato e anche i file dell'estensione saranno sostituiti.
-发现 TurboGet 更新	Aggiornamento di TurboGet disponibile
+发现 Lensing 更新	Aggiornamento di Lensing disponibile
 正在下载更新… 	Download dell'aggiornamento… 
 更新已下载并通过 SHA256 校验。\n\n	Aggiornamento scaricato e verificato con SHA256.\n\n
 程序将重启完成安装；扩展文件也会一起替换（商店版自动更新，	Il programma si riavvierà per completare l'installazione; anche i file dell'estensione saranno sostituiti (la versione dello Store si aggiorna da sola,
-开发者模式请在 edge://extensions 重新加载 TurboGet）。	in modalità sviluppatore ricarica TurboGet da edge://extensions).
+开发者模式请在 edge://extensions 重新加载 Lensing）。	in modalità sviluppatore ricarica Lensing da edge://extensions).
 更新就绪	Aggiornamento pronto
 下载地址	Indirizzo di download
 粘贴	Incolla

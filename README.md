@@ -1,14 +1,14 @@
-# TurboGet — Windows 桌面下载管理器
+# Lensing — Windows 桌面下载管理器
 
 **多连接分段加速 · 断点续传 · 浏览器接管 · HLS/网页媒体嗅探 · FTP/FTPS · SOCKS5 · 4K 画质 · 音视频合并 · 站点抓取**
 
-TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。日常双击 `turboget-gui.exe` 即可使用；命令行只用于脚本或无桌面环境。
+Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。日常双击 `lensing-gui.exe` 即可使用；命令行只用于脚本或无桌面环境。
 
-<img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
+<img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.0.0** · Windows 10/11 x64（win64） · C++17 · MIT · 53/53 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **1.0.1** · Windows 10/11 x64（win64） · C++17 · MIT · 53/53 测试通过 · [CHANGELOG](CHANGELOG.md)
 >
-> 1.0 的第一个稳定版：每用户安装包、DPAPI 凭据保护、原子任务/配置写入、跨进程文件名预留。安装包尚未代码签名，SmartScreen 说明见下文。
+> 1.0.1 起更名为 **Lensing**（原名 TurboGet），功能与 1.0.0 相同。1.0 的第一个稳定版收口了四项：每用户安装包、DPAPI 凭据保护、原子任务/配置写入、跨进程文件名预留。安装包尚未代码签名，SmartScreen 说明见下文。
 
 ## 项目背景与目标
 
@@ -38,7 +38,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | HLS/m3u8 视频下载（0.6.0；0.12.0 起分片并发 + 断点续传）：master/media 播放列表、AES-128、fMP4、byte-range；已完成分片保留在 `<输出>.parts`，中断后重跑跳过 | ✅ |
 | DASH/mpd 下载（0.12.0）：静态 MPD，SegmentTemplate（duration/SegmentTimeline、编号与时间模板）、SegmentList、多级 BaseURL；选最高带宽视频+音频轨并发下载，有 ffmpeg 时合并 MP4 | ✅ |
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
-| 站点抓取（GUI 0.18.0，CLI `grab` 0.13.0）：填写起始网址、深度、文件类型与大小上限，按目录整批镜像静态站点；任务带「扫描中/抓取中」、文件进度、速度，可暂停继续、持久化。CLI `turboget grab` 支持 `--accept/--reject/--min-size/--max-size/--any-host` 等完整参数 | ✅ |
+| 站点抓取（GUI 0.18.0，CLI `grab` 0.13.0）：填写起始网址、深度、文件类型与大小上限，按目录整批镜像静态站点；任务带「扫描中/抓取中」、文件进度、速度，可暂停继续、持久化。CLI `lensing grab` 支持 `--accept/--reject/--min-size/--max-size/--any-host` 等完整参数 | ✅ |
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
 | 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
@@ -53,7 +53,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 登录态下载（0.11.2）：扩展自动读取目标站点 Cookie（含 HttpOnly）交给本机；接管前 `/api/probe` 预检，失败保留浏览器下载 | ✅ |
 | API 令牌（0.9.0）：`serve --token` / GUI 设置；扩展弹窗填同值令牌即可继续工作 | ✅ |
 | 动态细分（0.9.0）：队列见底时把剩余大区间折半给空闲连接，缩短短板尾延迟；`tests/bench_report.py` 输出基准矩阵 | ✅ |
-| 网页悬浮浮条（0.10.0；0.10.1 起桌面程序未运行时会自动拉起）：视频角上悬浮「TurboGet」按钮，一键把该标签页最佳嗅探流（含音视频配对）交给本机下载 | ✅ |
+| 网页悬浮浮条（0.10.0；0.10.1 起桌面程序未运行时会自动拉起）：视频角上悬浮「Lensing」按钮，一键把该标签页最佳嗅探流（含音视频配对）交给本机下载 | ✅ |
 | 页面链接批量（0.10.0）：弹窗「列出链接」扫描当前页全部 http(s) 链接，文件类默认勾选，批量提交 | ✅ |
 | 通配符批量（0.10.0）：`img_[001-200].png` 展开成 200 个任务，CLI 与 GUI 批量粘贴都支持 | ✅ |
 | 完成动作（0.10.0）：全部任务完成后关机/睡眠/运行命令（CLI `--on-complete`，GUI 设置） | ✅ |
@@ -63,49 +63,49 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 ## 安装与运行
 
-**环境：** Windows 10/11 x64（win64；构建目标 x86_64-w64-mingw32，Makefile 带 64 位守卫，不支持 32 位 Windows），MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `TURBOGET_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
+**环境：** Windows 10/11 x64（win64；构建目标 x86_64-w64-mingw32，Makefile 带 64 位守卫，不支持 32 位 Windows），MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
 
 ```bash
 # 构建（在项目根目录）
-make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI），均为静态链接
+make            # 生成 lensing-gui.exe（桌面 GUI）与 lensing.exe（CLI），均为静态链接
 
-# 日常使用：直接双击 turboget-gui.exe（下面的 CLI 只用于脚本/无桌面环境）
-./turboget-gui.exe
+# 日常使用：直接双击 lensing-gui.exe（下面的 CLI 只用于脚本/无桌面环境）
+./lensing-gui.exe
 
 # 基本用法
-./turboget.exe <url> [-o 输出文件] [-t 连接数] [-c 分片KiB] [--retries n]
+./lensing.exe <url> [-o 输出文件] [-t 连接数] [-c 分片KiB] [--retries n]
                     [--limit KiB/s] [--proxy host:port] [--cookie "a=b"]
                     [--expect-sha256 hex] [-f] [-q]
 
 # 示例：8 连接、每片 512 KiB 下载
-./turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512 -q
+./lensing.exe https://example.com/big.iso -o big.iso -t 8 -c 512 -q
 
 # 限速 2 MiB/s，走本地代理，并带上站点 Cookie
-./turboget.exe https://example.com/big.iso --limit 2048 --proxy 127.0.0.1:7890 \
+./lensing.exe https://example.com/big.iso --limit 2048 --proxy 127.0.0.1:7890 \
                --cookie "SESSID=abc; theme=dark"
 
 # 自适应连接数：从 1 个连接起步，按吞吐最多加到 8 个
-./turboget.exe https://example.com/big.iso -o big.iso --threads-min 1 --threads-max 8
+./lensing.exe https://example.com/big.iso -o big.iso --threads-min 1 --threads-max 8
 
 # 整站抓取：同站 2 层，只抓 zip/bin，8 KiB 以下的跳过，镜像到 dl/
-./turboget.exe grab https://example.com/downloads/ --depth 2 --accept zip,bin \
+./lensing.exe grab https://example.com/downloads/ --depth 2 --accept zip,bin \
                --min-size 8K --dir dl
 
 # 中断后继续：重新执行完全相同的命令即可
-./turboget.exe https://example.com/big.iso -o big.iso -t 8 -c 512
+./lensing.exe https://example.com/big.iso -o big.iso -t 8 -c 512
 
 # 需要登录/防盗链的站点：附加请求头（可重复）
-./turboget.exe https://example.com/big.iso --header "Referer: https://example.com/" --header "User-Agent: Mozilla/5.0"
+./lensing.exe https://example.com/big.iso --header "Referer: https://example.com/" --header "User-Agent: Mozilla/5.0"
 
 # 检查更新 / 一键更新（Windows）
-./turboget.exe --check-update
-./turboget.exe --update
+./lensing.exe --check-update
+./lensing.exe --update
 
 # 浏览器接管（0.2）：先启动本地 API，再在 Edge/Chrome 加载 browser-extension/
-./turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet
+./lensing.exe serve --port 8765 --dir D:\Downloads\Lensing
 
 # 可选的 serve 级默认值：所有 API 任务限速 / 走代理 / 要求访问令牌
-./turboget.exe serve --limit 4096 --proxy 127.0.0.1:7890 --token mySecret
+./lensing.exe serve --limit 4096 --proxy 127.0.0.1:7890 --token mySecret
 ```
 
 分片默认自动：先下载 256 KiB 采样测速，再从 256 KiB–4 MiB 中选值，并按线程数保证至少约 `2×线程数` 片；
@@ -115,7 +115,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 
 ## 桌面 GUI（0.4 新增）
 
-不想敲命令时，直接双击 `turboget-gui.exe`（0.4.2 起按 Windows 11 风格重做：圆角卡片、Fluent 图标工具条、任务列表）：
+不想敲命令时，直接双击 `lensing-gui.exe`（0.4.2 起按 Windows 11 风格重做：圆角卡片、Fluent 图标工具条、任务列表）：
 
 ![GUI 主界面](docs/screenshots/gui-main.png)
 
@@ -126,7 +126,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **新建下载**：URL、保存目录、连接数（1–32）、分片（自动或 256 KiB–4 MiB 固定）、可选 Referer 与镜像地址（多个镜像用逗号分隔）
 - **站点抓取**（0.18.0）：向导式填写起始网址、深度、文件类型、大小上限与「仅限同站」，开始后像普通任务一样显示扫描/下载进度、速度与状态，可暂停继续（见 [整站抓取](#整站抓取0130-新增0180-起有图形向导)）
 - **任务列表**：文件名、大小、进度条、实时速度、剩余时间（0.5.0）、状态、地址；双击已完成任务打开文件；扩展经 API 发起的任务也显示在同一列表（0.4.5 起）
-- **任务持久化**（0.5.0）：`TurboGet.tasks` 保存全部任务，重启后保留；未完成任务可继续
+- **任务持久化**（0.5.0）：`Lensing.tasks` 保存全部任务，重启后保留；未完成任务可继续
 - **任务详情**（0.5.0）：右键或任务菜单查看 URL/输出/大小/进度/速度/剩余/连接数/分片/耗时/SHA-256/错误，可继续重试、打开文件、复制地址；0.5.1 起每 500 ms 自动刷新
 - **统一并发队列**（0.5.1）：GUI 与扩展任务受同一「同时任务数」限制，多出的任务显示「排队」，结束自动补位；主窗口位置/大小也会记忆
 - **重试分类与失败提示**（0.5.2）：4xx 不盲目重试、429 尊重 Retry-After、5xx/超时指数退避；详情里给出中文处理建议，失败也会弹轻提示
@@ -141,21 +141,21 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
 
-配置保存在 exe 同目录的 `TurboGet.ini`；任务列表持久化在 `TurboGet.tasks`（0.5.0 起，重启保留）；窗口位置/大小也会记忆（0.5.1）。1.0 起这两个文件都改为原子写，API 令牌、含账号的代理地址与 FTP 任务密码用 Windows DPAPI 加密（绑定当前用户；换用户/换机器需重填）。GUI 与扩展任务共享同一「同时任务数」并发队列（0.5.1），多出的任务排队。设为「不限制」时所有任务立即开始，每个任务仍各用自己的连接数。
+配置保存在 exe 同目录的 `Lensing.ini`；任务列表持久化在 `Lensing.tasks`（0.5.0 起，重启保留）；窗口位置/大小也会记忆（0.5.1）。1.0 起这两个文件都改为原子写，API 令牌、含账号的代理地址与 FTP 任务密码用 Windows DPAPI 加密（绑定当前用户；换用户/换机器需重填）。GUI 与扩展任务共享同一「同时任务数」并发队列（0.5.1），多出的任务排队。设为「不限制」时所有任务立即开始，每个任务仍各用自己的连接数。
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `TurboGet-1.0.0-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\TurboGet`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`TurboGet-1.0.0-setup.exe /S /D=D:\Tools\TurboGet`。
+**安装版（推荐）**：运行 `Lensing-1.0.1-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.0.1-setup.exe /S /D=D:\Tools\Lensing`。
 
-**便携版**：`TurboGet-1.0.0-win64.zip` 解压即用。
+**便携版**：`Lensing-1.0.1-win64.zip` 解压即用。
 
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\TurboGet-1.0.0-setup.exe
+Unblock-File .\Lensing-1.0.1-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-1.0.0-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\TurboGet-1.0.0-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.0.1-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.0.1-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -167,7 +167,7 @@ Get-FileHash .\TurboGet-1.0.0-win64.zip -Algorithm SHA256
    右键菜单 / 弹窗 / 下载接管(chrome.downloads)
         |  GET http://127.0.0.1:8765/api/download?url=...
         v
- turboget serve  （只绑 127.0.0.1）
+ lensing serve  （只绑 127.0.0.1）
    任务表 + 每个任务一个 Downloader 线程
    进度回调 / 取消 / SHA-256 / 输出到 --dir
         v
@@ -176,12 +176,12 @@ Get-FileHash .\TurboGet-1.0.0-win64.zip -Algorithm SHA256
 
 **用法：**
 
-1. `turboget.exe serve --port 8765 --dir D:\Downloads\TurboGet`（保持窗口开着）
+1. `lensing.exe serve --port 8765 --dir D:\Downloads\Lensing`（保持窗口开着）
 2. 安装扩展：
    - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装；
    - 现在也可用开发者模式加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；
-   - 商店上传包：`dist/TurboGet-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）
-3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 TurboGet（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）。0.11.2 起扩展提交时会自动带上目标站点在本机的 Cookie（含页面脚本看不到的 HttpOnly 登录态），GitHub `settings/...` 这类私有链接无需手工复制 Cookie；接管前会先用同样的 Cookie 调 `/api/probe` 预检，探测失败就保留浏览器原下载并提示原因，不再出现「取消后才发现下载不了」
+   - 商店上传包：`dist/Lensing-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）
+3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 Lensing（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）。0.11.2 起扩展提交时会自动带上目标站点在本机的 Cookie（含页面脚本看不到的 HttpOnly 登录态），GitHub `settings/...` 这类私有链接无需手工复制 Cookie；接管前会先用同样的 Cookie 调 `/api/probe` 预检，探测失败就保留浏览器原下载并提示原因，不再出现「取消后才发现下载不了」
 
 **控制 API（GET，参数 URL 编码）：**
 
@@ -207,7 +207,7 @@ Get-FileHash .\TurboGet-1.0.0-win64.zip -Algorithm SHA256
 
 ## 界面语言（0.14.0 新增）
 
-设置 →「界面语言」可选 **跟随系统 / 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Français / Español / Português / Русский / Italiano / Polski**（12 种）。选择立即作用于主窗口、菜单、列表头、托盘与提示，已打开的对话框在下次打开时更新；选择写入 `TurboGet.ini` 的 `lang=`（`auto` 跟随 Windows 显示语言）。
+设置 →「界面语言」可选 **跟随系统 / 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Français / Español / Português / Русский / Italiano / Polski**（12 种）。选择立即作用于主窗口、菜单、列表头、托盘与提示，已打开的对话框在下次打开时更新；选择写入 `Lensing.ini` 的 `lang=`（`auto` 跟随 Windows 显示语言）。
 
 - 字符串以中文源串为键：`src/lang/zh-CN.txt` + `src/lang/<code>.tsv`（每行 `源串<TAB>译文`），`py scripts/gen_i18n.py` 生成 `src/i18n.cpp`；新增语言只需补一份 148 行的 TSV
 - 缺项自动回退英文，再回退中文；工具条按钮与列表列宽按实际文字测量，长语言不会被省略号截断
@@ -217,7 +217,7 @@ Get-FileHash .\TurboGet-1.0.0-win64.zip -Algorithm SHA256
 
 下载成功后可以链式执行后处理动作（CLI `--post` 可重复、API `post=`、GUI 设置「下载后处理」逗号分隔）。
 
-GUI 的「新建下载」对话框里有「下载后处理」勾选项（提取音频 / 无损封装 / 转码 / 归档 / 扫描），初始状态来自全局设置，但**只作用于当前任务**：这个视频勾「提取音频」、那个安装包勾「归档」，不用来回改全局设置。选择会写进 `TurboGet.tasks` 的 `post=` 行，重启程序后的续传仍按该任务的选择执行；全部不勾选表示该任务不做后处理。拖放、剪贴板与扩展任务没有逐任务选择，继续使用全局默认。
+GUI 的「新建下载」对话框里有「下载后处理」勾选项（提取音频 / 无损封装 / 转码 / 归档 / 扫描），初始状态来自全局设置，但**只作用于当前任务**：这个视频勾「提取音频」、那个安装包勾「归档」，不用来回改全局设置。选择会写进 `Lensing.tasks` 的 `post=` 行，重启程序后的续传仍按该任务的选择执行；全部不勾选表示该任务不做后处理。拖放、剪贴板与扩展任务没有逐任务选择，继续使用全局默认。
 
 | 动作 | 作用 |
 
@@ -229,7 +229,7 @@ GUI 的「新建下载」对话框里有「下载后处理」勾选项（提取�
 | `archive` | 生成 `<文件>.zip`（Windows 自带 tar，失败回退 PowerShell） |
 | `scan` | Windows Defender 扫描该文件（MpCmdRun；找不到时跳过并提示） |
 
-例子：`turboget.exe <url> --post extract-audio --post archive`。后处理失败不会把下载标成失败，只在任务备注/CLI 中给出警告；已有产物默认跳过，`--force` 可覆盖。API 见 `post=` 参数（`serve --post` 为默认值，GUI 设置里的默认值在程序启动时读取，改完建议重启）；GUI 的任务列表/详情会显示后处理备注。
+例子：`lensing.exe <url> --post extract-audio --post archive`。后处理失败不会把下载标成失败，只在任务备注/CLI 中给出警告；已有产物默认跳过，`--force` 可覆盖。API 见 `post=` 参数（`serve --post` 为默认值，GUI 设置里的默认值在程序启动时读取，改完建议重启）；GUI 的任务列表/详情会显示后处理备注。
 
 ## 整站抓取（0.13.0 新增，0.18.0 起有图形向导）
 
@@ -241,7 +241,7 @@ GUI 工具栏的「站点抓取」（或「任务 → 站点抓取」）打开�
 2. 选择深度：`0` = 只抓起始页里的文件，`1` = 再跟进一层页面（默认），最大 `5`。填文件类型（`pdf,docx,zip`；`*` = 除网页外全部；留空 = 默认文档/音视频/压缩包）和大小上限（如 `50M`，留空不限），按需取消「仅限同站」。
 3. 点「开始抓取」。文件镜像到 `<保存目录>/<主机>/<URL 路径>`；已存在且没有 `.tgstate` 的文件会跳过，暂停/中断的分段文件会续传。
 
-命令行 `turboget grab <url>` 与向导使用同一引擎，从起始页开始广度优先爬取静态 HTML（只解析 `href/src`，不执行 JavaScript），把匹配规则的文件镜像到 `<dir>/<主机>/<URL 路径>`：
+命令行 `lensing grab <url>` 与向导使用同一引擎，从起始页开始广度优先爬取静态 HTML（只解析 `href/src`，不执行 JavaScript），把匹配规则的文件镜像到 `<dir>/<主机>/<URL 路径>`：
 
 | 参数 | 作用 |
 | :--- | :--- |
@@ -255,7 +255,7 @@ GUI 工具栏的「站点抓取」（或「任务 → 站点抓取」）打开�
 
 下载选项（`-t`、`--retries`、`--limit`、`--proxy`、`--cookie`、`--header`、`--user`、`-f`）同样适用于抓取：页面和文件请求都带 Cookie/UA，文件默认带来源页 Referer；每个文件仍用多连接引擎（HLS/DASH 链接也会被自动识别）。已有文件默认跳过，存在 `.tgstate` 时继续断点续传。
 
-例子：`turboget grab https://example.com/docs/ --depth 2 --accept pdf,zip --max-files 50 --dir D:\Downloads\site`
+例子：`lensing grab https://example.com/docs/ --depth 2 --accept pdf,zip --max-files 50 --dir D:\Downloads\site`
 
 限制：只适合服务端渲染的静态站点；单页应用/登录后由 JS 生成的链接抓不到；一次下载一个文件（`-t` 给每个文件多连接），大规模镜像会比较慢。
 
@@ -264,7 +264,7 @@ GUI 工具栏的「站点抓取」（或「任务 → 站点抓取」）打开�
 同一个文件有多个下载地址（镜像/CDN）时，可以用 `--mirror` 把它们一起用上，分段会分散到各个源：
 
 ```powershell
-turboget.exe https://a.example.com/big.iso `
+lensing.exe https://a.example.com/big.iso `
   --mirror https://b.example.com/big.iso `
   --mirror https://c.example.com/big.iso `
   -t 16 -c 512 -o big.iso
@@ -278,16 +278,16 @@ turboget.exe https://a.example.com/big.iso `
 - 已完成的段仍记录在 `<输出>.tgstate`，续传不依赖具体某个镜像
 - 结束时会打印 `Source stats: host ranges/bytes; ...`，方便比较各源贡献
 
-API 用可重复的 `mirror=` 参数；GUI 新建下载里的「镜像（可选，逗号分隔）」输入框同样生效，并随任务写入 `TurboGet.tasks`。只添加你信任的镜像——探测和下载会带上任务的 Referer/Cookie 等请求头。
+API 用可重复的 `mirror=` 参数；GUI 新建下载里的「镜像（可选，逗号分隔）」输入框同样生效，并随任务写入 `Lensing.tasks`。只添加你信任的镜像——探测和下载会带上任务的 Referer/Cookie 等请求头。
 
 ## FTP/FTPS 与 SOCKS5（0.21.0 新增）
 
 **FTP/FTPS** 直接用 URL 或 `--user`：
 
 ```powershell
-turboget.exe ftp://user:pass@ftp.example.com/pub/big.iso -o big.iso
-turboget.exe ftps://user:pass@ftp.example.com/pub/big.iso      # 隐式 TLS（通常 990）
-turboget.exe ftp://ftp.example.com/pub/big.iso --user user:pass
+lensing.exe ftp://user:pass@ftp.example.com/pub/big.iso -o big.iso
+lensing.exe ftps://user:pass@ftp.example.com/pub/big.iso      # 隐式 TLS（通常 990）
+lensing.exe ftp://ftp.example.com/pub/big.iso --user user:pass
 ```
 
 - 被动模式（PASV/EPSV）、`SIZE` 探测总长、`REST` 断点续传、`--limit` 限速、完成后的 SHA-256 与普通任务一致；暂停/取消后继续会接着下，不会从头重来
@@ -298,11 +298,11 @@ turboget.exe ftp://ftp.example.com/pub/big.iso --user user:pass
 **SOCKS5** 不改变下载引擎：
 
 ```powershell
-turboget.exe https://example.com/big.iso --proxy socks5://127.0.0.1:1080
-turboget.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:1080
+lensing.exe https://example.com/big.iso --proxy socks5://127.0.0.1:1080
+lensing.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:1080
 ```
 
-- WinHTTP 不支持 SOCKS，TurboGet 会在 `127.0.0.1` 起一个随机端口的本地 CONNECT 桥，把 WinHTTP 的 HTTP 请求与 HTTPS CONNECT 隧道转进 SOCKS5；HTTPS 的 TLS 是端到端协商，桥看不到明文
+- WinHTTP 不支持 SOCKS，Lensing 会在 `127.0.0.1` 起一个随机端口的本地 CONNECT 桥，把 WinHTTP 的 HTTP 请求与 HTTPS CONNECT 隧道转进 SOCKS5；HTTPS 的 TLS 是端到端协商，桥看不到明文
 - 域名交给代理解析（`socks5h` 语义），本机不做 DNS；只有代理服务器地址本身需要本机解析
 - 桥只监听回环、随进程退出关闭；GUI 设置里的代理填 `socks5://主机:端口`（改动需重启），API `serve --proxy` 同样接受
 - 注意：WinHTTP 会对回环目标（`127.0.0.1`/`localhost`）自动绕过代理，本机服务测试看起来像“没走代理”，真实远端地址不受影响
@@ -462,7 +462,7 @@ py tests/run_tests.py
 
 ## 版本与路线图
 
-版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（Makefile 通过 `-DTG_VERSION` 注入，程序横幅与 User-Agent 自动一致）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版，接口与行为以现有 53 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名与跨平台属于 1.x。
+版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（Makefile 通过 `-DTG_VERSION` 注入，程序横幅与 User-Agent 自动一致）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing），接口与行为以现有 53 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名与跨平台属于 1.x。
 
 完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。长期产品线与「一个 Core + 多种单体」的架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -516,6 +516,7 @@ py tests/run_tests.py
 | 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
 | 0.21.0（已完成） | FTP/FTPS（系统 curl、PASV/REST/限速）与 SOCKS5 回环 CONNECT 桥；FTP 半截续传；API resume；12 语言代理提示 |
 | 0.22（已完成） | 大作业报告/演示重做到 0.21：架构/算法/基准/截图/AI 声明；docx+PDF 与 12 页 PPT |
+| 1.0.1（已完成） | 更名 Lensing：可执行文件/命令/安装目录/扩展 host 改名，旧 `TurboGet.ini`/`TurboGet.tasks` 自动迁移；功能与 1.0.0 相同 |
 | 1.0.0（已完成） | Windows 单机稳定版：NSIS 每用户安装包、DPAPI 凭据、任务/配置原子写、跨进程文件名预留；安装包未签名 |
 | 1.x | Core 服务化 + SQLite/JSON-RPC；代码签名与 winget/Store；WebDAV/SFTP、原生分段 FTP；跨平台 |
 
@@ -525,7 +526,7 @@ py tests/run_tests.py
 - **HLS/DASH 续传边界：** 0.12.0 起 HLS 分片与 DASH 分片都并发下载并支持续传（已完成分片在 `<输出>.parts`，重跑跳过）；但直播 HLS、动态 MPD（`type=dynamic`）、DRM/ContentProtection、DASH SegmentBase/on-demand 与多 Period 暂不支持；播放列表/清单发生变化（分片数、总时长等）会自动重新下载。普通文件任务仍用 `.tgstate` 续传（0.9.0 起带 ETag/If-Range 校验）。
 - **SOCKS5：** 0.21.0 起可用 `--proxy socks5://[user:pass@]host:port`。WinHTTP 本身不支持 SOCKS，实现是 127.0.0.1 上的回环 CONNECT 桥；WinHTTP 对回环目标会自动绕过代理。FTP/FTPS 由 curl 直接走 SOCKS5。
 - **FTP/FTPS：** 复用系统 `curl.exe`，只支持被动模式；FTP 本身是单流，`-t` 无效；隐式 FTPS（`ftps://`）可用，显式 `AUTH TLS` 升级暂未暴露；FTP 续传依赖服务器的 `REST`/`SIZE` 支持（不支持时重建失败会从头重下一次）。
-- **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 TurboGet（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
+- **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 Lensing（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
 - **界面语言：** GUI 提供 12 种语言并可跟随系统；阿拉伯语/希伯来语等 RTL 语言与 CLI 本地化未做；翻译表在 `src/lang/*.tsv`，修正后运行 `py scripts/gen_i18n.py`。
 - **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` / `http://host:port`，0.21.0 起支持 `socks5://[user:pass@]host:port`（GUI 设置同样填写，改动需重启）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
@@ -535,7 +536,7 @@ py tests/run_tests.py
 ## 目录结构
 
 ```text
-TurboGet/
+Lensing/
 ├── src/
 │   ├── main.cpp          # CLI 解析、serve 子命令、结果汇总
 │   ├── gui.cpp           # 原生 Win32 桌面 GUI（主窗口/新建下载/设置/托盘）
@@ -543,7 +544,7 @@ TurboGet/
 │   ├── postprocess.cpp/h # 下载后处理：ffmpeg 提取/remux/转码、zip、Defender 扫描
 │   ├── lang/             # 翻译表：zh-CN.txt + 11 份 <code>.tsv（gen_i18n.py 生成 i18n.cpp）
 │   ├── app.ico           # 程序图标（多尺寸）
-│   ├── turboget.rc       # 资源脚本（图标）
+│   ├── lensing.rc       # 资源脚本（图标）
 │   ├── http_client.cpp/h # WinHTTP 后端：探针、Range GET、流式 GET、自定义头
 │   ├── socks_bridge.cpp/h# SOCKS5 → 回环 HTTP CONNECT 桥（HTTP/HTTPS 走 SOCKS5）
 │   ├── secret.cpp/h      # Windows DPAPI 凭据保护（令牌/代理/FTP 密码）
@@ -576,7 +577,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（1.0.0）
+├── VERSION               # 版本号单一来源（1.0.1）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

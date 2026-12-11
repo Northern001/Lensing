@@ -1,4 +1,4 @@
-# TurboGet — Windows 桌面下载管理器
+# Lensing — Windows 桌面下载管理器
 
 CS101 课程大作业 · 2026 年秋季学期
 
@@ -7,17 +7,17 @@ CS101 课程大作业 · 2026 年秋季学期
 | 姓名 | Northern001 |
 | 院系 | （课程提交时填写） |
 | 学号 | （课程提交时填写） |
-| 项目名称 | TurboGet — 多连接分段下载器与桌面下载管理器 |
-| GitHub 仓库 | https://github.com/Northern001/TurboGet |
-| 提交版本 | v1.0.0（main 分支，tag `v1.0.0`） |
+| 项目名称 | Lensing — 多连接分段下载器与桌面下载管理器 |
+| GitHub 仓库 | https://github.com/Northern001/Lensing |
+| 提交版本 | v1.0.1（main 分支，tag `v1.0.1`；1.0.1 由 TurboGet 更名 Lensing，功能与 1.0.0 相同） |
 | 发布日期 | 2026-12-11 |
 | 运行平台 | Windows 10/11 x64（win64） |
 
 ## 摘要
 
-浏览器和普通下载工具通常只用一条连接下载文件。很多站点会按连接限速，单连接下载大文件时无法用满带宽；一旦中断，还要从头再来。TurboGet 用 C++17 实现了一个 Windows 桌面下载管理器：先探测服务器能力，再把文件切成字节区间，由多个连接并行下载，完成后合并并校验；已完成的分片写入状态日志，中断后继续，不重复下载。
+浏览器和普通下载工具通常只用一条连接下载文件。很多站点会按连接限速，单连接下载大文件时无法用满带宽；一旦中断，还要从头再来。Lensing 用 C++17 实现了一个 Windows 桌面下载管理器：先探测服务器能力，再把文件切成字节区间，由多个连接并行下载，完成后合并并校验；已完成的分片写入状态日志，中断后继续，不重复下载。
 
-在分段引擎之上，项目逐步扩展出 HLS/DASH 分片下载、FTP/FTPS、SOCKS5、多源镜像调度、整站抓取、下载后处理、浏览器接管、本地控制 API、12 种界面语言和原生 Win32 图形界面。1.0.0 收口了四个硬门槛：每用户安装包、DPAPI 凭据保护、任务/配置原子写、跨进程文件名预留。当前版本 v1.0.0 包含约 1.65 万行 C++ 代码；53 个端到端用例全部通过；在服务器每连接限速 2 MiB/s 的 16 MiB 基准中，8 连接相对单连接加速约 7.4 倍。
+在分段引擎之上，项目逐步扩展出 HLS/DASH 分片下载、FTP/FTPS、SOCKS5、多源镜像调度、整站抓取、下载后处理、浏览器接管、本地控制 API、12 种界面语言和原生 Win32 图形界面。1.0 收口了四个硬门槛：每用户安装包、DPAPI 凭据保护、任务/配置原子写、跨进程文件名预留。当前版本 v1.0.1（由 TurboGet 更名 Lensing，功能与 1.0.0 相同）包含约 1.65 万行 C++ 代码；53 个端到端用例全部通过；在服务器每连接限速 2 MiB/s 的 16 MiB 基准中，8 连接相对单连接加速约 7.4 倍。
 
 本文不只描述“做了什么”，也讨论“为什么这样做”：分段与调度的数据结构、续传正确性、镜像与自适应策略、API 安全边界，以及从单机 GUI 演进为“一个 Core + 多个独立单体”的长期架构判断。
 
@@ -40,7 +40,7 @@ CS101 课程大作业 · 2026 年秋季学期
 
 ### 1.3 范围与非目标
 
-项目只做“通用文件与开放媒体”的下载：不支持 DRM、不破解付费内容、不做直播流录制，也不在当前阶段实现 BitTorrent。Windows 是唯一目标平台，原因是网络层使用系统 WinHTTP、GUI 使用 Win32；跨平台需要重写网络后端，放在长期路线中评估。0.x 历史版本带 `-demo` 后缀；1.0.0 起为 Windows 单机稳定版，签名、Core 服务化与跨平台留给 1.x。
+项目只做“通用文件与开放媒体”的下载：不支持 DRM、不破解付费内容、不做直播流录制，也不在当前阶段实现 BitTorrent。Windows 是唯一目标平台，原因是网络层使用系统 WinHTTP、GUI 使用 Win32；跨平台需要重写网络后端，放在长期路线中评估。0.x 历史版本带 `-demo` 后缀；1.0.0 起为 Windows 单机稳定版（1.0.1 更名 Lensing），签名、Core 服务化与跨平台留给 1.x。
 
 ## 二、功能总览
 
@@ -72,7 +72,7 @@ CS101 课程大作业 · 2026 年秋季学期
 
 ![architecture](docs/screenshots/architecture.png)
 
-图 1 TurboGet 总体架构（v1.0.0）
+图 1 Lensing 总体架构（v1.0.1）
 
 架构分为四层。客户端层只描述“要下载什么”，不实现下载逻辑；任务与调度层决定“怎么切、谁来下、失败怎么办”；协议适配层只负责“把字节取回来”；状态与系统层负责续传、持久化、后处理与发布。这样的分层不是形式上的，它让同一个引擎可以同时服务桌面 GUI、命令行、浏览器扩展和本地 API。
 
@@ -163,9 +163,9 @@ GUI 使用原生 Win32，自绘任务行、按钮、状态栏和完成提示；D
 
 ### 5.3 1.0 收口：安装包、凭据与原子写
 
-1.0.0 不再增加协议，而是补齐“敢交给别人用”的四件事。**安装包**用 NSIS 做成每用户安装：默认装到 `%LOCALAPPDATA%\Programs\TurboGet`，不需要管理员；开始菜单快捷方式、可选桌面图标、标准卸载项；静默安装 `/S`，升级覆盖程序但保留 `TurboGet.ini` / `TurboGet.tasks`，卸载默认保留数据、只有交互确认才删除。**凭据**方面，`TurboGet.ini` 的 API 令牌与含账号的代理地址、`TurboGet.tasks` 里的 FTP 密码改用 Windows DPAPI（当前用户）加密；任务文件只写 `ftp://user@host/...`，完整 URL 放进 `urlsecret=dpapi:…`，重启时解密恢复。它绑定当前 Windows 用户，换用户/换机器必须重填，这是有意的取舍。
+1.0.0 不再增加协议，而是补齐“敢交给别人用”的四件事。**安装包**用 NSIS 做成每用户安装：默认装到 `%LOCALAPPDATA%\Programs\Lensing`，不需要管理员；开始菜单快捷方式、可选桌面图标、标准卸载项；静默安装 `/S`，升级覆盖程序但保留 `Lensing.ini` / `Lensing.tasks`，卸载默认保留数据、只有交互确认才删除。**凭据**方面，`Lensing.ini` 的 API 令牌与含账号的代理地址、`Lensing.tasks` 里的 FTP 密码改用 Windows DPAPI（当前用户）加密；任务文件只写 `ftp://user@host/...`，完整 URL 放进 `urlsecret=dpapi:…`，重启时解密恢复。它绑定当前 Windows 用户，换用户/换机器必须重填，这是有意的取舍。
 
-**原子写**覆盖任务列表、配置与 `.tgstate` 头：先写同目录临时文件，`FlushFileBuffers` 落盘，再用 `MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH)` 替换；写到一半崩溃/断电只会留下旧文件，不会留下半个任务表或半个状态头。**跨进程文件名**用 `%TEMP%\TurboGet-locks` 的锁文件（`FILE_FLAG_DELETE_ON_CLOSE`，进程退出自动释放，孤儿锁 1 小时后清理）；GUI 与独立 `serve` 同时下载同名文件会自动编号，CLI 新增 `--auto-rename`。最后，安装包**尚未代码签名**，SmartScreen 仍可能提示“未知发布者”；1.0.0 是“未签名稳定版”，签名与 Store 留给 1.x。
+**原子写**覆盖任务列表、配置与 `.tgstate` 头：先写同目录临时文件，`FlushFileBuffers` 落盘，再用 `MoveFileEx(REPLACE_EXISTING | WRITE_THROUGH)` 替换；写到一半崩溃/断电只会留下旧文件，不会留下半个任务表或半个状态头。**跨进程文件名**用 `%TEMP%\Lensing-locks` 的锁文件（`FILE_FLAG_DELETE_ON_CLOSE`，进程退出自动释放，孤儿锁 1 小时后清理）；GUI 与独立 `serve` 同时下载同名文件会自动编号，CLI 新增 `--auto-rename`。最后，安装包**尚未代码签名**，SmartScreen 仍可能提示“未知发布者”；1.0.0 是“未签名稳定版”，签名与 Store 留给 1.x。
 
 ### 5.4 国际化与持续交付
 
@@ -229,14 +229,14 @@ GUI 侧另做了人工与脚本化的端到端验证：新建/暂停/继续/重�
 
 ## 八、成果与使用方式
 
-日常使用直接双击 `turboget-gui.exe`：新建下载、拖拽链接、剪贴板监视或浏览器扩展提交；任务在列表中显示进度、速度、剩余时间与状态，可暂停继续、重下、打开文件/目录。命令行用于脚本：
+日常使用直接双击 `lensing-gui.exe`：新建下载、拖拽链接、剪贴板监视或浏览器扩展提交；任务在列表中显示进度、速度、剩余时间与状态，可暂停继续、重下、打开文件/目录。命令行用于脚本：
 
 ```text
-turboget <url> [-o 输出] [-t 连接数] [-c 分片KiB] [--mirror 镜像]
+lensing <url> [-o 输出] [-t 连接数] [-c 分片KiB] [--mirror 镜像]
               [--limit KiB/s] [--proxy host:port|socks5://host:port]
               [--post extract-audio|remux:mkv|archive|scan]
-turboget grab <url> [--depth n] [--accept pdf,zip] [--dir 目录]
-turboget serve [--port 8765] [--token 令牌]
+lensing grab <url> [--depth n] [--accept pdf,zip] [--dir 目录]
+lensing serve [--port 8765] [--token 令牌]
 ```
 
 退出码：0 成功；1 本地错误；2 输出/状态冲突（`--force` 覆盖）；3 哈希不匹配；5 网络/服务器错误；6 媒体错误；130 被中断（重跑可续传）。FTP/FTPS 使用 `ftp://`、`ftps://`，凭据可写在 URL 或 `--user`；SOCKS5 使用 `--proxy socks5://[user:pass@]host:port`。
@@ -289,4 +289,4 @@ turboget serve [--port 8765] [--token 令牌]
           工具，未复用现成下载器源码。
 ```
 
-完整源代码、测试与说明见 https://github.com/Northern001/TurboGet ；版本记录见 `CHANGELOG.md`，当前状态与路线见 `STATUS.md`、`ROADMAP.md`、`docs/SUITE.md`。
+完整源代码、测试与说明见 https://github.com/Northern001/Lensing ；版本记录见 `CHANGELOG.md`，当前状态与路线见 `STATUS.md`、`ROADMAP.md`、`docs/SUITE.md`。

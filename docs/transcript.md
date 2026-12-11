@@ -3,17 +3,17 @@
 ## 1. 分段下载（支持 Range）
 
 ```text
-D:\...\TurboGet> turboget.exe http://127.0.0.1:18080/demo.bin -o demo.bin -t 8 -c 512
-[TurboGet] 0.3-demo - segmented downloader
-[TurboGet] URL: http://127.0.0.1:18080/demo.bin
-[TurboGet] Server: HTTP 206, ranges supported, size 64.00 MB
-[TurboGet] Plan: 128 chunks x 512.00 KB, 8 connections
+D:\...\Lensing> lensing.exe http://127.0.0.1:18080/demo.bin -o demo.bin -t 8 -c 512
+[Lensing] 0.3-demo - segmented downloader
+[Lensing] URL: http://127.0.0.1:18080/demo.bin
+[Lensing] Server: HTTP 206, ranges supported, size 64.00 MB
+[Lensing] Plan: 128 chunks x 512.00 KB, 8 connections
 [########>---------------]  39.8%  25.50 MB/64.00 MB  5.94 MB/s  ETA 00:06
 ...
 [########################] 100.0%  64.00 MB/64.00 MB  2.33 MB/s  ETA 00:00
-[TurboGet] Saved: tests\_real\demo_out.bin
-[TurboGet] Size: 67108864 bytes (64.00 MB)
-[TurboGet] Time: 15.84 s, average 4.04 MB/s
+[Lensing] Saved: tests\_real\demo_out.bin
+[Lensing] Size: 67108864 bytes (64.00 MB)
+[Lensing] Time: 15.84 s, average 4.04 MB/s
 SHA-256: 8cd76ae82d3b08de5725fa16e69db374fbf985bfacf7b3dfa25e1f5735e200ca
 ```
 
@@ -21,12 +21,12 @@ SHA-256: 8cd76ae82d3b08de5725fa16e69db374fbf985bfacf7b3dfa25e1f5735e200ca
 
 ```text
 # 第一次运行中按 Ctrl+C
-[TurboGet] ERROR: interrupted; re-run the same command to resume
+[Lensing] ERROR: interrupted; re-run the same command to resume
 
 # 重新执行完全相同的命令
-[TurboGet] Server: HTTP 206, ranges supported, size 64.00 MB
-[TurboGet] Plan: 128 chunks x 512.00 KB, 8 connections
-[TurboGet] Resume: 41/128 chunks already complete (20.50 MB)
+[Lensing] Server: HTTP 206, ranges supported, size 64.00 MB
+[Lensing] Plan: 128 chunks x 512.00 KB, 8 connections
+[Lensing] Resume: 41/128 chunks already complete (20.50 MB)
 ...
 SHA-256: ...
 ```
@@ -35,32 +35,32 @@ SHA-256: ...
 
 ```text
 # 服务器返回 Content-Disposition: attachment; filename="报告 2026.bin"
-[TurboGet] Server: HTTP 206, ranges supported, size 2.00 MB
-[TurboGet] File: D:\Downloads\报告 2026.bin
+[Lensing] Server: HTTP 206, ranges supported, size 2.00 MB
+[Lensing] File: D:\Downloads\报告 2026.bin
 ...
-[TurboGet] Saved: D:\Downloads\报告 2026.bin
+[Lensing] Saved: D:\Downloads\报告 2026.bin
 ```
 
 ## 4. 服务器不支持 Range（回退）
 
 ```text
-[TurboGet] Server: HTTP 200, ranges not supported, size 8.00 MB
-[TurboGet] Fallback: byte ranges unavailable; using one connection (no resume).
+[Lensing] Server: HTTP 200, ranges not supported, size 8.00 MB
+[Lensing] Fallback: byte ranges unavailable; using one connection (no resume).
 ...
-[TurboGet] Time: 3.21 s, average 2.49 MB/s
+[Lensing] Time: 3.21 s, average 2.49 MB/s
 ```
 
 ## 5. 浏览器接管：serve + 扩展
 
 ```text
-D:\...\TurboGet> turboget.exe serve --port 8765 --dir tests\_real\api_out
-[TurboGet] 0.3-demo - local API server (browser integration)
-[TurboGet] Listening on http://127.0.0.1:8765 (loopback only)
-[TurboGet] Download dir: tests\_real\api_out
-[TurboGet] Ctrl+C to stop.
-[TurboGet] Server: HTTP 206, ranges supported, size 2.00 MB
-[TurboGet] File: tests\_real\api_out\small.bin
-[TurboGet] Plan: 4 chunks x 512.00 KB, 4 connections
+D:\...\Lensing> lensing.exe serve --port 8765 --dir tests\_real\api_out
+[Lensing] 0.3-demo - local API server (browser integration)
+[Lensing] Listening on http://127.0.0.1:8765 (loopback only)
+[Lensing] Download dir: tests\_real\api_out
+[Lensing] Ctrl+C to stop.
+[Lensing] Server: HTTP 206, ranges supported, size 2.00 MB
+[Lensing] File: tests\_real\api_out\small.bin
+[Lensing] Plan: 4 chunks x 512.00 KB, 4 connections
 [api] task 1 done: http://127.0.0.1:18080/small.bin
 ```
 
@@ -78,7 +78,7 @@ GET /api/tasks/1
 ## 6. 自动化测试
 
 ```text
-D:\...\TurboGet> py tests/run_tests.py
+D:\...\Lensing> py tests/run_tests.py
 [PASS] basic segmented (8 MiB, 4 conns)             0.58s
 [PASS] single connection (4 MiB)                    0.56s
 [PASS] interrupt + resume + torn state line         2.28s
