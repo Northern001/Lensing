@@ -148,3 +148,4 @@ API 令牌	API token
 界面语言	Interface language
 界面缩放	UI scale
 界面缩放将在重启程序后生效。	UI scale will take effect after a restart.
+下载后处理	Post-processing

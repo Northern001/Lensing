@@ -167,6 +167,7 @@ const Tr kZhTW[] = {
     {L"界面语言", L"介面語言"},
     {L"界面缩放", L"介面縮放"},
     {L"界面缩放将在重启程序后生效。", L"介面縮放將在重新啟動程式後生效。"},
+    {L"下载后处理", L"下載後處理"},
     {nullptr, nullptr},
 };
 
@@ -321,6 +322,7 @@ const Tr kEn[] = {
     {L"界面语言", L"Interface language"},
     {L"界面缩放", L"UI scale"},
     {L"界面缩放将在重启程序后生效。", L"UI scale will take effect after a restart."},
+    {L"下载后处理", L"Post-processing"},
     {nullptr, nullptr},
 };
 
@@ -475,6 +477,7 @@ const Tr kJa[] = {
     {L"界面语言", L"表示言語"},
     {L"界面缩放", L"表示スケール"},
     {L"界面缩放将在重启程序后生效。", L"表示スケールは再起動後に反映されます。"},
+    {L"下载后处理", L"ダウンロード後の処理"},
     {nullptr, nullptr},
 };
 
@@ -629,6 +632,7 @@ const Tr kKo[] = {
     {L"界面语言", L"인터페이스 언어"},
     {L"界面缩放", L"화면 배율"},
     {L"界面缩放将在重启程序后生效。", L"화면 배율은 프로그램을 다시 시작한 후 적용됩니다."},
+    {L"下载后处理", L"다운로드 후 처리"},
     {nullptr, nullptr},
 };
 
@@ -783,6 +787,7 @@ const Tr kDe[] = {
     {L"界面语言", L"Sprache"},
     {L"界面缩放", L"Skalierung"},
     {L"界面缩放将在重启程序后生效。", L"Die Skalierung wird nach einem Neustart wirksam."},
+    {L"下载后处理", L"Nachbearbeitung"},
     {nullptr, nullptr},
 };
 
@@ -937,6 +942,7 @@ const Tr kFr[] = {
     {L"界面语言", L"Langue"},
     {L"界面缩放", L"Échelle"},
     {L"界面缩放将在重启程序后生效。", L"L’échelle prendra effet après redémarrage."},
+    {L"下载后处理", L"Post-traitement"},
     {nullptr, nullptr},
 };
 
@@ -1091,6 +1097,7 @@ const Tr kEs[] = {
     {L"界面语言", L"Idioma"},
     {L"界面缩放", L"Escala"},
     {L"界面缩放将在重启程序后生效。", L"La escala se aplicará al reiniciar."},
+    {L"下载后处理", L"Posprocesamiento"},
     {nullptr, nullptr},
 };
 
@@ -1245,6 +1252,7 @@ const Tr kPt[] = {
     {L"界面语言", L"Idioma"},
     {L"界面缩放", L"Escala"},
     {L"界面缩放将在重启程序后生效。", L"A escala será aplicada após reiniciar."},
+    {L"下载后处理", L"Pós-processamento"},
     {nullptr, nullptr},
 };
 
@@ -1399,6 +1407,7 @@ const Tr kRu[] = {
     {L"界面语言", L"Язык интерфейса"},
     {L"界面缩放", L"Масштаб"},
     {L"界面缩放将在重启程序后生效。", L"Масштаб применится после перезапуска."},
+    {L"下载后处理", L"Обработка после загрузки"},
     {nullptr, nullptr},
 };
 
@@ -1553,6 +1562,7 @@ const Tr kIt[] = {
     {L"界面语言", L"Lingua"},
     {L"界面缩放", L"Scala"},
     {L"界面缩放将在重启程序后生效。", L"La scala sarà applicata dopo il riavvio."},
+    {L"下载后处理", L"Post-elaborazione"},
     {nullptr, nullptr},
 };
 
@@ -1707,6 +1717,7 @@ const Tr kPl[] = {
     {L"界面语言", L"Język"},
     {L"界面缩放", L"Skala"},
     {L"界面缩放将在重启程序后生效。", L"Skala zostanie zastosowana po ponownym uruchomieniu."},
+    {L"下载后处理", L"Przetwarzanie po pobraniu"},
     {nullptr, nullptr},
 };
 

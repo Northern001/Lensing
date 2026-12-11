@@ -27,6 +27,7 @@
 #include "downloader.h"
 #include "http_client.h"
 #include "i18n.h"
+#include "postprocess.h"
 #include "util.h"
 #include "d2d_util.h"
 #include "native_host.h"
@@ -138,6 +139,7 @@ struct Config {
     std::wstring dir;
     std::wstring lang = L"auto";  // "auto" or zh-CN/en/zh-TW/ja/ko/de/fr/es/pt/ru/it/pl
     int uiScale = 0;  // 0 = follow system DPI; otherwise 100/125/150 percent
+    std::wstring post;  // comma-separated post actions (extract-audio, archive, ...)
     int threads = 8;
     int maxConcurrent = 3;
     bool apiEnabled = true;
@@ -169,6 +171,33 @@ std::wstring TrimW(std::wstring s) {
     size_t b = s.find_last_not_of(L" \t\r\n");
     if (a == std::wstring::npos) return L"";
     return s.substr(a, b - a + 1);
+}
+
+// "extract-audio, remux:mkv, archive" -> parsed actions (invalid tokens are
+// ignored; the post-processing engine reports them when they fail to run).
+std::vector<tg::PostAction> ParsePostList(const std::wstring& text) {
+    std::vector<tg::PostAction> out;
+    const std::string s = util::W2U8(text);
+    std::string cur;
+    auto flush = [&]() {
+        size_t a = cur.find_first_not_of(" \t\r\n");
+        size_t b = cur.find_last_not_of(" \t\r\n");
+        if (a != std::string::npos) {
+            tg::PostAction action;
+            std::string err;
+            if (tg::ParsePostAction(cur.substr(a, b - a + 1), action, err))
+                out.push_back(action);
+        }
+        cur.clear();
+    };
+    for (char c : s) {
+        if (c == ',' || c == ';')
+            flush();
+        else
+            cur += c;
+    }
+    flush();
+    return out;
 }
 
 bool IsHttpUrlW(const std::wstring& s) {
@@ -274,6 +303,7 @@ Config LoadConfig() {
         if (key == "dir") c.dir = util::U82W(val);
         else if (key == "lang") c.lang = util::U82W(val);
         else if (key == "uiScale") c.uiScale = atoi(val.c_str());
+        else if (key == "post") c.post = util::U82W(val);
         else if (key == "threads") c.threads = std::max(1, std::min(32, atoi(val.c_str())));
         else if (key == "maxConcurrent") c.maxConcurrent = std::max(0, std::min(10, atoi(val.c_str())));
         else if (key == "apiEnabled") c.apiEnabled = val == "1";
@@ -299,6 +329,8 @@ void SaveConfig(const Config& c) {
     if (!out) return;
     out << "dir=" << util::W2U8(c.dir) << "\n";
     out << "lang=" << util::W2U8(c.lang) << "\n";
+    out << "uiScale=" << c.uiScale << "\n";
+    out << "post=" << util::W2U8(c.post) << "\n";
     out << "threads=" << c.threads << "\n";
     out << "maxConcurrent=" << c.maxConcurrent << "\n";
     out << "apiEnabled=" << (c.apiEnabled ? 1 : 0) << "\n";
@@ -1214,6 +1246,7 @@ void App::StartApiServer() {
     so.queueExternally = true;
     so.token = cfg_.apiToken;
     so.limitBytesPerSec = (uint64_t)cfg_.limitKiB * 1024;
+    so.postActions = ParsePostList(cfg_.post);
     apiHandle_ = tg::StartApiServer(apiHttp_, so);
 }
 
@@ -1467,8 +1500,15 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     }
     HWND hwnd = hwnd_;
     int id = t->id;
-    std::thread([t, dl, hwnd, id]() {
+    std::vector<tg::PostAction> posts = ParsePostList(cfg_.post);
+    std::thread([t, dl, hwnd, id, posts]() {
         tg::DownloadResult r = dl->Run();
+        std::wstring postMessage;
+        if (r.ok && !posts.empty() && !r.outputPath.empty()) {
+            tg::PostOutcome po = tg::RunPostActions(posts, r.outputPath, false);
+            std::string postText = tg::JoinPostOutcome(po);
+            if (!postText.empty()) postMessage = util::U82W(postText);
+        }
         {
             std::lock_guard<std::mutex> lk(t->mtx);
             t->dl.reset();
@@ -1479,7 +1519,7 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
                 t->done.store(sz);
                 t->total.store(sz);
                 t->seconds = r.seconds;
-                t->message.clear();
+                t->message = postMessage;
                 t->sha = util::U82W(r.sha256Hex);
             } else if (r.cancelled) {
                 t->state.store(TS_PAUSED);
@@ -3275,7 +3315,7 @@ struct SettingsDlgData {
     HWND chkNotify = nullptr;
     HWND eProxy = nullptr, eLimit = nullptr, eToken = nullptr;
     HWND cOnComplete = nullptr, eOnComplete = nullptr;
-    HWND cLang = nullptr, cScale = nullptr;
+    HWND cLang = nullptr, cScale = nullptr, ePost = nullptr;
     HFONT font = nullptr;
 };
 
@@ -3418,10 +3458,15 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             label(T(L"代理填 host:port（留空用系统代理）；端口/开关/代理改动需重启生效"), 16, 462,
                   600);
 
-            label(T(L"界面语言"), 16, 500, 160);
+            label(T(L"下载后处理"), 16, 500, 110);
+            d->ePost = edit(2117, 130, 496, 490, d->cfg.post);
+            SendMessageW(d->ePost, 0x1501 /*EM_SETCUEBANNER*/, TRUE,
+                         (LPARAM)L"extract-audio, remux:mkv, archive, scan");
+
+            label(T(L"界面语言"), 16, 540, 160);
             d->cLang = CreateWindowExW(0, L"COMBOBOX", L"",
                                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-                                       S(180), S(496), S(220), S(400), h, (HMENU)2115, inst,
+                                       S(180), S(536), S(220), S(400), h, (HMENU)2115, inst,
                                        nullptr);
             SendMessageW(d->cLang, WM_SETFONT, (WPARAM)d->font, TRUE);
             SendMessageW(d->cLang, CB_ADDSTRING, 0, (LPARAM)T(L"跟随系统"));
@@ -3435,10 +3480,10 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 SendMessageW(d->cLang, CB_SETCURSEL, sel, 0);
             }
 
-            label(T(L"界面缩放"), 420, 500, 100);
+            label(T(L"界面缩放"), 420, 540, 100);
             d->cScale = CreateWindowExW(0, L"COMBOBOX", L"",
                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
-                                        S(520), S(496), S(100), S(300), h, (HMENU)2116, inst,
+                                        S(520), S(536), S(100), S(300), h, (HMENU)2116, inst,
                                         nullptr);
             SendMessageW(d->cScale, WM_SETFONT, (WPARAM)d->font, TRUE);
             SendMessageW(d->cScale, CB_ADDSTRING, 0, (LPARAM)T(L"跟随系统"));
@@ -3456,12 +3501,12 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON |
                                           BS_OWNERDRAW,
-                                      S(430), S(532), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      S(430), S(572), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
             TrackDialogButton(ok);
             HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
-                                          S(530), S(532), S(90), S(32), h, (HMENU)IDCANCEL, inst,
+                                          S(530), S(572), S(90), S(32), h, (HMENU)IDCANCEL, inst,
                                           nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
             TrackDialogButton(cancel);
@@ -3531,6 +3576,8 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     int si = (int)SendMessageW(d->cScale, CB_GETCURSEL, 0, 0);
                     d->cfg.uiScale = (si >= 0 && si < 4) ? scales[si] : 0;
                 }
+                GetWindowTextW(d->ePost, buf, 2048);
+                d->cfg.post = TrimW(buf);
                 d->ok = true;
                 DestroyWindow(h);
                 return 0;
@@ -3583,7 +3630,7 @@ bool ShowSettingsDialog(App& app) {
     d.cfg = app.Cfg();
     RECT pr;
     GetWindowRect(app.Hwnd(), &pr);
-    int w = S(640), h = S(616);
+    int w = S(640), h = S(656);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetSettingsDlg",

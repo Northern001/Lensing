@@ -174,7 +174,7 @@
 - [x] Site Grabber `turboget grab`：静态 HTML 广度优先（`--depth`）、`--accept/--reject`、`--min-size/--max-size`、页/文件上限、同站默认（`--any-host`）、`<dir>/<host>/<path>` 镜像、跳过已存在（`.tgstate` 续传）、Cookie/Referer/限速
 - [x] 自适应连接数：`--threads-min/--threads-max`（1–32），周期探测 +1 连接、吞吐提升 ≥12% 保留，无增益回退并冻结；错误突发/吞吐骤降 −1
 - [x] 测试 41/41（新增整站抓取 2 例、自适应 1 例）
-- [ ] 下载后处理（计划）：ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档；CLI/API/GUI 的统一设计后再做
+- [x] 下载后处理（0.16.0）：extract-audio / remux / transcode / archive / scan，CLI/API/GUI 统一接入
 - [ ] FTP/FTPS（计划）：WinHTTP 不支持 FTP，需要独立协议栈（FTP + Schannel FTPS）
 - [ ] Site Grabber GUI 向导（计划）
 
@@ -189,6 +189,7 @@
 - [x] 0.14.1：去掉主窗口快捷输入条；新建下载对话框右侧留白修正；截图重出
 - [x] 0.14.2：对话框字体统一 17px；自绘扁平圆角按钮；标签底色修正
 - [x] 0.15.0：工具栏横向紧凑按钮；界面缩放（100/125/150/跟随系统）
+- [x] 0.16.0：下载后处理（ffmpeg 提取/remux/转码、zip、Defender 扫描）
 
 ## 0.8 跨平台
 

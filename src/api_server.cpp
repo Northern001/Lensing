@@ -162,6 +162,7 @@ struct Task {
     bool force = false;
     uint64_t limitBytesPerSec = 0;  // aggregate speed cap for this task
     HeaderList headers;
+    std::vector<PostAction> postActions;  // post= (or serve defaults)
     std::atomic<int> state{kStateQueued};
     std::atomic<uint64_t> done{0};
     std::atomic<uint64_t> total{0};
@@ -523,6 +524,20 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
 
     HeaderList headers = HeadersFromQuery(q);
 
+    std::vector<PostAction> posts = opt_.postActions;
+    auto postHit = q.find("post");
+    if (postHit != q.end()) {
+        posts.clear();
+        for (const auto& raw : postHit->second) {
+            PostAction action;
+            std::string perr;
+            if (ParsePostAction(raw, action, perr))
+                posts.push_back(action);
+            else
+                PrintLine("[api] ignoring invalid post action: " + raw + " (" + perr + ")");
+        }
+    }
+
     std::shared_ptr<Task> task;
     {
         std::lock_guard<std::mutex> lk(tasksMutex_);
@@ -537,6 +552,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task->force = force;
         task->limitBytesPerSec = limitBps;
         task->headers = headers;
+        task->postActions = posts;
         tasks_.push_back(task);
     }
     if (!opt_.queueExternally) PumpQueue();
@@ -616,12 +632,23 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     task->state.store(kStateRunning);
 
     DownloadResult r = dl->Run();
+    std::string doneMessage;
+    if (r.ok) {
+        doneMessage = r.note;
+        if (!task->postActions.empty() && !r.outputPath.empty()) {
+            PostOutcome po = RunPostActions(task->postActions, r.outputPath, task->force);
+            std::string postText = JoinPostOutcome(po);
+            if (!postText.empty())
+                doneMessage = doneMessage.empty() ? postText : doneMessage + " | " + postText;
+        }
+        if (doneMessage.empty()) doneMessage = "ok";
+    }
     {
         std::lock_guard<std::mutex> lk(task->mtx);
         task->dl.reset();
         if (r.ok) {
             task->state.store(kStateDone);
-            task->message = r.note.empty() ? "ok" : r.note;
+            task->message = doneMessage;
         } else if (r.cancelled) {
             task->state.store(kStateCancelled);
             task->message = r.error;
@@ -670,10 +697,19 @@ void ApiServerImpl::RunPairTask(std::shared_ptr<Task> task, HeaderList headers, 
     };
     auto finish = [&](int state, const std::string& message, const std::wstring& output,
                       uint64_t size, const std::string& sha) {
+        std::string finalMessage = message;
+        if (state == kStateDone && !output.empty() && !task->postActions.empty()) {
+            PostOutcome po = RunPostActions(task->postActions, output, force);
+            std::string postText = JoinPostOutcome(po);
+            if (!postText.empty())
+                finalMessage = (finalMessage.empty() || finalMessage == "ok")
+                                   ? postText
+                                   : finalMessage + " | " + postText;
+        }
         {
             std::lock_guard<std::mutex> lk(task->mtx);
             task->state.store(state);
-            task->message = message;
+            task->message = finalMessage;
             task->seconds = elapsed();
             if (!output.empty()) task->output = util::W2U8(output);
             if (!sha.empty()) task->sha256 = sha;

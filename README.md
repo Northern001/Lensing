@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.15.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 42/42 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.16.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 46/46 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -40,6 +40,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
 | 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
+| 下载后处理（0.16.0）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
@@ -126,7 +127,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 - **批量链接**（0.5.0）：新建下载对话框一次粘贴多个 URL（空格/换行分隔）
 - **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分；扩展/API 任务也可暂停与继续（0.5.0）
 - **删除**：默认只删任务；右键菜单可「删除任务和文件」
-- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令；0.14.0 起还有 界面语言；0.15.0 起还有 界面缩放）
+- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令；0.14.0 起还有 界面语言；0.15.0 起还有 界面缩放；0.16.0 起还有 下载后处理）
 - **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
 - **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
 - **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
@@ -138,9 +139,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.15.0-demo-win64.zip
+Unblock-File .\TurboGet-0.16.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.15.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.16.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -188,6 +189,20 @@ Get-FileHash .\TurboGet-0.15.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 - 字符串以中文源串为键：`src/lang/zh-CN.txt` + `src/lang/<code>.tsv`（每行 `源串<TAB>译文`），`py scripts/gen_i18n.py` 生成 `src/i18n.cpp`；新增语言只需补一份 148 行的 TSV
 - 缺项自动回退英文，再回退中文；工具条按钮与列表列宽按实际文字测量，长语言不会被省略号截断
 - 暂不含阿拉伯语/希伯来语等 RTL 语言（需要镜像布局）；CLI 输出不随此设置变化
+
+## 下载后处理（0.16.0 新增）
+
+下载成功后可以链式执行后处理动作（CLI `--post` 可重复、API `post=`、GUI 设置「下载后处理」逗号分隔）：
+
+| 动作 | 作用 |
+| :--- | :--- |
+| `extract-audio` | 提取音轨为 `<名称>.m4a`；复制失败时自动回落 AAC 192k |
+| `remux:mp4` / `remux:mkv` | 无损换封装为 mp4/mkv |
+| `transcode:mp4` / `transcode:mkv` | 转码为 H.264 CRF23 + AAC 192k，输出 `<名称>.transcoded.<ext>` |
+| `archive` | 生成 `<文件>.zip`（Windows 自带 tar，失败回退 PowerShell） |
+| `scan` | Windows Defender 扫描该文件（MpCmdRun；找不到时跳过并提示） |
+
+例子：`turboget.exe <url> --post extract-audio --post archive`。后处理失败不会把下载标成失败，只在任务备注/CLI 中给出警告；已有产物默认跳过，`--force` 可覆盖。API 见 `post=` 参数（`serve --post` 为默认值，GUI 设置里的默认值在程序启动时读取，改完建议重启）；GUI 的任务列表/详情会显示后处理备注。
 
 ## 整站抓取（0.13.0 新增）
 
@@ -296,7 +311,7 @@ Get-FileHash .\TurboGet-0.15.0-demo-win64.zip -Algorithm SHA256   # 与 Release 
 py tests/run_tests.py
 ```
 
-**42/42 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**46/46 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -321,6 +336,10 @@ py tests/run_tests.py
 | DASH SegmentTemplate duration | 选最高带宽表示、`$Number%05d$` 补零、音轨并存；无 ffmpeg/无法合并时视频落地并保留音频旁路文件 |
 | DASH SegmentTimeline | `$Time$` 与 `S@t/@d/@r` 展开正确，拼接后哈希一致 |
 | DASH SegmentList + BaseURL | `Initialization sourceURL` + `SegmentURL media`，BaseURL 继承（含末尾斜杠）解析正确 |
+| post: extract-audio + archive | 视频下载后提取纯音轨 m4a（ffprobe 只有 audio），并生成包含原文件的 zip |
+| post: remux mkv | 无损转封装为 mkv，视频+音频流仍在 |
+| post: transcode mp4 | 转码输出播放器可读的 H.264/AAC mp4 |
+| API: post=archive | API 任务带 `post=archive`，任务完成后 message 含 archived，zip 内容正确 |
 | Site grab: depth/rules/mirror | 两层测试站点：`--depth 2 --accept zip,bin` 抓 4 个文件、镜像路径正确、哈希一致；第二次运行全部「already existed」；图片/txt 不下载 |
 | Site grab: depth 0 + size filter | `--depth 0` 只抓起始页文件；`--accept *` + `--min-size 8K` 跳过小图，汇总 1 saved / 2 skipped |
 | adaptive connection count | 限速服务器上从 1 个连接起步自动增开（服务端峰值并发 ≥2），文件哈希一致 |
@@ -397,7 +416,8 @@ py tests/run_tests.py
 | 0.14.1（已完成） | 去掉主窗口快捷输入条（新建下载/拖放/剪贴板/扩展不受影响）；新建下载对话框右侧留白修正 |
 | 0.14.2（已完成） | 对话框字体统一 17px；确定/取消/粘贴/浏览/关闭等按钮改为扁平圆角自绘（悬停/按下/焦点），标签底色修正 |
 | 0.15.0（已完成） | 工具栏改横向紧凑按钮；设置新增界面缩放（跟随系统/100/125/150%，重启生效） |
-| 0.5 | 下载后处理（ffmpeg 转码/remux/提取音频、杀毒扫描、自动归档）、FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、Site Grabber GUI |
+| 0.16.0（已完成） | 下载后处理：ffmpeg 提取音频/remux/转码、zip 归档、Defender 扫描；CLI/API/GUI 接入 |
+| 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、Site Grabber GUI、RTL/CLI 本地化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
@@ -420,6 +440,7 @@ TurboGet/
 │   ├── main.cpp          # CLI 解析、serve 子命令、结果汇总
 │   ├── gui.cpp           # 原生 Win32 桌面 GUI（主窗口/新建下载/设置/托盘）
 │   ├── i18n.cpp/h        # 界面多语言（T() 查表，英文回退）
+│   ├── postprocess.cpp/h # 下载后处理：ffmpeg 提取/remux/转码、zip、Defender 扫描
 │   ├── lang/             # 翻译表：zh-CN.txt + 11 份 <code>.tsv（gen_i18n.py 生成 i18n.cpp）
 │   ├── app.ico           # 程序图标（多尺寸）
 │   ├── turboget.rc       # 资源脚本（图标）
@@ -443,14 +464,14 @@ TurboGet/
 │   ├── range_server.py   # 本地测试服务器（Range/限速/故障/ETag/Basic 认证）
 │   ├── proxy_server.py   # 测试用 HTTP 转发代理
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 42 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
+│   └── run_tests.py      # 46 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.15.0-demo）
+├── VERSION               # 版本号单一来源（0.16.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

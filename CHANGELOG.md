@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+## [0.16.0-demo] - 2026-12-11
+
+**下载后处理：ffmpeg 提取/remux/转码、zip 归档、Defender 扫描。**
+
+### Added
+
+- `--post <action>`（可重复）：`extract-audio`（提取音频为 m4a，copy 失败自动回落 AAC 192k）、`remux:mp4|mkv`（无损换封装）、`transcode:mp4|mkv`（H.264 CRF23 + AAC 192k）、`archive`（生成 `<文件>.zip`）、`scan`（Windows Defender 扫描）
+- API 任务支持 `post=`（可重复）；`serve --post` 设为默认，GUI 的「下载后处理」字段同样作用于 GUI/API 任务
+- 归档使用 Windows 自带 tar.exe（失败回退 PowerShell Compress-Archive）；扫描使用 Defender 的 MpCmdRun（找不到时给出 skipped 警告）
+- 后处理结果写入任务备注/CLI 输出；已有产物默认跳过，`--force` 覆盖
+
+### Fixed
+
+- GUI 设置现在会持久化 `uiScale`（0.15.0 漏写保存，重启后缩放会回到“跟随系统”）
+
+### Notes
+
+- 后处理失败不会把下载标为失败，只作为 warning 记录
+- 转码参数固定（H.264 CRF23/AAC 192k），暂不支持自定义 ffmpeg 参数；扫描仅 Windows Defender
+- 测试 42→46（新增提取+归档、remux、转码、API archive 四例）
+
 ## [0.15.0-demo] - 2026-12-11
 
 **紧凑工具栏与界面缩放。**

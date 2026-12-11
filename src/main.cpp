@@ -11,6 +11,7 @@
 #include "downloader.h"
 #include "grab.h"
 #include "http_client.h"
+#include "postprocess.h"
 #include "update.h"
 #include "util.h"
 #include "version.h"
@@ -43,6 +44,8 @@ void PrintUsage() {
         "      --cookie \"a=b; c=d\"  Cookie header for the request\n"
         "      --user <user:pass>   Basic/Digest/NTLM login for the server\n"
         "      --on-complete <act>  After success: shutdown | sleep | run:<command>\n"
+        "      --post <action>      After success (repeatable): extract-audio | remux:mp4|mkv |\n"
+        "                           transcode:mp4|mkv | archive | scan\n"
         "      --expect-sha256 <h>  Verify the SHA-256 of the result\n"
         "      --header \"K: V\"      Extra request header (repeatable, e.g. Referer)\n"
         "  -f, --force              Overwrite existing file / restart fresh\n"
@@ -155,6 +158,7 @@ int RunMain(int argc, wchar_t** argv) {
     std::wstring authUser, authPass;
     std::wstring onComplete;
     tg::HeaderList extraHeaders;
+    std::vector<tg::PostAction> postActions;
     bool serveMode = false;
     bool checkUpdate = false;
     bool applyUpdate = false;
@@ -279,6 +283,19 @@ int RunMain(int argc, wchar_t** argv) {
                 std::cerr << "[TurboGet] ERROR: --on-complete expects shutdown | sleep | run:<cmd>\n";
                 return 1;
             }
+        } else if (key == L"--post") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            tg::PostAction action;
+            std::string perr;
+            if (!tg::ParsePostAction(util::W2U8(v), action, perr)) {
+                std::cerr << "[TurboGet] ERROR: " << perr << "\n";
+                return 1;
+            }
+            postActions.push_back(action);
         } else if (key == L"--token") {
             std::wstring v;
             if (!takeValue(v)) {
@@ -404,6 +421,7 @@ int RunMain(int argc, wchar_t** argv) {
         so.retries = retries;
         so.token = apiToken;
         so.limitBytesPerSec = (uint64_t)limitKiB * 1024;
+        so.postActions = postActions;
         return tg::RunApiServer(http, so);
     }
 
@@ -473,6 +491,13 @@ int RunMain(int argc, wchar_t** argv) {
         return opt;
     };
 
+    auto runPost = [&](const tg::DownloadResult& r) {
+        if (!r.ok || postActions.empty() || r.outputPath.empty()) return;
+        tg::PostOutcome po = tg::RunPostActions(postActions, r.outputPath, force);
+        for (const auto& n : po.notes) std::cout << "[TurboGet] Note: " << n << "\n";
+        for (const auto& w : po.warnings) std::cerr << "[TurboGet] Warning: " << w << "\n";
+    };
+
     if (urls.size() > 1) {
         tg::PrintLine("[TurboGet] Batch: " + std::to_string(urls.size()) + " URLs (wildcard)");
         int failures = 0;
@@ -493,6 +518,7 @@ int RunMain(int argc, wchar_t** argv) {
             tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath) + " (" +
                           util::FormatBytes(result.size) + ")");
             if (!result.note.empty()) tg::PrintLine("[TurboGet] Note: " + result.note);
+            runPost(result);
         }
         tg::PrintLine("[TurboGet] Batch done: " + std::to_string((int)urls.size() - failures) + "/" +
                       std::to_string(urls.size()) + " ok");
@@ -512,6 +538,7 @@ int RunMain(int argc, wchar_t** argv) {
 
     tg::PrintLine("[TurboGet] Saved: " + util::W2U8(result.outputPath));
     if (!result.note.empty()) tg::PrintLine("[TurboGet] Note: " + result.note);
+    runPost(result);
     {
         char buf[256];
         snprintf(buf, sizeof(buf), "[TurboGet] Size: %llu bytes (%s)",

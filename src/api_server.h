@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "http_client.h"
+#include "postprocess.h"
 
 namespace tg {
 
@@ -21,6 +22,8 @@ struct ServeOptions {
     std::string token;
     // Default aggregate speed cap for API tasks, bytes/sec; 0 = unlimited.
     uint64_t limitBytesPerSec = 0;
+    // Applied after every successful API task unless the task sends post=.
+    std::vector<PostAction> postActions;
 };
 
 // Read-only snapshot of a task created through the local API. Used by the GUI

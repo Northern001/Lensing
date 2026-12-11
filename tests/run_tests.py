@@ -32,6 +32,7 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from urllib.parse import quote
 
@@ -1255,6 +1256,113 @@ def test_api_probe_cookie():
         proc.stderr.close()
 
 
+def _make_av_mp4(name="post_src.mp4", seconds=2):
+    path = os.path.join(SRV, name)
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15",
+         "-f", "lavfi", "-i", "sine=frequency=440", "-t", str(seconds),
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path],
+        check=True, capture_output=True)
+    return path
+
+
+def _ffprobe_types(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+                        "-of", "json", path], capture_output=True, text=True)
+    check(r.returncode == 0, "ffprobe failed: %s" % r.stderr)
+    return [s.get("codec_type") for s in json.loads(r.stdout).get("streams", [])]
+
+
+def test_post_extract_archive():
+    if not _ffmpeg_available():
+        print("    (ffmpeg unavailable, skipped)")
+        return
+    _make_av_mp4()
+    out = os.path.join(OUT, "post_av.mp4")
+    m4a = os.path.join(OUT, "post_av.m4a")
+    zip_path = out + ".zip"
+    for p in (out, m4a, zip_path):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("post_src.mp4"), "-o", out, "-q",
+                 "--post", "extract-audio", "--post", "archive"], timeout=180)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(os.path.exists(m4a), "extracted audio missing")
+    check(_ffprobe_types(m4a) == ["audio"], "m4a should be audio-only")
+    check(os.path.exists(zip_path), "zip archive missing")
+    with zipfile.ZipFile(zip_path) as z:
+        check(z.namelist() == ["post_av.mp4"], "unexpected zip content: %s" % z.namelist())
+    check("post: audio" in r.stdout and "archived" in r.stdout,
+          "missing post notes: %s" % r.stdout[-400:])
+
+
+def test_post_remux():
+    if not _ffmpeg_available():
+        print("    (ffmpeg unavailable, skipped)")
+        return
+    _make_av_mp4()
+    out = os.path.join(OUT, "post_rm.mp4")
+    mkv = os.path.join(OUT, "post_rm.mkv")
+    for p in (out, mkv):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("post_src.mp4"), "-o", out, "-q", "--post", "remux:mkv"],
+                timeout=180)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(os.path.exists(mkv), "remuxed mkv missing")
+    types = _ffprobe_types(mkv)
+    check("video" in types and "audio" in types, "mkv streams: %s" % types)
+    check("remuxed" in r.stdout, "missing remux note")
+
+
+def test_post_transcode():
+    if not _ffmpeg_available():
+        print("    (ffmpeg unavailable, skipped)")
+        return
+    _make_av_mp4()
+    out = os.path.join(OUT, "post_tc.mp4")
+    tc = os.path.join(OUT, "post_tc.transcoded.mp4")
+    for p in (out, tc):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("post_src.mp4"), "-o", out, "-q", "--post", "transcode:mp4"],
+                timeout=300)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(os.path.exists(tc), "transcoded output missing")
+    types = _ffprobe_types(tc)
+    check("video" in types and "audio" in types, "transcoded streams: %s" % types)
+    check("transcoded" in r.stdout, "missing transcode note")
+
+
+def test_api_post_archive():
+    name = "post_api.bin"
+    _, src_hash = make_file(name, 256 << 10, 600)
+    apidir = os.path.join(WORK, "api_post_out")
+    os.makedirs(apidir, exist_ok=True)
+    proc, base = _start_api(apidir)
+    try:
+        with ServerCtx(SRV) as srv:
+            qs = urllib.parse.urlencode({"url": srv.url(name), "post": "archive",
+                                         "threads": 2, "chunk": 512})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = _poll_task(base, tid)
+        check(task["state"] == "done", task)
+        check("archived" in task["message"], "missing archive note: %s" % task["message"])
+        out = task["output"]
+        check(sha256_file(out) == src_hash, "downloaded file hash mismatch")
+        zip_path = out + ".zip"
+        check(os.path.exists(zip_path), "API zip missing")
+        with zipfile.ZipFile(zip_path) as z:
+            check(z.namelist() == [name], "unexpected API zip content: %s" % z.namelist())
+    finally:
+        _stop_api(proc)
+
+
 def test_ipv6_loopback():
     try:
         probe = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
@@ -1346,6 +1454,10 @@ TESTS = [
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),
+    ("post: extract-audio + archive", test_post_extract_archive),
+    ("post: remux mkv", test_post_remux),
+    ("post: transcode mp4", test_post_transcode),
+    ("API: post=archive", test_api_post_archive),
     ("i18n tables complete", test_i18n_tables),
     ("adaptive connection count", test_adaptive_threads),
     ("dynamic range splitting", test_dynamic_split),
