@@ -31,7 +31,7 @@ TurboGet 目前是新课设项目，公开声量有限，直接申请**可能被
 | Download / release URL | https://github.com/Northern001/TurboGet/releases |
 | Project description | TurboGet is a Windows 10/11 multi-connection segmented downloader written in C++17 (WinHTTP), with a browser extension for Edge/Chrome. Distributed as a portable ~800 KB zip; includes a 15-case end-to-end test suite. |
 | Build / CI | GitHub Actions (`.github/workflows/build.yml`), artifacts built from source on `windows-latest` |
-| Maintainer | Northern001 / Northern001，附邮箱 |
+| Maintainer | Northern001（GitHub），联系方式见账号 |
 | 期望签名对象 | `turboget.exe`（发布 zip 内的主程序） |
 
 4. 提交后等回执（通常几天到两周）；审核可能追问「外部引用/使用证据」，也可能要求补充构建说明。
