@@ -37,8 +37,10 @@ jobs:
         run: python scripts/build_portable.py
 
       - name: Build installer
-        shell: pwsh
-        run: python scripts/build_installer.py
+        shell: msys2 {0}
+        run: |
+          VER=$(cat VERSION)
+          makensis -DAPP_VERSION=$VER -DAPP_VERSION4=$VER.0 installer/TurboGet.nsi
 
       - name: Package extension
         shell: pwsh
