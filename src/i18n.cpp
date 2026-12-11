@@ -192,6 +192,7 @@ const Tr kZhTW[] = {
     {L"默认类型", L"預設類型"},
     {L"类型： ", L"類型： "},
     {L"文件： ", L"檔案： "},
+    {L"镜像（可选，逗号分隔）", L"鏡像（可選，逗號分隔）"},
     {nullptr, nullptr},
 };
 
@@ -371,6 +372,7 @@ const Tr kEn[] = {
     {L"默认类型", L"Default types"},
     {L"类型： ", L"Type: "},
     {L"文件： ", L"Files: "},
+    {L"镜像（可选，逗号分隔）", L"Mirrors (optional, comma-separated)"},
     {nullptr, nullptr},
 };
 
@@ -550,6 +552,7 @@ const Tr kJa[] = {
     {L"默认类型", L"既定の種類"},
     {L"类型： ", L"種類： "},
     {L"文件： ", L"ファイル： "},
+    {L"镜像（可选，逗号分隔）", L"ミラー（任意、カンマ区切り）"},
     {nullptr, nullptr},
 };
 
@@ -729,6 +732,7 @@ const Tr kKo[] = {
     {L"默认类型", L"기본 형식"},
     {L"类型： ", L"유형: "},
     {L"文件： ", L"파일: "},
+    {L"镜像（可选，逗号分隔）", L"미러 (선택, 쉼표 구분)"},
     {nullptr, nullptr},
 };
 
@@ -908,6 +912,7 @@ const Tr kDe[] = {
     {L"默认类型", L"Standardtypen"},
     {L"类型： ", L"Typ: "},
     {L"文件： ", L"Dateien: "},
+    {L"镜像（可选，逗号分隔）", L"Mirrors (optional, kommagetrennt)"},
     {nullptr, nullptr},
 };
 
@@ -1087,6 +1092,7 @@ const Tr kFr[] = {
     {L"默认类型", L"Types par défaut"},
     {L"类型： ", L"Type : "},
     {L"文件： ", L"Fichiers : "},
+    {L"镜像（可选，逗号分隔）", L"Miroirs (facultatif, séparés par des virgules)"},
     {nullptr, nullptr},
 };
 
@@ -1266,6 +1272,7 @@ const Tr kEs[] = {
     {L"默认类型", L"Tipos predeterminados"},
     {L"类型： ", L"Tipo: "},
     {L"文件： ", L"Archivos: "},
+    {L"镜像（可选，逗号分隔）", L"Espejos (opcional, separados por comas)"},
     {nullptr, nullptr},
 };
 
@@ -1445,6 +1452,7 @@ const Tr kPt[] = {
     {L"默认类型", L"Tipos padrão"},
     {L"类型： ", L"Tipo: "},
     {L"文件： ", L"Arquivos: "},
+    {L"镜像（可选，逗号分隔）", L"Espelhos (opcional, separados por vírgulas)"},
     {nullptr, nullptr},
 };
 
@@ -1624,6 +1632,7 @@ const Tr kRu[] = {
     {L"默认类型", L"По умолчанию"},
     {L"类型： ", L"Тип: "},
     {L"文件： ", L"Файлы: "},
+    {L"镜像（可选，逗号分隔）", L"Зеркала (необязательно, через запятую)"},
     {nullptr, nullptr},
 };
 
@@ -1803,6 +1812,7 @@ const Tr kIt[] = {
     {L"默认类型", L"Tipi predefiniti"},
     {L"类型： ", L"Tipo: "},
     {L"文件： ", L"File: "},
+    {L"镜像（可选，逗号分隔）", L"Mirror (opzionale, separati da virgole)"},
     {nullptr, nullptr},
 };
 
@@ -1982,6 +1992,7 @@ const Tr kPl[] = {
     {L"默认类型", L"Domyślne typy"},
     {L"类型： ", L"Typ: "},
     {L"文件： ", L"Pliki: "},
+    {L"镜像（可选，逗号分隔）", L"Kopie (opcjonalnie, oddzielone przecinkami)"},
     {nullptr, nullptr},
 };
 

@@ -173,3 +173,4 @@ pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip o * (vuoto = predefinito)
 默认类型	Tipi predefiniti
 类型： 	Tipo: 
 文件： 	File: 
+镜像（可选，逗号分隔）	Mirror (opzionale, separati da virgole)

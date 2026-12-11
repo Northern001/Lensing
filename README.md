@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.19.1-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 47/47 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.20.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 48/48 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -40,6 +40,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
 | 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
+| 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
 | 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
@@ -117,7 +118,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 
 ![站点抓取](docs/screenshots/gui-grab.png)
 
-- **新建下载**：URL、保存目录、连接数（1–32）、分片（自动或 256 KiB–4 MiB 固定）、可选 Referer
+- **新建下载**：URL、保存目录、连接数（1–32）、分片（自动或 256 KiB–4 MiB 固定）、可选 Referer 与镜像地址（多个镜像用逗号分隔）
 - **站点抓取**（0.18.0）：向导式填写起始网址、深度、文件类型、大小上限与「仅限同站」，开始后像普通任务一样显示扫描/下载进度、速度与状态，可暂停继续（见 [整站抓取](#整站抓取0130-新增0180-起有图形向导)）
 - **任务列表**：文件名、大小、进度条、实时速度、剩余时间（0.5.0）、状态、地址；双击已完成任务打开文件；扩展经 API 发起的任务也显示在同一列表（0.4.5 起）
 - **任务持久化**（0.5.0）：`TurboGet.tasks` 保存全部任务，重启后保留；未完成任务可继续
@@ -142,9 +143,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.19.1-demo-win64.zip
+Unblock-File .\TurboGet-0.20.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.19.1-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.20.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -178,7 +179,7 @@ Get-FileHash .\TurboGet-0.19.1-demo-win64.zip -Algorithm SHA256   # 与 Release 
 | :--- | :--- |
 | `/api/ping` | 服务状态与版本 |
 | `/api/probe?url=...&header=K:V&cookie=...` | 只探测目标（状态/大小/Range 支持），不建任务；接管前预检用 |
-| `/api/download?url=...&threads=&chunk=&retries=&force=&output=&header=K:V&cookie=...` | 新建任务（`header` 可重复；`cookie` 为 Cookie 头的便捷写法） |
+| `/api/download?url=...&threads=&chunk=&retries=&force=&output=&header=K:V&cookie=...&mirror=...` | 新建任务（`header`/`mirror` 可重复；`cookie` 为 Cookie 头的便捷写法） |
 | `/api/tasks` | 任务列表（状态、进度、哈希、输出路径） |
 | `/api/tasks/<id>` | 单个任务详情 |
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
@@ -246,6 +247,27 @@ GUI 工具栏的「站点抓取」（或「任务 → 站点抓取」）打开�
 例子：`turboget grab https://example.com/docs/ --depth 2 --accept pdf,zip --max-files 50 --dir D:\Downloads\site`
 
 限制：只适合服务端渲染的静态站点；单页应用/登录后由 JS 生成的链接抓不到；一次下载一个文件（`-t` 给每个文件多连接），大规模镜像会比较慢。
+
+## 多源镜像下载（0.20.0 新增）
+
+同一个文件有多个下载地址（镜像/CDN）时，可以用 `--mirror` 把它们一起用上，分段会分散到各个源：
+
+```powershell
+turboget.exe https://a.example.com/big.iso `
+  --mirror https://b.example.com/big.iso `
+  --mirror https://c.example.com/big.iso `
+  -t 16 -c 512 -o big.iso
+```
+
+规则与实现：
+
+- 主地址先探测；镜像必须**大小一致且支持 Range**，否则跳过并打印原因（unknown size / no range support / size mismatch）
+- 每个分段选择「当前在途请求最少」的源，数量相同则轮转；某个源失败后冷却 3 秒，重试会换到其它源
+- `If-Range` 只发给主地址：不同镜像的 ETag 往往不同，发给镜像会被误判成“资源已变”
+- 已完成的段仍记录在 `<输出>.tgstate`，续传不依赖具体某个镜像
+- 结束时会打印 `Source stats: host ranges/bytes; ...`，方便比较各源贡献
+
+API 用可重复的 `mirror=` 参数；GUI 新建下载里的「镜像（可选，逗号分隔）」输入框同样生效，并随任务写入 `TurboGet.tasks`。只添加你信任的镜像——探测和下载会带上任务的 Referer/Cookie 等请求头。
 
 ## 文件名解析（0.3 新增）
 
@@ -334,7 +356,7 @@ GUI 工具栏的「站点抓取」（或「任务 → 站点抓取」）打开�
 py tests/run_tests.py
 ```
 
-**47/47 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**48/48 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -447,6 +469,7 @@ py tests/run_tests.py
 | 0.18.2（已完成） | 第二轮审计修复：并发调整立即生效、API 任务暂停/继续、Esc 取消弹窗、非链接不预填、退出取消 API 任务、手动检查更新 |
 | 0.19.0（已完成） | 本地 API 安全加固：Host/Origin/Referer 校验、CORS 仅扩展、请求与参数限额、头注入/路径穿越防护、安全回归 |
 | 0.19.1（已完成） | 排队任务取消立即生效（不再占队列槽位）；拒绝 URL 中的 NUL；并发/畸形请求压测收尾 |
+| 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
 | 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、RTL/CLI 本地化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -501,7 +524,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.19.1-demo）
+├── VERSION               # 版本号单一来源（0.20.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

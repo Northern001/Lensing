@@ -44,6 +44,8 @@ void PrintUsage() {
         "      --cookie \"a=b; c=d\"  Cookie header for the request\n"
         "      --user <user:pass>   Basic/Digest/NTLM login for the server\n"
         "      --on-complete <act>  After success: shutdown | sleep | run:<command>\n"
+        "      --mirror <url>       Extra mirror of the same file, repeatable (same size,\n"
+        "                           range-capable; segments spread across sources)\n"
         "      --post <action>      After success (repeatable): extract-audio | remux:mp4|mkv |\n"
         "                           transcode:mp4|mkv | archive | scan\n"
         "      --expect-sha256 <h>  Verify the SHA-256 of the result\n"
@@ -158,6 +160,7 @@ int RunMain(int argc, wchar_t** argv) {
     std::wstring authUser, authPass;
     std::wstring onComplete;
     tg::HeaderList extraHeaders;
+    std::vector<std::wstring> mirrors;
     std::vector<tg::PostAction> postActions;
     bool serveMode = false;
     bool checkUpdate = false;
@@ -283,6 +286,17 @@ int RunMain(int argc, wchar_t** argv) {
                 std::cerr << "[TurboGet] ERROR: --on-complete expects shutdown | sleep | run:<cmd>\n";
                 return 1;
             }
+        } else if (key == L"--mirror") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[TurboGet] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            if (v.rfind(L"http://", 0) != 0 && v.rfind(L"https://", 0) != 0) {
+                std::cerr << "[TurboGet] ERROR: --mirror expects an http(s) URL\n";
+                return 1;
+            }
+            mirrors.push_back(v);
         } else if (key == L"--post") {
             std::wstring v;
             if (!takeValue(v)) {
@@ -488,6 +502,7 @@ int RunMain(int argc, wchar_t** argv) {
         opt.force = force;
         opt.quiet = quiet;
         opt.extraHeaders = extraHeaders;
+        opt.mirrors = mirrors;
         return opt;
     };
 

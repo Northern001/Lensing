@@ -1225,6 +1225,33 @@ def test_api_security():
         proc.stderr.close()
 
 
+def test_mirror_sources():
+    name = "mirror.bin"
+    _, src_hash = make_file(name, 8 << 20, 51)
+    out = os.path.join(OUT, "mirror_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as a, ServerCtx(SRV) as b:
+        r = run([a.url(name), "--mirror", b.url(name), "-o", out, "-t", "8",
+                 "-c", "256", "-q", "-f"], timeout=180)
+        served = (a.sc.served.get(name, 0), b.sc.served.get(name, 0))
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "mirror download hash mismatch")
+    check(min(served) >= 2, "both sources should serve ranges: %s" % (served,))
+    check("Mirror:" in r.stdout, "missing mirror notice: %s" % r.stdout[-300:])
+    check("Source stats:" in r.stdout, "missing source stats: %s" % r.stdout[-300:])
+
+    # A mirror with a different size must be skipped, not corrupt the file.
+    other = "mirror_other.bin"
+    make_file(other, 64 << 10, 52)
+    with ServerCtx(SRV) as a, ServerCtx(SRV) as b:
+        r = run([a.url(name), "--mirror", b.url(other), "-o", out, "-t", "4",
+                 "-c", "256", "-q", "-f"], timeout=180)
+    check(r.returncode == 0, "wrong-size mirror failed: %s" % r.stderr)
+    check(sha256_file(out) == src_hash, "wrong-size mirror corrupted the output")
+    check("size mismatch" in r.stdout, "wrong-size mirror was not reported")
+
+
 def test_i18n_tables():
     lang_dir = os.path.join(BASE, "src", "lang")
     keys = open(os.path.join(lang_dir, "zh-CN.txt"), encoding="utf-8").read().splitlines()
@@ -1585,6 +1612,7 @@ TESTS = [
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),
     ("API: host/origin/path hardening", test_api_security),
+    ("multi-source mirror download", test_mirror_sources),
     ("post: extract-audio + archive", test_post_extract_archive),
     ("post: remux mkv", test_post_remux),
     ("post: transcode mp4", test_post_transcode),

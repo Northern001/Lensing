@@ -166,6 +166,7 @@ HeaderList HeadersFromQuery(const Params& q) {
 struct Task {
     int id = 0;
     std::string url;
+    std::vector<std::string> mirrors;  // extra sources of the same bytes
     std::string audioUrl;        // optional second stream; merged with ffmpeg
     std::wstring requestedPath;  // explicit output= (absolute), empty -> derive
     std::string output;          // resolved full UTF-8 path (after the run)
@@ -678,6 +679,18 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     if (!audioParam.empty() && audioParam.size() <= 8192 && IsHttpUrl(audioParam))
         audioUrl = audioParam;
 
+    std::vector<std::string> mirrors;
+    auto mirrorHit = q.find("mirror");
+    if (mirrorHit != q.end()) {
+        int count = 0;
+        for (const auto& raw : mirrorHit->second) {
+            if (++count > 8 || raw.size() > 8192) continue;
+            if (!IsHttpUrl(raw) || raw.find('\0') != std::string::npos) continue;
+            if (std::find(mirrors.begin(), mirrors.end(), raw) == mirrors.end())
+                mirrors.push_back(raw);
+        }
+    }
+
     HeaderList headers = HeadersFromQuery(q);
 
     std::vector<PostAction> posts = opt_.postActions;
@@ -702,6 +715,7 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
         task = std::make_shared<Task>();
         task->id = nextId_++;
         task->url = url;
+        task->mirrors = mirrors;
         task->audioUrl = audioUrl;
         task->requestedPath = requestedPath;
         task->threads = threads;
@@ -766,6 +780,7 @@ void ApiServerImpl::RunTask(std::shared_ptr<Task> task, HeaderList headers, int 
     o.force = force;
     o.quiet = true;
     o.limitBytesPerSec = task->limitBytesPerSec;
+    for (const auto& m : task->mirrors) o.mirrors.push_back(util::U82W(m));
     o.extraHeaders = std::move(headers);
     std::weak_ptr<Task> weak = task;
     o.onProgress = [weak](uint64_t done, uint64_t total) {

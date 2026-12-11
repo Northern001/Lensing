@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.20.0-demo] - 2026-12-11
+
+**多源镜像分段下载与源调度。**
+
+### Added
+
+- 同一文件可配置多个镜像：CLI `--mirror <url>`（可重复）、API `mirror=`（可重复）、GUI 新建下载的「镜像（可选，逗号分隔）」输入框；镜像随任务持久化，重启续传仍生效
+- 主地址先探测；镜像必须大小一致且支持 Range，否则跳过并说明原因（unknown size / no range support / size mismatch）
+- 源调度：每个分段选择「在途请求最少」的源（同数轮转），失败源冷却 3 秒由其它源接手，重试会换源；`If-Range` 只发给主地址，避免镜像 ETag 不同被误判为资源已变
+- 完成时输出 `Source stats: host ranges/bytes; ...`，命令行和 STDOUT 可直接用于报告/基准；GUI 任务完成后备注不额外写入
+- 新增测试「multi-source mirror download」：双源分片、哈希一致、坏源（尺寸不符）跳过；测试 47→48
+
+### Notes
+
+- 镜像探测会带上任务的额外请求头（Referer/Cookie 等）；只添加你信任的镜像
+- HLS/DASH 与单流回退不使用镜像；镜像只在多连接分段模式下生效
+
 ## [0.19.1-demo] - 2026-12-11
 
 **并发队列与 API 边界排错。**

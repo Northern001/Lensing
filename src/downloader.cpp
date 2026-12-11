@@ -78,6 +78,16 @@ struct StateData {
 
 std::wstring StatePathOf(const std::wstring& out) { return out + L".tgstate"; }
 
+// Short label for mirror statistics (host part of the URL).
+std::string SourceLabel(const std::wstring& url) {
+    std::string u = util::W2U8(url);
+    size_t scheme = u.find("://");
+    size_t start = scheme == std::string::npos ? 0 : scheme + 3;
+    size_t end = u.find('/', start);
+    std::string host = u.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    return host.empty() ? "source" : host;
+}
+
 // Append " (n)" before the extension until neither the file nor its resume
 // state exists (serve mode uses this to avoid clobbering earlier downloads).
 // Names are also reserved in-process until the owning Downloader is destroyed,
@@ -355,6 +365,52 @@ DownloadResult Downloader::Run() {
         return DownloadHls(http_, opt_, cancel_);
     if (ctLower.find("dash+xml") != std::string::npos)
         return DownloadDash(http_, opt_, cancel_);
+
+    // ---- Mirror sources ------------------------------------------------------
+    // Extra URLs must expose the same byte size with range support; segments
+    // are then spread across them (least in-flight requests wins, failures cool
+    // down and let peers take over).
+    struct MirrorSource {
+        std::wstring url;
+        std::string label;
+        int active = 0;
+        int fails = 0;
+        uint64_t picks = 0;
+        uint64_t bytes = 0;
+        uint64_t ranges = 0;
+        std::chrono::steady_clock::time_point cooldown{};
+    };
+    std::vector<MirrorSource> sources;
+    std::mutex sourcesMutex;
+    if (!opt_.mirrors.empty()) {
+        if (pr.rangeSupported && pr.hasSize && pr.size > 0) {
+            sources.push_back({opt_.url, SourceLabel(opt_.url)});
+            std::set<std::string> seen;
+            seen.insert(util::ToLower(util::W2U8(opt_.url)));
+            for (const auto& m : opt_.mirrors) {
+                if (m.size() > 8192 ||
+                    (m.rfind(L"http://", 0) != 0 && m.rfind(L"https://", 0) != 0)) {
+                    PrintLine("[TurboGet] Mirror skipped (invalid URL): " + util::W2U8(m));
+                    continue;
+                }
+                if (!seen.insert(util::ToLower(util::W2U8(m))).second) continue;
+                ProbeResult mp = http_.Probe(m, opt_.extraHeaders);
+                if (!mp.ok || !mp.hasSize || !mp.rangeSupported || mp.size != pr.size) {
+                    std::string why = !mp.ok ? mp.error
+                                     : !mp.hasSize ? "unknown size"
+                                     : !mp.rangeSupported ? "no range support"
+                                                          : "size mismatch";
+                    PrintLine("[TurboGet] Mirror skipped (" + why + "): " + util::W2U8(m));
+                    continue;
+                }
+                sources.push_back({m, SourceLabel(m)});
+                PrintLine("[TurboGet] Mirror: " + SourceLabel(m) + " (" +
+                          util::FormatBytes(mp.size) + ")");
+            }
+        } else {
+            PrintLine("[TurboGet] Note: mirrors ignored (server has no range support or size)");
+        }
+    }
 
     // Resolve the output name: explicit -o wins, otherwise derive from the
     // response (Content-Disposition > final URL > original URL > Content-Type).
@@ -642,6 +698,10 @@ DownloadResult Downloader::Run() {
                      workers);
         PrintLine(buf);
     }
+    if (sources.size() > 1) {
+        PrintLine("[TurboGet] Sources: " + std::to_string(sources.size()) +
+                  " active (primary + " + std::to_string(sources.size() - 1) + " mirrors)");
+    }
     if (doneChunks > 0) {
         char buf[256];
         snprintf(buf, sizeof(buf), "[TurboGet] Resume: %llu/%llu chunks already complete (%s)",
@@ -674,6 +734,40 @@ DownloadResult Downloader::Run() {
     std::atomic<uint64_t> errorBumps{0};
     std::atomic<int> targetWorkers{workers};
     std::atomic<int> peakWorkers{workers};
+
+    auto acquireSource = [&]() -> int {
+        std::lock_guard<std::mutex> lk(sourcesMutex);
+        auto now = std::chrono::steady_clock::now();
+        int best = -1;
+        for (int i = 0; i < (int)sources.size(); ++i) {
+            if (sources[(size_t)i].cooldown > now) continue;
+            if (best < 0 || sources[(size_t)i].active < sources[(size_t)best].active ||
+                (sources[(size_t)i].active == sources[(size_t)best].active &&
+                 sources[(size_t)i].picks < sources[(size_t)best].picks))
+                best = i;
+        }
+        if (best < 0) {  // all cooling down: use the one that recovers first
+            best = 0;
+            for (int i = 1; i < (int)sources.size(); ++i)
+                if (sources[(size_t)i].cooldown < sources[(size_t)best].cooldown) best = i;
+        }
+        sources[(size_t)best].active++;
+        sources[(size_t)best].picks++;
+        return best;
+    };
+    auto releaseSource = [&](int idx, bool ok, uint64_t nbytes) {
+        std::lock_guard<std::mutex> lk(sourcesMutex);
+        MirrorSource& s = sources[(size_t)idx];
+        if (s.active > 0) s.active--;
+        s.bytes += nbytes;
+        if (ok) {
+            s.ranges++;
+            s.fails = 0;
+        } else {
+            s.fails++;
+            s.cooldown = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        }
+    };
 
     g_cancelPtr = &abortFlag;
 
@@ -727,8 +821,18 @@ DownloadResult Downloader::Run() {
                 bool writeFailed = false;
                 std::string err;
                 int retryAfter = 0;
+                int srcIdx = -1;
+                std::wstring fetchUrl = opt_.url;
+                std::wstring fetchIfRange = ifRange;
+                if (!sources.empty()) {
+                    srcIdx = acquireSource();
+                    fetchUrl = sources[(size_t)srcIdx].url;
+                    // If-Range uses the primary's validator; a mirror with a
+                    // different ETag would answer 200 and abort the resume.
+                    if (srcIdx != 0) fetchIfRange.clear();
+                }
                 bool ok = http_.FetchRange(
-                    opt_.url, start, end,
+                    fetchUrl, start, end,
                     [&](const char* data, size_t n) -> bool {
                         file.seekp((std::streamoff)(start + written));
                         if (!file) {
@@ -745,7 +849,8 @@ DownloadResult Downloader::Run() {
                         limiter.Consume(n, abortFlag);
                         return true;
                     },
-                    abortFlag, err, opt_.extraHeaders, &retryAfter, ifRange);
+                    abortFlag, err, opt_.extraHeaders, &retryAfter, fetchIfRange);
+                if (srcIdx >= 0) releaseSource(srcIdx, ok, ok ? written : 0);
                 if (ok) {
                     chunkOk = true;
                     break;
@@ -941,6 +1046,18 @@ DownloadResult Downloader::Run() {
 
     stateOut.flush();
     stateOut.close();
+
+    if (sources.size() > 1) {
+        std::lock_guard<std::mutex> lk(sourcesMutex);
+        std::string line = "[TurboGet] Source stats:";
+        for (const auto& s : sources) {
+            line += " " + s.label + " " + std::to_string(s.ranges) + "r/" +
+                    util::FormatBytes(s.bytes);
+            if (s.fails > 0) line += "(fail " + std::to_string(s.fails) + ")";
+            line += ";";
+        }
+        PrintLine(line);
+    }
 
     if (fatalFlag.load()) {
         std::string msg;
