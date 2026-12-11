@@ -922,6 +922,17 @@ bool ApiServerImpl::ResumeTask(int id) {
     if (!task) return false;
     int st = task->state.load();
     if (st == kStateRunning || st == kStateDone || st == kStateQueued) return false;
+    // A cancelled single-stream transfer leaves a partial without .tgstate;
+    // restart it instead of failing with "output file already exists".
+    {
+        std::lock_guard<std::mutex> lk(task->mtx);
+        std::wstring out = task->requestedPath.empty() ? util::U82W(task->output)
+                                                       : task->requestedPath;
+        if (!out.empty()) {
+            std::error_code ec;
+            if (fs::exists(out, ec) && !fs::exists(out + L".tgstate", ec)) task->force = true;
+        }
+    }
     task->cancelRequested.store(false);
     task->state.store(kStateQueued);
     PumpQueue();

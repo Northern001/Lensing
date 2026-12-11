@@ -641,6 +641,20 @@ void CloseModalPopup(HWND dlg) {
     DestroyWindow(dlg);
 }
 
+// Esc should cancel our custom popups like a normal dialog. IsDialogMessage
+// only does that for real dialog classes, so the modal loops ask this first.
+// An open combo dropdown keeps Esc for itself.
+bool ModalEscapePressed(const MSG& msg) {
+    if (msg.message != WM_KEYDOWN || msg.wParam != VK_ESCAPE) return false;
+    HWND focus = GetFocus();
+    wchar_t cls[32] = {};
+    if (focus) GetClassNameW(focus, cls, 32);
+    if (_wcsicmp(cls, L"ComboBox") == 0 &&
+        SendMessageW(focus, CB_GETDROPPEDSTATE, 0, 0))
+        return false;
+    return true;
+}
+
 void TGButtonFire(HWND h, TGButtonData* d) {
     if (d) SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(d->id, BN_CLICKED), (LPARAM)h);
 }
@@ -2253,7 +2267,7 @@ void App::UpdateButtons() {
     for (int key : keys) {
         RowData r;
         if (!GetRow(key, r)) continue;
-        if (!r.api && r.state == TS_RUNNING) canPause = true;
+        if (r.state == TS_RUNNING) canPause = true;  // API tasks can be cancelled too
         if (!r.api && (r.state == TS_PAUSED || r.state == TS_ERROR)) canResume = true;
         if (r.api && (r.state == TS_CANCELLED || r.state == TS_ERROR)) canResume = true;
     }
@@ -2427,6 +2441,8 @@ void App::ShowTrayMenu() {
         ShowWindow(hwnd_, SW_SHOW);
         ShowWindow(hwnd_, SW_RESTORE);
         SetForegroundWindow(hwnd_);
+    } else if (cmd == CMD_CHECK_UPDATE) {
+        CheckUpdates(true);
     } else if (cmd == CMD_EXIT) {
         exiting_ = true;
         PostMessageW(hwnd_, WM_CLOSE, 0, 0);
@@ -2607,6 +2623,10 @@ bool App::ConfirmExit() {
             }
             if (dl) dl->Cancel();
         }
+    }
+    if (apiHandle_) {
+        for (auto& v : apiViews_)
+            if (v.snap.state == "running") apiHandle_->Cancel(v.snap.id);
     }
     Sleep(250);
     return true;
@@ -3092,6 +3112,10 @@ void App::ShowDetails(int key) {
     SetModal(true);
     MSG msg;
     while (IsWindow(dlg) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (ModalEscapePressed(msg)) {
+            PostMessageW(dlg, WM_CLOSE, 0, 0);
+            continue;
+        }
         if (!IsDialogMessageW(dlg, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -3180,7 +3204,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             int id = LOWORD(wp);
             switch (id) {
                 case IDC_ADD: {
-                    ShowAddDialog(*this, TrimW(GetClipboardText(hwnd_)));
+                    // Only prefill when the clipboard actually holds a link;
+                    // copying code or prose should not fill the URL box.
+                    std::wstring clip = TrimW(GetClipboardText(hwnd_));
+                    ShowAddDialog(*this, IsHttpUrlW(clip) ? clip : L"");
                     break;
                 }
                 case IDC_GRAB: {
@@ -3203,6 +3230,9 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 case CMD_EXIT:
                     exiting_ = true;
                     PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+                    break;
+                case CMD_CHECK_UPDATE:
+                    CheckUpdates(true);
                     break;
                 case CMD_ABOUT: {
                     std::wstring text = T(L"TurboGet 下载管理器\n版本 ") +
@@ -3725,6 +3755,10 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     app.SetModal(true);
     MSG msg;
     while (IsWindow(dlg) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (ModalEscapePressed(msg)) {
+            PostMessageW(dlg, WM_CLOSE, 0, 0);
+            continue;
+        }
         if (!IsDialogMessageW(dlg, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -3981,6 +4015,10 @@ bool ShowGrabDialog(App& app) {
     app.SetModal(true);
     MSG msg;
     while (IsWindow(dlg) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (ModalEscapePressed(msg)) {
+            PostMessageW(dlg, WM_CLOSE, 0, 0);
+            continue;
+        }
         if (!IsDialogMessageW(dlg, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -4332,6 +4370,10 @@ bool ShowSettingsDialog(App& app) {
     app.SetModal(true);
     MSG msg;
     while (IsWindow(dlg) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (ModalEscapePressed(msg)) {
+            PostMessageW(dlg, WM_CLOSE, 0, 0);
+            continue;
+        }
         if (!IsDialogMessageW(dlg, &msg)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -4356,6 +4398,7 @@ void App::ApplySettings(const Config& c) {
     }
     if (!cfg_.notifyDone && toast_) DestroyWindow(toast_);
     UpdateStatus();
+    PumpQueue();  // a raised concurrency limit should start queued work now
     if (scaleChanged)
         MessageBoxW(hwnd_, T(L"界面缩放将在重启程序后生效。"), L"TurboGet",
                     MB_OK | MB_ICONINFORMATION);
