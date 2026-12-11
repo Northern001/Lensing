@@ -96,9 +96,12 @@ git -c http.sslBackend=openssl -c http.sslCAInfo="$env:TEMP\win-roots.pem" push 
 `GIT_AUTHOR_NAME=Northern001 / GIT_AUTHOR_EMAIL=Northern001@users.noreply.github.com` 提交，或提交后重写。
 GCM 凭据已缓存；API 操作用 `git credential fill` 取 token，勿落盘。
 
-**GUI 自动化测试经验**：Win32 跨进程 `SetWindowText` 前要设 ctypes `argtypes`；路径用正斜杠避免
-Python 转义成 `\t`；确认对话框时先读回文本再点 OK（消息投递顺序会导致读到旧值）。
-截图用 `SetProcessDPIAware()` 后再 `GetWindowRect + ImageGrab`（150% 缩放下否则截偏）。
+**GUI 自动化测试经验**：跨进程改 EDIT 内容用 `SendMessage(WM_SETTEXT, 0, L"…")`——`SetWindowText`
+可能返回成功但控件缓冲区没变；读回用 `SendMessage(WM_GETTEXT)`（系统消息会跨进程编组），
+`GetWindowText` 读到的是标题缓存。按 pid + 窗口类名找句柄；`WM_COMMAND`/`WM_CLOSE` 用 PostMessage。
+模态窗必须逐个关掉再开下一个，否则对禁用主窗再发 IDC_ADD 会嵌套出第二个对话框。
+路径用正斜杠避免 Python 转义成 `\t`。截图用 `SetProcessDPIAware()` 后 `GetWindowRect + CopyFromScreen`；
+验证瞬态闪烁要逐帧截屏（PrintWindow 会把非客户区渲染成正常态）。
 
 **扩展调试**：改 `browser-extension/` 后在 `edge://extensions` 的卡片点「重新加载」；重启 Edge 若提示
 “关闭开发人员模式下的扩展”，选「以后再说」。
