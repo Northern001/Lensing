@@ -333,6 +333,27 @@ PostOutcome RunPostActions(const std::vector<PostAction>& actions,
     return out;
 }
 
+std::string FormatPostAction(const PostAction& action) {
+    switch (action.kind) {
+        case PostKind::ExtractAudio: return "extract-audio";
+        case PostKind::Remux: return "remux:" + (action.arg.empty() ? "mp4" : action.arg);
+        case PostKind::Transcode:
+            return "transcode:" + (action.arg.empty() ? "mp4" : action.arg);
+        case PostKind::Archive: return "archive";
+        case PostKind::Scan: return "scan";
+    }
+    return "";
+}
+
+std::string JoinPostActions(const std::vector<PostAction>& actions) {
+    std::string s;
+    for (const auto& a : actions) {
+        if (!s.empty()) s += ",";
+        s += FormatPostAction(a);
+    }
+    return s;
+}
+
 std::string JoinPostOutcome(const PostOutcome& outcome) {
     std::string s;
     auto add = [&](const std::string& part) {

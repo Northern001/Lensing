@@ -89,6 +89,10 @@ struct GuiTask {
     int threads = 8;
     uint64_t chunkSize = 0;
     tg::HeaderList headers;
+    // Chosen in the New Download dialog. When postsOverride is true these
+    // actions replace the global "post=" default for this task only.
+    std::vector<tg::PostAction> posts;
+    bool postsOverride = false;
     std::atomic<int> state{TS_QUEUED};
     std::atomic<uint64_t> done{0};
     std::atomic<uint64_t> total{0};
@@ -733,9 +737,11 @@ public:
     HFONT Font() const { return font_; }
     void SetModal(bool m) { modal_ = m; }
     void AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uint64_t chunk,
-                           std::wstring referer);
+                           std::wstring referer,
+                           const std::vector<tg::PostAction>* postOverride = nullptr);
     int AddTasksFromText(const std::wstring& text, const std::wstring& dir, int threads,
-                         uint64_t chunk, const std::wstring& referer);
+                         uint64_t chunk, const std::wstring& referer,
+                         const std::vector<tg::PostAction>* postOverride = nullptr);
     void ApplySettings(const Config& c);
 private:
     static LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
@@ -1273,7 +1279,8 @@ std::shared_ptr<GuiTask> App::FindTask(int id) {
 }
 
 void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uint64_t chunk,
-                            std::wstring referer) {
+                            std::wstring referer,
+                            const std::vector<tg::PostAction>* postOverride) {
     if (!IsHttpUrlW(url)) {
         MessageBoxW(hwnd_, T(L"请输入以 http:// 或 https:// 开头的地址。"), L"TurboGet",
                     MB_OK | MB_ICONWARNING);
@@ -1292,6 +1299,10 @@ void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uin
     t->threads = std::max(1, std::min(32, threads));
     t->chunkSize = chunk;
     if (!referer.empty()) t->headers.emplace_back("Referer", util::W2U8(referer));
+    if (postOverride) {
+        t->posts = *postOverride;
+        t->postsOverride = true;
+    }
     tasks_.push_back(t);
     PumpQueue();
     RefreshList();
@@ -1300,7 +1311,8 @@ void App::AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uin
 }
 
 int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int threads,
-                          uint64_t chunk, const std::wstring& referer) {
+                          uint64_t chunk, const std::wstring& referer,
+                          const std::vector<tg::PostAction>* postOverride) {
     std::wistringstream iss(text);
     std::wstring url;
     int added = 0;
@@ -1309,12 +1321,12 @@ int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int
         std::vector<std::wstring> expanded = util::ExpandUrlPattern(url);
         if (!expanded.empty()) {
             for (auto& u : expanded) {
-                AddTaskFromDialog(u, dir, threads, chunk, referer);
+                AddTaskFromDialog(u, dir, threads, chunk, referer, postOverride);
                 ++added;
             }
             continue;
         }
-        AddTaskFromDialog(url, dir, threads, chunk, referer);
+        AddTaskFromDialog(url, dir, threads, chunk, referer, postOverride);
         ++added;
     }
     if (!added)
@@ -1347,7 +1359,8 @@ void App::SaveTasks() {
         out << k << "=" << s << "\n";
     };
     auto emit = [&](const RowData& r, const std::string& url, const std::wstring& dir,
-                    int threads, uint64_t chunk, const std::wstring& referer) {
+                    int threads, uint64_t chunk, const std::wstring& referer,
+                    const std::vector<tg::PostAction>* posts) {
         out << "[task]\n";
         put("url", url);
         put("dir", util::W2U8(dir));
@@ -1355,6 +1368,9 @@ void App::SaveTasks() {
         put("threads", std::to_string(threads));
         put("chunk", std::to_string(chunk));
         put("referer", util::W2U8(referer));
+        // Only tasks created with an explicit dialog choice carry this key;
+        // absent means "follow the global post= setting when started".
+        if (posts) put("post", tg::JoinPostActions(*posts));
         put("state", SaveStateName(r.state));
         put("done", std::to_string(r.done));
         put("total", std::to_string(r.total));
@@ -1371,12 +1387,13 @@ void App::SaveTasks() {
         std::wstring referer;
         for (auto& h : t->headers)
             if (_stricmp(h.first.c_str(), "Referer") == 0) referer = util::U82W(h.second);
-        emit(r, t->urlUtf8, t->dir, t->threads, t->chunkSize, referer);
+        emit(r, t->urlUtf8, t->dir, t->threads, t->chunkSize, referer,
+             t->postsOverride ? &t->posts : nullptr);
     }
     for (auto& v : apiViews_) {
         RowData r;
         if (!GetRow(-v.snap.id, r)) continue;
-        emit(r, v.snap.url, cfg_.dir, cfg_.threads, 0, L"");
+        emit(r, v.snap.url, cfg_.dir, cfg_.threads, 0, L"", nullptr);
     }
     out.flush();
 }
@@ -1415,6 +1432,11 @@ void App::LoadTasks() {
         t->threads = std::max(1, std::min(32, atoi(f["threads"].c_str())));
         t->chunkSize = strtoull(f["chunk"].c_str(), nullptr, 10);
         if (!f["referer"].empty()) t->headers.emplace_back("Referer", f["referer"]);
+        auto postIt = f.find("post");
+        if (postIt != f.end()) {
+            t->posts = ParsePostList(util::U82W(postIt->second));
+            t->postsOverride = true;
+        }
         t->output = util::U82W(f["output"]);
         t->done.store(strtoull(f["done"].c_str(), nullptr, 10));
         t->total.store(strtoull(f["total"].c_str(), nullptr, 10));
@@ -1513,7 +1535,8 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     }
     HWND hwnd = hwnd_;
     int id = t->id;
-    std::vector<tg::PostAction> posts = ParsePostList(cfg_.post);
+    std::vector<tg::PostAction> posts =
+        t->postsOverride ? t->posts : ParsePostList(cfg_.post);
     std::thread([t, dl, hwnd, id, posts]() {
         tg::DownloadResult r = dl->Run();
         std::wstring postMessage;
@@ -3097,8 +3120,12 @@ struct AddDlgData {
     std::wstring url, dir, referer;
     int threads = 8;
     uint64_t chunk = 0;
+    std::vector<tg::PostAction> defaults;  // global post= at dialog open
+    std::vector<tg::PostAction> posts;     // selection for this task
+    std::wstring remuxExt = L"mp4", transcodeExt = L"mp4";
     HWND hwnd = nullptr, eUrl = nullptr, eDir = nullptr, eRef = nullptr;
     HWND cThreads = nullptr, cChunk = nullptr;
+    HWND chkPost[5] = {};
     HFONT font = nullptr;
 };
 
@@ -3176,15 +3203,56 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             label(T(L"Referer（可选）"), 322, 148, 160);
             d->eRef = edit(2007, 322, 172, 278, d->referer);
 
+            // Per-task post-processing: prefilled from the global setting, but
+            // exactly the boxes ticked here apply to this task.
+            label(T(L"下载后处理"), 16, 210, 220);
+            auto defaultOn = [&](tg::PostKind k) {
+                for (auto& a : d->defaults)
+                    if (a.kind == k) return true;
+                return false;
+            };
+            struct PostChk {
+                int id;
+                tg::PostKind kind;
+                const wchar_t* text;
+            };
+            const PostChk pcs[] = {
+                {2010, tg::PostKind::ExtractAudio, T(L"提取音频")},
+                {2011, tg::PostKind::Remux, T(L"无损封装")},
+                {2012, tg::PostKind::Transcode, T(L"转码")},
+                {2013, tg::PostKind::Archive, T(L"归档")},
+                {2014, tg::PostKind::Scan, T(L"扫描")},
+            };
+            // Two rows: media actions on the first, file actions on the second.
+            // Long German/Russian labels still fit at 100% scaling.
+            int chkX = S(16), chkY = S(234);
+            for (const auto& pc : pcs) {
+                int textW = d2d::MeasureText(pc.text, kDialogFontPx, false);
+                if (textW <= 0) textW = (int)wcslen(pc.text) * kDialogFontPx;
+                int chkW = textW + S(30);
+                HWND chk = CreateWindowExW(0, L"BUTTON", pc.text,
+                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                                           chkX, chkY, chkW, S(26), h, (HMENU)(INT_PTR)pc.id,
+                                           inst, nullptr);
+                SendMessageW(chk, WM_SETFONT, (WPARAM)d->font, TRUE);
+                if (defaultOn(pc.kind)) SendMessageW(chk, BM_SETCHECK, BST_CHECKED, 0);
+                d->chkPost[(int)pc.kind] = chk;
+                chkX += chkW + S(14);
+                if (pc.kind == tg::PostKind::Transcode) {
+                    chkX = S(16);
+                    chkY += S(30);
+                }
+            }
+
             HWND ok = CreateWindowExW(0, L"BUTTON", T(L"确定"),
                                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON |
                                           BS_OWNERDRAW,
-                                      S(430), S(250), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+                                      S(430), S(318), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
             SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
             TrackDialogButton(ok);
             HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
                                           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
-                                          S(530), S(250), S(90), S(32), h, (HMENU)IDCANCEL, inst,
+                                          S(530), S(318), S(90), S(32), h, (HMENU)IDCANCEL, inst,
                                           nullptr);
             SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
             TrackDialogButton(cancel);
@@ -3234,6 +3302,22 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 const uint64_t cvals[] = {0, 256 * 1024, 512 * 1024, 1024 * 1024,
                                           2 * 1024 * 1024, 4 * 1024 * 1024};
                 d->chunk = (ci >= 0 && ci < 6) ? cvals[ci] : 0;
+                d->posts.clear();
+                auto ticked = [&](tg::PostKind k) {
+                    return SendMessageW(d->chkPost[(int)k], BM_GETCHECK, 0, 0) == BST_CHECKED;
+                };
+                auto addPost = [&](tg::PostKind k, const std::wstring& arg = L"") {
+                    tg::PostAction a;
+                    a.kind = k;
+                    a.arg = util::W2U8(arg);
+                    d->posts.push_back(a);
+                };
+                if (ticked(tg::PostKind::ExtractAudio)) addPost(tg::PostKind::ExtractAudio);
+                if (ticked(tg::PostKind::Remux)) addPost(tg::PostKind::Remux, d->remuxExt);
+                if (ticked(tg::PostKind::Transcode))
+                    addPost(tg::PostKind::Transcode, d->transcodeExt);
+                if (ticked(tg::PostKind::Archive)) addPost(tg::PostKind::Archive);
+                if (ticked(tg::PostKind::Scan)) addPost(tg::PostKind::Scan);
                 d->ok = true;
                 CloseModalPopup(h);
                 return 0;
@@ -3290,9 +3374,15 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     d.url = prefill;
     d.dir = app.Cfg().dir;
     d.threads = app.Cfg().threads;
+    d.defaults = ParsePostList(app.Cfg().post);
+    for (auto& a : d.defaults) {
+        if (a.kind == tg::PostKind::Remux && !a.arg.empty()) d.remuxExt = util::U82W(a.arg);
+        if (a.kind == tg::PostKind::Transcode && !a.arg.empty())
+            d.transcodeExt = util::U82W(a.arg);
+    }
     RECT pr;
     GetWindowRect(app.Hwnd(), &pr);
-    int w = S(640), h = S(320);
+    int w = S(640), h = S(390);
     int x = pr.left + (pr.right - pr.left - w) / 2;
     int y = pr.top + (pr.bottom - pr.top - h) / 2;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetAddDlg",
@@ -3312,7 +3402,7 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     if (!IsWindowEnabled(app.Hwnd())) EnableWindow(app.Hwnd(), TRUE);
     if (GetForegroundWindow() != app.Hwnd()) SetForegroundWindow(app.Hwnd());
     app.SetModal(false);
-    if (d.ok) app.AddTasksFromText(d.url, d.dir, d.threads, d.chunk, d.referer);
+    if (d.ok) app.AddTasksFromText(d.url, d.dir, d.threads, d.chunk, d.referer, &d.posts);
     return d.ok;
 }
 

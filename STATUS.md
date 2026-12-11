@@ -4,18 +4,19 @@
 
 ## 快照
 
-- 版本：**0.16.1-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.17.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`
-- 最新 Release：v0.16.1-demo（Pre-release），附带 `TurboGet-0.16.1-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`
+- 最新 Release：v0.17.0-demo（Pre-release），附带 `TurboGet-0.17.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 46 用例 + 打包）；注意 workflow 仍按旧版流程构建
 - 测试：`py tests/run_tests.py` → **46/46**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.16.1**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.17.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
 
+- 0.17.0（逐任务后处理）：新建下载对话框加「下载后处理」5 个勾选（提取音频/无损封装/转码/归档/扫描），初始值从全局 `post=` 预填并保留 remux/transcode 的 mp4/mkv；勾选只作用于本任务，写入 `TurboGet.tasks` 的 `post=` 行（显式全不勾 = `post=` 空，覆盖全局；无该键的旧任务/拖放/剪贴板继续用全局）。GUI 实测：全局空 + 勾归档 → 生成 zip 且任务行 `post=archive`；全不勾 → `post=` 空且无产物；`post=remux:mkv` 全局时对话框预勾「无损封装」，重启恢复的 paused 任务仍按自身 `post=archive` 归档。对话框 320→390 高、勾选两行，德/俄 100% 不截断；i18n 151→156 键。测试 46/46
 - 0.16.1（模态闪烁）：新建下载/设置/任务详情关闭（X / 取消 / 确定）时，主窗口菜单与标题栏会闪一下——改为先 EnableWindow+SetForegroundWindow 交还 owner 再 DestroyWindow，消息循环尾部只在状态不对时恢复（避免重复激活/两次重绘）；逐帧截屏 A/B（旧版关闭瞬间菜单区近 2 万像素异常帧，新版 0 异常帧），关闭后 owner 必为启用且前台。测试 46/46
 - 0.16.0（下载后处理）：新增 src/postprocess（extract-audio/remux/transcode/archive/scan）；CLI 重复 --post、API post=（serve 默认 + 任务覆盖）、GUI 设置“下载后处理”字段并作用于 GUI/API 任务；归档用 Windows tar、扫描用 Defender MpCmdRun；失败只记 warning；顺带修复 0.15.0 漏存 uiScale。测试 46/46（4 个新例）
 - 0.15.0（紧凑 UI）：主窗口工具栏改横向紧凑按钮（图标+文字、36 单位高）；设置新增「界面缩放」（跟随系统/100/125/150%，写 ini `uiScale=`，重启生效；本机 125%）；新增两条 i18n 文案；gui-main/hero 重出。测试 42/42
@@ -132,7 +133,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.16.1-demo
+VERSION         0.17.0-demo
 CHANGELOG.md    版本记录
 ```
 

@@ -21,6 +21,11 @@ struct PostOutcome {
 // "scan" (case-insensitive, surrounding spaces ignored).
 bool ParsePostAction(const std::string& spec, PostAction& out, std::string& err);
 
+// Canonical spec of one action ("remux:mkv", "archive", ...) and a
+// comma-separated list for config files / per-task persistence.
+std::string FormatPostAction(const PostAction& action);
+std::string JoinPostActions(const std::vector<PostAction>& actions);
+
 // Runs the actions against a finished download. Never throws; a failing post
 // action does not invalidate the download. Existing side outputs are kept
 // unless `force` is set.

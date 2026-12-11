@@ -168,6 +168,11 @@ const Tr kZhTW[] = {
     {L"界面缩放", L"介面縮放"},
     {L"界面缩放将在重启程序后生效。", L"介面縮放將在重新啟動程式後生效。"},
     {L"下载后处理", L"下載後處理"},
+    {L"提取音频", L"擷取音訊"},
+    {L"无损封装", L"無損封裝"},
+    {L"转码", L"轉碼"},
+    {L"归档", L"歸檔"},
+    {L"扫描", L"掃描"},
     {nullptr, nullptr},
 };
 
@@ -323,6 +328,11 @@ const Tr kEn[] = {
     {L"界面缩放", L"UI scale"},
     {L"界面缩放将在重启程序后生效。", L"UI scale will take effect after a restart."},
     {L"下载后处理", L"Post-processing"},
+    {L"提取音频", L"Extract audio"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transcode"},
+    {L"归档", L"Archive"},
+    {L"扫描", L"Scan"},
     {nullptr, nullptr},
 };
 
@@ -478,6 +488,11 @@ const Tr kJa[] = {
     {L"界面缩放", L"表示スケール"},
     {L"界面缩放将在重启程序后生效。", L"表示スケールは再起動後に反映されます。"},
     {L"下载后处理", L"ダウンロード後の処理"},
+    {L"提取音频", L"音声を抽出"},
+    {L"无损封装", L"リマックス"},
+    {L"转码", L"トランスコード"},
+    {L"归档", L"アーカイブ"},
+    {L"扫描", L"スキャン"},
     {nullptr, nullptr},
 };
 
@@ -633,6 +648,11 @@ const Tr kKo[] = {
     {L"界面缩放", L"화면 배율"},
     {L"界面缩放将在重启程序后生效。", L"화면 배율은 프로그램을 다시 시작한 후 적용됩니다."},
     {L"下载后处理", L"다운로드 후 처리"},
+    {L"提取音频", L"오디오 추출"},
+    {L"无损封装", L"리먹스"},
+    {L"转码", L"트랜스코드"},
+    {L"归档", L"보관"},
+    {L"扫描", L"검사"},
     {nullptr, nullptr},
 };
 
@@ -788,6 +808,11 @@ const Tr kDe[] = {
     {L"界面缩放", L"Skalierung"},
     {L"界面缩放将在重启程序后生效。", L"Die Skalierung wird nach einem Neustart wirksam."},
     {L"下载后处理", L"Nachbearbeitung"},
+    {L"提取音频", L"Audio extrahieren"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transkodieren"},
+    {L"归档", L"Archivieren"},
+    {L"扫描", L"Scan"},
     {nullptr, nullptr},
 };
 
@@ -943,6 +968,11 @@ const Tr kFr[] = {
     {L"界面缩放", L"Échelle"},
     {L"界面缩放将在重启程序后生效。", L"L’échelle prendra effet après redémarrage."},
     {L"下载后处理", L"Post-traitement"},
+    {L"提取音频", L"Extraire l'audio"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transcoder"},
+    {L"归档", L"Archiver"},
+    {L"扫描", L"Analyser"},
     {nullptr, nullptr},
 };
 
@@ -1098,6 +1128,11 @@ const Tr kEs[] = {
     {L"界面缩放", L"Escala"},
     {L"界面缩放将在重启程序后生效。", L"La escala se aplicará al reiniciar."},
     {L"下载后处理", L"Posprocesamiento"},
+    {L"提取音频", L"Extraer audio"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transcodificar"},
+    {L"归档", L"Archivar"},
+    {L"扫描", L"Analizar"},
     {nullptr, nullptr},
 };
 
@@ -1253,6 +1288,11 @@ const Tr kPt[] = {
     {L"界面缩放", L"Escala"},
     {L"界面缩放将在重启程序后生效。", L"A escala será aplicada após reiniciar."},
     {L"下载后处理", L"Pós-processamento"},
+    {L"提取音频", L"Extrair áudio"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transcodificar"},
+    {L"归档", L"Arquivar"},
+    {L"扫描", L"Verificar"},
     {nullptr, nullptr},
 };
 
@@ -1408,6 +1448,11 @@ const Tr kRu[] = {
     {L"界面缩放", L"Масштаб"},
     {L"界面缩放将在重启程序后生效。", L"Масштаб применится после перезапуска."},
     {L"下载后处理", L"Обработка после загрузки"},
+    {L"提取音频", L"Извлечь аудио"},
+    {L"无损封装", L"Ремукс"},
+    {L"转码", L"Транскодировать"},
+    {L"归档", L"Архив"},
+    {L"扫描", L"Проверить"},
     {nullptr, nullptr},
 };
 
@@ -1563,6 +1608,11 @@ const Tr kIt[] = {
     {L"界面缩放", L"Scala"},
     {L"界面缩放将在重启程序后生效。", L"La scala sarà applicata dopo il riavvio."},
     {L"下载后处理", L"Post-elaborazione"},
+    {L"提取音频", L"Estrai audio"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transcodifica"},
+    {L"归档", L"Archivia"},
+    {L"扫描", L"Analizza"},
     {nullptr, nullptr},
 };
 
@@ -1718,6 +1768,11 @@ const Tr kPl[] = {
     {L"界面缩放", L"Skala"},
     {L"界面缩放将在重启程序后生效。", L"Skala zostanie zastosowana po ponownym uruchomieniu."},
     {L"下载后处理", L"Przetwarzanie po pobraniu"},
+    {L"提取音频", L"Wyodrębnij audio"},
+    {L"无损封装", L"Remux"},
+    {L"转码", L"Transkoduj"},
+    {L"归档", L"Archiwizuj"},
+    {L"扫描", L"Skanuj"},
     {nullptr, nullptr},
 };
 

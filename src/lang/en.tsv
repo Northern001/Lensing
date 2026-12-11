@@ -149,3 +149,8 @@ API 令牌	API token
 界面缩放	UI scale
 界面缩放将在重启程序后生效。	UI scale will take effect after a restart.
 下载后处理	Post-processing
+提取音频	Extract audio
+无损封装	Remux
+转码	Transcode
+归档	Archive
+扫描	Scan
