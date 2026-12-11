@@ -4,6 +4,28 @@
 
 ## [Unreleased]
 
+## [0.19.0-demo] - 2026-12-11
+
+**本地 API 安全加固。**
+
+### Security
+
+- 校验 `Host` 必须是 `127.0.0.1` / `localhost` / `[::1]`，拒绝重复 Host 与伪造域名（DNS rebinding）
+- 带 `Origin` 的浏览器请求只接受扩展来源（`chrome-extension://`、`moz-extension://`）；网页的 `Origin` 或 `Referer` 一律 403，网页脚本无法借浏览器向本机 API 下单
+- CORS 只对允许的扩展回显 `Access-Control-Allow-Origin`（不再 `*`），支持扩展的私网预检；401 也带 CORS，扩展能正确显示令牌错误
+- 请求行 ≤16 KiB（414）、请求头总计 ≤64 KiB（431）、拒绝请求体（413）、只允许 GET/OPTIONS（405）
+- `url` ≤8 KiB、`output` ≤255 字符且只取文件名并固定在下载目录内、`header` ≤32 条并过滤控制字符与 CRLF、`cookie` 过滤控制字符、`post` ≤16 条
+- 新增 1 例安全回归（Host/Origin/Referer/重复 Host/扩展预检/方法/请求体/超长 URL/路径穿越/头注入），测试 46→47
+
+### Fixed
+
+- 模态弹窗打开期间，排队到达的第二次「新建下载」（例如快速双击）会叠出第二个对话框；主窗口在所有模态弹窗期间忽略排队命令
+
+### Notes
+
+- 扩展与商店 0.8.1 无需改动：请求从扩展页面发起，Origin 为 `chrome-extension://`，仍在允许范围
+- 无 Origin/Referer 的本地工具（curl、脚本、测试）不受影响；公共/共享电脑上仍建议设置 API 令牌
+
 ## [0.18.2-demo] - 2026-12-11
 
 **第二轮审计修复（无功能变更）。**

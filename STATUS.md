@@ -4,18 +4,19 @@
 
 ## 快照
 
-- 版本：**0.18.2-demo**（0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**0.19.0-demo**（0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/TurboGet（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`
-- 最新 Release：v0.18.2-demo（Pre-release），附带 `TurboGet-0.18.2-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`
+- 最新 Release：v0.19.0-demo（Pre-release），附带 `TurboGet-0.19.0-demo-win64.zip`（含 GUI）与 `SHA256SUMS.txt`
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 46 用例 + 打包）；注意 workflow 仍按旧版流程构建
-- 测试：`py tests/run_tests.py` → **46/46**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.18.2**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
+- 测试：`py tests/run_tests.py` → **47/47**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测与 API 安全回归），基准 8 连接 **6–7x**；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **0.19.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
 
+- 0.19.0（API 安全）：①`Host` 必须回环名（127.0.0.1/localhost/[::1]），重复 Host/伪造域名 403（防 DNS rebinding）；②带 Origin 的请求只接受 `chrome-extension://`/`moz-extension://`，网页 Origin/Referer 403；无 Origin 的本地工具不受影响；③CORS 只回显允许的扩展 Origin（去掉 `*`），OPTIONS 支持私网预检与 Allow-Headers 回显，401 也带 CORS；④请求行 ≤16KiB(414)、头 ≤64KiB(431)、拒绝请求体(413)、仅 GET/OPTIONS(405)；⑤`url`≤8KiB、`output`≤255 且只取文件名固定在下载目录、`header`≤32 条并过滤控制字符/CRLF、`cookie` 控制字符过滤、`post`≤16 条；⑥新增安全测试 1 例（Host/Origin/Referer/重复 Host/预检/方法/请求体/超长 URL/穿越/头注入），46→47；⑦顺带修快速双击「新建下载」会叠出第二个对话框（模态期间主窗忽略命令）。扩展与商店 0.8.1 无需改动（Origin 为 chrome-extension://）；真实扩展流程用 Origin 模拟实测 probe/download/hash 通过
 - 0.18.2（第二轮审计修复）：①设置调高同时任务数后不泵队列 → ApplySettings 末尾 PumpQueue；②运行中 API 任务暂停按钮被禁用 → UpdateButtons 不看 api；③API 任务取消后继续在单流站失败 → ResumeTask 检测无 `.tgstate` 半截并置 force；④四个弹窗 Esc 不关闭 → 模态循环 `ModalEscapePressed`（下拉展开时让 ComboBox 自己处理）；⑤新建下载把剪贴板任意文本当预填 → 仅 IsHttpUrlW 时预填；⑥退出确认只取消 GUI 任务 → 同时取消 running 的 API 任务；⑦帮助/托盘「检查更新」无处理分支 → 补 `case CMD_CHECK_UPDATE: CheckUpdates(true)` 与托盘分支（实测提示已是最新）。覆盖：队列并发、API 暂停/继续/取消（哈希）、详情重试/刷新/复制、Esc、剪贴板监视、run: 完成动作、通配符、托盘最小化、零字节、抓取无匹配、手动更新。测试 46/46
 - 0.18.1（全盘审计修复）：①暂停→继续在无 Range 单流站/自适应测速阶段失败（`output file already exists`）：StartTask 发现 output 存在且无 `.tgstate` 时 `force` 重下；②右键「重新下载」启用条件反了（运行中可用、完成后灰）→ 仅 done/error/paused 可用；③运行中重下的旧 worker 会覆盖新状态/`dl` → `runGen` 代号，过期 worker 不再回写；④窄窗 + 德语 100% 工具栏「打开文件」被「设置」压住 → Layout 按按钮实际宽度计算 `minWindowW_` 并自动加宽（实测 820 请求被抬到 942，无重叠）。审计还覆盖：46 例、真实 HTTPS/HTTP2、更新检查、GUI 新建/暂停/继续/重下/详情/删除（含文件）/托盘/单实例/退出确认/语言切换/通知/重启持久化/站点抓取/内置 API。测试 46/46
 - 0.18.0（站点抓取向导）：`tg::RunGrab()` 从 CLI 单体中拆出（观察者回调 + `atomic<bool>` 取消，当前文件约 100ms 内中止；CLI 输出/退出码不变）；GUI 工具栏「站点抓取」+ 对话框（起始网址/目录/深度 0-1-2-3-5/文件类型/大小上限/仅同站；最大页 100、文件 200 固定）；`GuiTask.isGrab` 任务复用列表：扫描中→抓取中、文件进度 `done/total 文件`、速度按聚合字节、暂停/继续/删除（只删该站点镜像目录）/重新下载(force)/详情；`TurboGet.tasks` 新增 `type=grab` + depth/accept/maxsize/anyhost，重启恢复可续；暂停时单流半截文件无 `.tgstate` 会被清理，续跑重下（分段文件仍走 `.tgstate`）。i18n 156→175 键；`docs/screenshots/gui-grab.png`。GUI 实测：pdf+上限1M 深度1 镜像 2 个 PDF；慢站暂停→继续哈希一致。测试 46/46
@@ -118,15 +119,14 @@ GCM 凭据已缓存；API 操作用 `git credential fill` 取 token，勿落盘�
    交前亲自跑一遍测试、读 `src/downloader.cpp` / `src/filename.cpp` 关键段。
 3. **SignPath（可选）**：见 `docs/signpath.md`；证书未申请。审核看外部声量，先积累真实使用。
 
-## 下一步（代码）：0.19.0-demo 计划
+## 下一步（代码）：0.20.0-demo 计划
 
-协议补全与安全，按顺序做：
+协议补全（API 安全已在 0.19.0 完成）：
 
 1. **FTP/FTPS 下载**：独立协议栈（PASV/EPSV、LIST/SIZE、RETR + REST 断点续传），FTPS 走 Schannel；CLI 识别 `ftp://`（复用 `--user`），GUI 新建下载接受 ftp 地址并沿用代理/限速/任务列表
 2. **SOCKS5**：本地 SOCKS5→HTTP CONNECT 桥（仅回环监听，GUI/CLI 自动起停），让 WinHTTP 走 SOCKS5；测试服务器覆盖无认证与 user/pass
-3. **API 安全加固**：CORS 收紧到扩展来源、拒绝非本机 Host/Origin；补 `output=../`、header 注入、超长 URL 用例
-4. **跨进程输出名预留**（GUI + 独立 serve 同开）；顺手把嗅探列表做跨标签聚合与排序
-5. 验收：三组新测试全过；FTP 大文件中断可 REST 续传；SOCKS5 实测经代理完成下载
+3. **跨进程输出名预留**（GUI + 独立 serve 同开）；顺手把嗅探列表做跨标签聚合与排序
+4. 验收：两组新测试全过；FTP 大文件中断可 REST 续传；SOCKS5 实测经代理完成下载
 
 ## 文件地图
 
@@ -140,7 +140,7 @@ scripts/        build_portable.py（打包 CLI + GUI + 扩展）
 docs/           signing.md、signpath.md、benchmark.md、transcript.md、portable-quickstart.txt、screenshots/
 ROADMAP.md      长期路线与验收标准
 STATUS.md       本文件
-VERSION         0.18.2-demo
+VERSION         0.19.0-demo
 CHANGELOG.md    版本记录
 ```
 

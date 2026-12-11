@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.18.2-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 46/46 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.19.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 47/47 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -142,9 +142,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.18.2-demo-win64.zip
+Unblock-File .\TurboGet-0.19.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.18.2-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.19.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -182,6 +182,14 @@ Get-FileHash .\TurboGet-0.18.2-demo-win64.zip -Algorithm SHA256   # 与 Release 
 | `/api/tasks` | 任务列表（状态、进度、哈希、输出路径） |
 | `/api/tasks/<id>` | 单个任务详情 |
 | `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
+
+**API 安全（0.19.0 加固）：**
+
+- 只监听 `127.0.0.1`，并校验 `Host` 必须是 `127.0.0.1` / `localhost` / `[::1]`；重复 Host 或伪造域名（DNS rebinding）一律 403
+- 带 `Origin` 的浏览器请求只接受扩展来源（`chrome-extension://`、`moz-extension://`）；网页的 `Origin` 或 `Referer` 一律 403，网页脚本借浏览器向本机 API 下单会被拒绝
+- CORS 只对允许的扩展回显 `Access-Control-Allow-Origin`（不再是 `*`），并支持扩展的私网预检；令牌错误的 401 也带 CORS，扩展能显示正确提示
+- 请求行与 URL 有长度上限，拒绝请求体；`header`/`cookie` 过滤控制字符与 CRLF，`output` 只取文件名并固定在下载目录内，避免头注入与路径穿越
+- `serve --token` / GUI 设置里的 API 令牌仍是最强保护；公共或共享电脑上建议设置。无 Origin/Referer 的本地工具（curl、脚本）可直接调用
 
 扩展的安装与限制见 [browser-extension/README.md](browser-extension/README.md)。
 
@@ -326,7 +334,7 @@ GUI 工具栏的「站点抓取」（或「任务 → 站点抓取」）打开�
 py tests/run_tests.py
 ```
 
-**46/46 通过（2026-12-10，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**47/47 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -437,6 +445,7 @@ py tests/run_tests.py
 | 0.18.0（已完成） | 站点抓取图形向导：深度/类型/大小上限/仅同站，任务带扫描与文件进度，可暂停继续并持久化 |
 | 0.18.1（已完成） | 全盘审计修复：单流/测速阶段暂停后继续、重新下载菜单与运行竞态、窄窗口长语言工具栏重叠 |
 | 0.18.2（已完成） | 第二轮审计修复：并发调整立即生效、API 任务暂停/继续、Esc 取消弹窗、非链接不预填、退出取消 API 任务、手动检查更新 |
+| 0.19.0（已完成） | 本地 API 安全加固：Host/Origin/Referer 校验、CORS 仅扩展、请求与参数限额、头注入/路径穿越防护、安全回归 |
 | 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、RTL/CLI 本地化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
@@ -491,7 +500,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.18.2-demo）
+├── VERSION               # 版本号单一来源（0.19.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

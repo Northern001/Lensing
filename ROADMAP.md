@@ -195,14 +195,14 @@
 - [x] 0.18.0：Site Grabber 图形向导（深度/类型/大小上限/仅同站；任务化进度、暂停继续、持久化）
 - [x] 0.18.1：全盘审计修复（无 Range/测速阶段暂停后继续、重新下载启用条件与运行竞态、窄窗长语言工具栏重叠）
 - [x] 0.18.2：第二轮审计修复（并发立即生效、API 任务暂停/继续、Esc 取消、非链接不预填、退出取消 API 任务、手动检查更新）
+- [x] 0.19.0：本地 API 安全（Host 防 rebinding、Origin/Referer 仅扩展、CORS 收紧、请求/参数限额、头注入与路径穿越用例）
 
-## 0.19 下一版计划（协议补全与安全）
+## 0.20 下一版计划（协议补全）
 
 - [ ] FTP/FTPS：独立协议栈（PASV/EPSV、LIST/SIZE、RETR + REST 续传），FTPS 用 Schannel；CLI `ftp://` 与 GUI 新建下载接入
 - [ ] SOCKS5：本地 SOCKS5→HTTP CONNECT 桥（仅回环，自动起停），WinHTTP 经桥下载；测试覆盖无认证与 user/pass
-- [ ] API 安全：CORS 收紧到扩展来源、拒绝非本机 Host/Origin；`output=../`、header 注入、超长 URL 用例
 - [ ] 跨进程输出名预留；嗅探列表跨标签聚合与排序
-- [ ] 验收：三组新测试全过；FTP 大文件中断可续传；SOCKS5 实测完成下载
+- [ ] 验收：两组新测试全过；FTP 大文件中断可续传；SOCKS5 实测完成下载
 
 ## 0.8 跨平台
 

@@ -1095,6 +1095,134 @@ def test_api_token():
         proc.stderr.close()
 
 
+def test_api_security():
+    apidir = os.path.join(WORK, "sec_out")
+    os.makedirs(apidir, exist_ok=True)
+    port = free_port()
+    base = "http://127.0.0.1:%d" % port
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", apidir, "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+
+    def raw(target, headers=None, method="GET", extra=None, host=None):
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        h = {"Host": host if host is not None else "127.0.0.1:%d" % port}
+        if headers:
+            h.update(headers)
+        lines = ["%s %s HTTP/1.1" % (method, target)]
+        lines += ["%s: %s" % (k, v) for k, v in h.items()]
+        if extra:
+            lines += extra
+        lines += ["Connection: close", "", ""]
+        s.sendall("\r\n".join(lines).encode())
+        data = b""
+        while True:
+            block = s.recv(4096)
+            if not block:
+                break
+            data += block
+        s.close()
+        head, _, body = data.partition(b"\r\n\r\n")
+        status = int(head.split(b" ")[1])
+        hs = {}
+        for ln in head.split(b"\r\n")[1:]:
+            k, _, v = ln.partition(b":")
+            hs[k.decode().lower()] = v.strip().decode()
+        return status, hs, body.decode(errors="replace")
+
+    try:
+        ping = None
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(base + "/api/ping", timeout=1) as r:
+                    ping = json.load(r)
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        check(ping is not None, "API server did not start")
+
+        # A plain local client (no Origin/Referer) keeps working.
+        check(raw("/api/ping")[0] == 200, "plain ping failed")
+
+        # Web origins must be rejected entirely, for reads and actions alike.
+        for hdrs, host, label in [
+            ({"Origin": "https://evil.example"}, None, "web origin"),
+            ({"Referer": "https://evil.example/page"}, None, "web referer"),
+            (None, "evil.example:%d" % port, "rebound host"),
+        ]:
+            st, _, _ = raw("/api/ping", hdrs, host=host)
+            check(st == 403, "%s should be 403, got %d" % (label, st))
+        st, _, _ = raw("/api/ping", extra=["Host: 127.0.0.1:%d" % port])
+        check(st == 403, "duplicate Host should be 403, got %d" % st)
+
+        with ServerCtx(SRV) as srv:
+            name = "sec.bin"
+            _, src_hash = make_file(name, 256 << 10, 71)
+            qs = urllib.parse.urlencode({"url": srv.url(name), "threads": 2})
+            st, _, body = raw("/api/download?" + qs,
+                              {"Origin": "https://evil.example"})
+            check(st == 403, "page origin download should be 403, got %d" % st)
+            with urllib.request.urlopen(base + "/api/tasks", timeout=3) as r:
+                check(json.load(r)["tasks"] == [], "blocked request created a task")
+
+            # Extension origins are allowed and receive the CORS grant.
+            ext = "chrome-extension://gjkcpjgebdbihimlaegegcbpekcihkic"
+            st, hs, _ = raw("/api/ping", {"Origin": ext})
+            check(st == 200, "extension ping should be 200, got %d" % st)
+            check(hs.get("access-control-allow-origin") == ext, "missing CORS grant")
+            check("origin" in hs.get("vary", "").lower(), "missing Vary: Origin")
+            st, hs, _ = raw("/api/ping", {"Origin": ext}, method="OPTIONS")
+            check(st == 204 and hs.get("access-control-allow-origin") == ext,
+                  "extension preflight failed")
+
+            # Method/body/size limits.
+            check(raw("/api/ping", method="POST")[0] == 405, "POST should be 405")
+            check(raw("/api/ping", extra=["Content-Length: 3"])[0] == 413,
+                  "request body should be 413")
+            long_url = "http://127.0.0.1:9/" + "a" * 9000
+            st, _, _ = raw("/api/download?url=" + urllib.parse.quote(long_url, safe=""))
+            check(st == 414, "long URL should be 414, got %d" % st)
+
+            # output= must stay inside the configured directory; header with
+            # CRLF must be dropped without breaking the download.
+            qs = urllib.parse.urlencode({
+                "url": srv.url(name),
+                "output": r"..\..\evil.bin",
+                "header": "X-Test: ok\r\nInjected: yes",
+                "threads": 2,
+            })
+            st, _, body = raw("/api/download?" + qs, {"Origin": ext})
+            check(st == 200, "extension-origin download rejected: %s" % body)
+            tid = json.loads(body)["id"]
+            task = None
+            for _ in range(200):
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=3) as r:
+                    task = json.load(r)["task"]
+                if task["state"] in ("done", "error", "cancelled"):
+                    break
+                time.sleep(0.1)
+            check(task and task["state"] == "done", task)
+            out = task["output"]
+            check(os.path.normcase(os.path.dirname(out)) ==
+                  os.path.normcase(os.path.abspath(apidir)),
+                  "output escaped the download dir: %s" % out)
+            check(os.path.basename(out) == "evil.bin", "unexpected output name: %s" % out)
+            check(sha256_file(out) == src_hash, "secure download hash mismatch")
+            check(not os.path.exists(os.path.join(WORK, "evil.bin")),
+                  "traversal wrote outside the download dir")
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
 def test_i18n_tables():
     lang_dir = os.path.join(BASE, "src", "lang")
     keys = open(os.path.join(lang_dir, "zh-CN.txt"), encoding="utf-8").read().splitlines()
@@ -1454,6 +1582,7 @@ TESTS = [
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),
+    ("API: host/origin/path hardening", test_api_security),
     ("post: extract-audio + archive", test_post_extract_archive),
     ("post: remux mkv", test_post_remux),
     ("post: transcode mp4", test_post_transcode),

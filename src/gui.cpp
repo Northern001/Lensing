@@ -3201,6 +3201,9 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         case WM_COMMAND: {
+            // While one of our modal popups is open the main window is
+            // disabled; a queued second click must not open a nested dialog.
+            if (modal_) return 0;
             int id = LOWORD(wp);
             switch (id) {
                 case IDC_ADD: {

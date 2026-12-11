@@ -123,7 +123,9 @@ HeaderList HeadersFromQuery(const Params& q) {
     HeaderList headers;
     auto hit = q.find("header");
     if (hit != q.end()) {
+        int count = 0;
         for (const auto& raw : hit->second) {
+            if (++count > 32 || raw.size() > 8192) continue;
             size_t colon = raw.find(':');
             if (colon == std::string::npos || colon == 0) continue;
             std::string name = raw.substr(0, colon);
@@ -138,14 +140,25 @@ HeaderList HeadersFromQuery(const Params& q) {
             };
             trim(name);
             trim(value);
-            if (name.empty() || name.find_first_of("\r\n") != std::string::npos ||
-                value.find_first_of("\r\n") != std::string::npos)
-                continue;
+            auto badName = [](const std::string& s) {
+                for (unsigned char c : s)
+                    if (c <= ' ' || c >= 127 || c == ':') return true;
+                return false;
+            };
+            auto badValue = [](const std::string& s) {
+                for (unsigned char c : s)
+                    if (c < 0x20 && c != '\t') return true;
+                return false;
+            };
+            if (name.empty() || badName(name) || badValue(value)) continue;
             headers.emplace_back(name, value);
         }
     }
     std::string cookie = GetParam(q, "cookie");
-    if (!cookie.empty() && cookie.find_first_of("\r\n") == std::string::npos)
+    bool cookieClean = true;
+    for (unsigned char c : cookie)
+        if (c < 0x20 && c != '\t') cookieClean = false;
+    if (!cookie.empty() && cookie.size() <= 16384 && cookieClean)
         headers.emplace_back("Cookie", cookie);
     return headers;
 }
@@ -307,22 +320,92 @@ void SendAll(SOCKET s, const std::string& data) {
     }
 }
 
-void SendResponse(SOCKET s, int status, const std::string& body) {
+void SendResponse(SOCKET s, int status, const std::string& body,
+                  const std::string& corsOrigin = "", const std::string& allowHeaders = "") {
     const char* reason = "OK";
     if (status == 204) reason = "No Content";
     else if (status == 400) reason = "Bad Request";
+    else if (status == 401) reason = "Unauthorized";
+    else if (status == 403) reason = "Forbidden";
     else if (status == 404) reason = "Not Found";
+    else if (status == 405) reason = "Method Not Allowed";
+    else if (status == 413) reason = "Payload Too Large";
+    else if (status == 414) reason = "URI Too Long";
+    else if (status == 431) reason = "Request Header Fields Too Large";
     else if (status == 500) reason = "Internal Server Error";
     std::string head = "HTTP/1.1 " + std::to_string(status) + " " + reason + "\r\n";
     head += "Content-Type: application/json; charset=utf-8\r\n";
     head += "Content-Length: " + std::to_string(body.size()) + "\r\n";
     head += "Connection: close\r\n";
-    head += "Access-Control-Allow-Origin: *\r\n";
-    head += "Access-Control-Allow-Methods: GET, OPTIONS\r\n";
-    head += "Access-Control-Allow-Headers: *\r\n";
+    // Only browser extensions may read responses; plain websites get no CORS
+    // grant, so their fetch/XHR cannot use the API. Local tools without an
+    // Origin header keep working.
+    if (!corsOrigin.empty()) {
+        head += "Access-Control-Allow-Origin: " + corsOrigin + "\r\n";
+        head += "Access-Control-Allow-Methods: GET, OPTIONS\r\n";
+        if (!allowHeaders.empty())
+            head += "Access-Control-Allow-Headers: " + allowHeaders + "\r\n";
+        head += "Access-Control-Allow-Private-Network: true\r\n";
+        head += "Vary: Origin\r\n";
+    }
     head += "\r\n";
     head += body;
     SendAll(s, head);
+}
+
+// ---- Request hardening ---------------------------------------------------
+// The API is loopback-only, but a malicious web page can still reach
+// 127.0.0.1 (CSRF, DNS rebinding). Browsers mark cross-origin requests with an
+// Origin/Referer; only extension pages are accepted. Local tools (curl, tests)
+// send neither and keep working. Host must stay a loopback name so a rebinding
+// DNS record cannot reach the server under an attacker domain.
+bool LooksLikeExtensionOrigin(const std::string& value) {
+    std::string v = util::ToLower(value);
+    return v.rfind("chrome-extension://", 0) == 0 || v.rfind("moz-extension://", 0) == 0;
+}
+
+bool HostIsLoopback(const std::string& host) {
+    std::string h = util::ToLower(host);
+    if (h.empty()) return false;
+    if (h[0] == '[') {
+        size_t close = h.find(']');
+        if (close != std::string::npos) h = h.substr(0, close + 1);
+    } else {
+        size_t colon = h.rfind(':');
+        if (colon != std::string::npos) h = h.substr(0, colon);
+    }
+    return h == "127.0.0.1" || h == "localhost" || h == "[::1]" || h == "::1";
+}
+
+std::string TrimAscii(const std::string& s) {
+    size_t a = s.find_first_not_of(" \t");
+    size_t b = s.find_last_not_of(" \t");
+    if (a == std::string::npos) return "";
+    return s.substr(a, b - a + 1);
+}
+
+bool ParseRequestHeaders(const std::string& raw, std::map<std::string, std::string>& out,
+                         bool& duplicateHost) {
+    size_t pos = raw.find("\r\n");
+    if (pos == std::string::npos) return false;
+    pos += 2;
+    int count = 0;
+    while (pos < raw.size()) {
+        size_t end = raw.find("\r\n", pos);
+        if (end == std::string::npos) break;
+        if (end == pos) return true;
+        std::string line = raw.substr(pos, end - pos);
+        pos = end + 2;
+        if (++count > 100) return false;
+        size_t colon = line.find(':');
+        if (colon == std::string::npos || colon == 0) continue;
+        std::string name = util::ToLower(TrimAscii(line.substr(0, colon)));
+        std::string value = TrimAscii(line.substr(colon + 1));
+        if (name.empty()) continue;
+        if (name == "host" && out.find("host") != out.end()) duplicateHost = true;
+        out.emplace(name, value);
+    }
+    return true;
 }
 
 int ApiServerImpl::Run() {
@@ -394,21 +477,93 @@ void ApiServerImpl::HandleClient(SOCKET client) {
     std::string raw;
     char buf[4096];
     const size_t kMaxHeader = 64 * 1024;
-    while (raw.find("\r\n\r\n") == std::string::npos) {
+    bool complete = false;
+    while (raw.size() <= kMaxHeader) {
+        if (raw.find("\r\n\r\n") != std::string::npos) {
+            complete = true;
+            break;
+        }
         int n = recv(client, buf, sizeof(buf), 0);
         if (n <= 0) {
             closesocket(client);
             return;
         }
         raw.append(buf, (size_t)n);
-        if (raw.size() > kMaxHeader) break;
+    }
+    if (!complete) {
+        SendResponse(client, 431, "{\"ok\":false,\"error\":\"request headers too large\"}");
+        closesocket(client);
+        return;
     }
 
     size_t eol = raw.find("\r\n");
     std::string line = eol == std::string::npos ? raw : raw.substr(0, eol);
+    if (line.size() > 16384) {
+        SendResponse(client, 414, "{\"ok\":false,\"error\":\"request target too long\"}");
+        closesocket(client);
+        return;
+    }
     std::istringstream iss(line);
     std::string method, target;
     iss >> method >> target;
+    if (method.empty() || target.empty()) {
+        SendResponse(client, 400, "{\"ok\":false,\"error\":\"bad request line\"}");
+        closesocket(client);
+        return;
+    }
+
+    std::map<std::string, std::string> headers;
+    bool duplicateHost = false;
+    if (!ParseRequestHeaders(raw, headers, duplicateHost)) {
+        SendResponse(client, 400, "{\"ok\":false,\"error\":\"bad request headers\"}");
+        closesocket(client);
+        return;
+    }
+
+    const std::string host = headers.count("host") ? headers["host"] : "";
+    if (duplicateHost || !HostIsLoopback(host)) {
+        SendResponse(client, 403, "{\"ok\":false,\"error\":\"forbidden host\"}");
+        closesocket(client);
+        return;
+    }
+
+    const std::string origin = headers.count("origin") ? headers["origin"] : "";
+    const std::string referer = headers.count("referer") ? headers["referer"] : "";
+    std::string corsOrigin;
+    if (!origin.empty()) {
+        if (!LooksLikeExtensionOrigin(origin)) {
+            SendResponse(client, 403, "{\"ok\":false,\"error\":\"forbidden origin\"}");
+            closesocket(client);
+            return;
+        }
+        corsOrigin = origin;
+    } else if (!referer.empty() && !LooksLikeExtensionOrigin(referer)) {
+        SendResponse(client, 403, "{\"ok\":false,\"error\":\"forbidden origin\"}");
+        closesocket(client);
+        return;
+    }
+
+    if (method != "GET" && method != "OPTIONS") {
+        SendResponse(client, 405, "{\"ok\":false,\"error\":\"only GET is supported\"}", corsOrigin);
+        closesocket(client);
+        return;
+    }
+    if (headers.count("content-length") && headers["content-length"] != "0") {
+        SendResponse(client, 413, "{\"ok\":false,\"error\":\"request body not allowed\"}",
+                     corsOrigin);
+        closesocket(client);
+        return;
+    }
+    if (method == "OPTIONS") {
+        std::string askHeaders = headers.count("access-control-request-headers")
+                                     ? headers["access-control-request-headers"]
+                                     : "";
+        if (askHeaders.size() > 512 || askHeaders.find_first_of("\r\n") != std::string::npos)
+            askHeaders.clear();
+        SendResponse(client, 204, "", corsOrigin, askHeaders);
+        closesocket(client);
+        return;
+    }
 
     std::string path = target;
     std::string qs;
@@ -420,14 +575,14 @@ void ApiServerImpl::HandleClient(SOCKET client) {
     Params q = ParseQuery(qs);
 
     if (!opt_.token.empty() && GetParam(q, "token") != opt_.token) {
-        SendResponse(client, 401, "{\"ok\":false,\"error\":\"invalid API token\"}");
+        SendResponse(client, 401, "{\"ok\":false,\"error\":\"invalid API token\"}", corsOrigin);
         closesocket(client);
         return;
     }
 
     int status = 200;
     std::string body = HandleRequest(method, path, q, status);
-    SendResponse(client, status, body);
+    SendResponse(client, status, body, corsOrigin);
     closesocket(client);
 }
 
@@ -520,7 +675,8 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
 
     std::string audioUrl;
     std::string audioParam = GetParam(q, "audio");
-    if (!audioParam.empty() && IsHttpUrl(audioParam)) audioUrl = audioParam;
+    if (!audioParam.empty() && audioParam.size() <= 8192 && IsHttpUrl(audioParam))
+        audioUrl = audioParam;
 
     HeaderList headers = HeadersFromQuery(q);
 
@@ -528,7 +684,9 @@ int ApiServerImpl::StartTask(const std::string& url, const Params& q) {
     auto postHit = q.find("post");
     if (postHit != q.end()) {
         posts.clear();
+        int count = 0;
         for (const auto& raw : postHit->second) {
+            if (++count > 16 || raw.size() > 64) continue;
             PostAction action;
             std::string perr;
             if (ParsePostAction(raw, action, perr))
@@ -965,6 +1123,14 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
             status = 400;
             return "{\"ok\":false,\"error\":\"missing or invalid url\"}";
         }
+        if (url.size() > 8192) {
+            status = 414;
+            return "{\"ok\":false,\"error\":\"url too long\"}";
+        }
+        if (GetParam(q, "output").size() > 255) {
+            status = 400;
+            return "{\"ok\":false,\"error\":\"output name too long\"}";
+        }
         int id = StartTask(url, q);
         if (id <= 0) {
             status = 400;
@@ -979,6 +1145,10 @@ std::string ApiServerImpl::HandleRequest(const std::string& method, const std::s
         if (!IsHttpUrl(url)) {
             status = 400;
             return "{\"ok\":false,\"error\":\"missing or invalid url\"}";
+        }
+        if (url.size() > 8192) {
+            status = 414;
+            return "{\"ok\":false,\"error\":\"url too long\"}";
         }
         ProbeResult pr = http_.Probe(util::U82W(url), HeadersFromQuery(q));
         std::string body = "{\"ok\":";
