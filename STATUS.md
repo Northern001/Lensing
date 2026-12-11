@@ -1,6 +1,6 @@
 # TurboGet 当前状态与交接（STATUS）
 
-> 更新：2026-12-11。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。
+> 更新：2026-12-11。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
 ## 快照
 
