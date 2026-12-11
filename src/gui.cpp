@@ -612,6 +612,19 @@ LRESULT CALLBACK DialogEditReturnSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp
     return DefSubclassProc(h, msg, wp, lp);
 }
 
+// Hand the enabled state and activation back to the owner *before* the modal
+// popup disappears. Destroying the popup first made the owner repaint once
+// while still disabled (grayed menu/title flash) and again when the modal loop
+// re-enabled and activated it afterwards.
+void CloseModalPopup(HWND dlg) {
+    HWND owner = GetWindow(dlg, GW_OWNER);
+    if (owner) {
+        EnableWindow(owner, TRUE);
+        SetForegroundWindow(owner);
+    }
+    DestroyWindow(dlg);
+}
+
 void TGButtonFire(HWND h, TGButtonData* d) {
     if (d) SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(d->id, BN_CLICKED), (LPARAM)h);
 }
@@ -2614,7 +2627,7 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             int id = LOWORD(wp);
             if (id == IDOK || id == IDCANCEL) {
-                DestroyWindow(h);
+                CloseModalPopup(h);
                 return 0;
             }
             if (!d) return 0;
@@ -2637,7 +2650,7 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     if (v && (v->snap.state == "cancelled" || v->snap.state == "error"))
                         d->app->apiHandle_->Resume(-d->key);
                 }
-                DestroyWindow(h);
+                CloseModalPopup(h);
                 return 0;
             }
             if (id == 2202) {
@@ -2662,14 +2675,14 @@ LRESULT CALLBACK App::DetailsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (d) {
                 std::wstring t = d->app->DetailsText(d->key);
                 if (t.empty()) {
-                    DestroyWindow(h);
+                    CloseModalPopup(h);
                     return 0;
                 }
                 SetWindowTextW(d->edit, t.c_str());
             }
             return 0;
         case WM_CLOSE:
-            DestroyWindow(h);
+            CloseModalPopup(h);
             return 0;
         case WM_DESTROY:
             KillTimer(h, 1);
@@ -2745,8 +2758,8 @@ void App::ShowDetails(int key) {
             DispatchMessageW(&msg);
         }
     }
-    EnableWindow(hwnd_, TRUE);
-    SetForegroundWindow(hwnd_);
+    if (!IsWindowEnabled(hwnd_)) EnableWindow(hwnd_, TRUE);
+    if (GetForegroundWindow() != hwnd_) SetForegroundWindow(hwnd_);
     SetModal(false);
 }
 
@@ -3222,11 +3235,11 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                                           2 * 1024 * 1024, 4 * 1024 * 1024};
                 d->chunk = (ci >= 0 && ci < 6) ? cvals[ci] : 0;
                 d->ok = true;
-                DestroyWindow(h);
+                CloseModalPopup(h);
                 return 0;
             }
             if (id == IDCANCEL) {
-                DestroyWindow(h);
+                CloseModalPopup(h);
                 return 0;
             }
             if (id == 2002) {
@@ -3249,7 +3262,7 @@ LRESULT CALLBACK AddDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_CLOSE:
-            DestroyWindow(h);
+            CloseModalPopup(h);
             return 0;
         case WM_DESTROY:
             if (d->font) DeleteObject(d->font);
@@ -3296,8 +3309,8 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
             DispatchMessageW(&msg);
         }
     }
-    EnableWindow(app.Hwnd(), TRUE);
-    SetForegroundWindow(app.Hwnd());
+    if (!IsWindowEnabled(app.Hwnd())) EnableWindow(app.Hwnd(), TRUE);
+    if (GetForegroundWindow() != app.Hwnd()) SetForegroundWindow(app.Hwnd());
     app.SetModal(false);
     if (d.ok) app.AddTasksFromText(d.url, d.dir, d.threads, d.chunk, d.referer);
     return d.ok;
@@ -3579,11 +3592,11 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 GetWindowTextW(d->ePost, buf, 2048);
                 d->cfg.post = TrimW(buf);
                 d->ok = true;
-                DestroyWindow(h);
+                CloseModalPopup(h);
                 return 0;
             }
             if (id == IDCANCEL) {
-                DestroyWindow(h);
+                CloseModalPopup(h);
                 return 0;
             }
             if (id == 2102) {
@@ -3602,7 +3615,7 @@ LRESULT CALLBACK SettingsDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         }
         case WM_CLOSE:
-            DestroyWindow(h);
+            CloseModalPopup(h);
             return 0;
         case WM_DESTROY:
             if (d->font) DeleteObject(d->font);
@@ -3647,8 +3660,8 @@ bool ShowSettingsDialog(App& app) {
             DispatchMessageW(&msg);
         }
     }
-    EnableWindow(app.Hwnd(), TRUE);
-    SetForegroundWindow(app.Hwnd());
+    if (!IsWindowEnabled(app.Hwnd())) EnableWindow(app.Hwnd(), TRUE);
+    if (GetForegroundWindow() != app.Hwnd()) SetForegroundWindow(app.Hwnd());
     app.SetModal(false);
     if (d.ok) app.ApplySettings(d.cfg);
     return d.ok;
