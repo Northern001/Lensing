@@ -154,3 +154,22 @@ API 令牌	Token API
 转码	Transkoduj
 归档	Archiwizuj
 扫描	Skanuj
+站点抓取	Pobieranie witryny
+起始网址	URL startowy
+深度	Głębokość
+大小上限	Maks. rozmiar
+仅限同站	Tylko ta domena
+文件类型	Typy plików
+开始抓取	Rozpocznij pobieranie
+扫描中…	Skanowanie…
+抓取中	Pobieranie…
+抓取完成	Pobieranie zakończone
+抓取失败	Pobieranie nieudane
+pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip lub * (puste = domyślne)
+大小上限格式：例如 50M、2G（留空 = 不限）。	Format maks. rozmiaru: np. 50M, 2G (puste = bez limitu).
+已扫描 %d 页，发现 %d 个文件	Przeskanowano %d stron, znaleziono %d plików
+保存 %d 个，已存在 %d 个，跳过 %d 个，失败 %d 个	%d zapisano, %d istniało, %d pominięto, %d błędów
+未找到匹配的文件（检查文件类型或大小上限）	Brak pasujących plików (sprawdź typy lub maks. rozmiar).
+默认类型	Domyślne typy
+类型： 	Typ: 
+文件： 	Pliki: 

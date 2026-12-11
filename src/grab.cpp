@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -14,6 +15,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "downloader.h"
@@ -228,27 +230,6 @@ std::string StripFragment(const std::string& url) {
     size_t hash = url.find('#');
     return hash == std::string::npos ? url : url.substr(0, hash);
 }
-
-struct GrabOptions {
-    std::string url;
-    std::wstring dir;
-    int depth = 1;
-    int maxPages = 100;
-    int maxFiles = 200;
-    int threads = 8;
-    int retries = 5;
-    uint64_t limitBps = 0;
-    uint64_t minSize = 0;
-    uint64_t maxSize = 0;
-    bool anyHost = false;
-    bool force = false;
-    bool quiet = false;
-    std::wstring proxy;
-    std::wstring authUser, authPass;
-    HeaderList headers;
-    std::vector<std::string> accept;  // lower-case extensions; "*" = any
-    std::vector<std::string> reject;
-};
 
 bool HasHeader(const HeaderList& headers, const std::string& name) {
     for (const auto& kv : headers)
@@ -507,15 +488,32 @@ bool ParseArgs(int argc, wchar_t** argv, GrabOptions& o, int& exitCode) {
 
 }  // namespace
 
-int RunGrabCli(int argc, wchar_t** argv) {
-    GrabOptions o;
-    int exitCode = 0;
-    if (!ParseArgs(argc, argv, o, exitCode)) return exitCode;
+uint64_t ParseSizeText(const std::wstring& text) { return ParseSize(text); }
 
+std::vector<std::string> ParseExtList(const std::wstring& text) {
+    std::vector<std::string> out;
+    SplitExtList(text, out);
+    return out;
+}
+
+std::wstring GrabDestinationRoot(const std::string& url, const std::wstring& dir) {
+    UrlParts u;
+    if (!ParseUrl(url, u)) return dir;
+    std::string hostDir = u.authority;
+    std::replace(hostDir.begin(), hostDir.end(), ':', '_');
+    std::wstring hostW = util::SanitizeFileName(util::U82W(hostDir));
+    if (hostW.empty()) hostW = L"site";
+    fs::path root = dir.empty() ? fs::current_path() : fs::path(dir);
+    return (root / hostW).wstring();
+}
+
+int RunGrab(GrabOptions o, const std::atomic<bool>& cancel, const GrabObserver& observer,
+            GrabSummary& summary, std::string& error) {
     std::string err;
     HttpClient http;
     if (!http.Init(err, o.proxy)) {
-        std::cerr << "[grab] ERROR: HTTP init failed: " << err << "\n";
+        error = "HTTP init failed: " + err;
+        std::cerr << "[grab] ERROR: " << error << "\n";
         return 1;
     }
     if (!o.authUser.empty()) http.SetAuth(o.authUser, o.authPass);
@@ -527,6 +525,7 @@ int RunGrabCli(int argc, wchar_t** argv) {
 
     UrlParts start;
     if (!ParseUrl(o.url, start)) {
+        error = "invalid URL";
         std::cerr << "[grab] ERROR: invalid URL\n";
         return 2;
     }
@@ -562,6 +561,7 @@ int RunGrabCli(int argc, wchar_t** argv) {
     }
 
     while (!pages.empty() && pagesFetched < o.maxPages) {
+        if (cancel) break;
         PageRef page = pages.front();
         pages.pop_front();
         if (!visitedPages.insert(page.url).second) continue;
@@ -572,6 +572,7 @@ int RunGrabCli(int argc, wchar_t** argv) {
         if (!FetchPage(http, page.url, h, html, ferr)) {
             if (!o.quiet)
                 PrintLine("[grab] Page failed: " + page.url + " (" + ferr + ")");
+            if (observer.onCrawl) observer.onCrawl(pagesFetched, filesFound, page.url);
             continue;
         }
         std::vector<std::string> links;
@@ -579,7 +580,9 @@ int RunGrabCli(int argc, wchar_t** argv) {
         if (!o.quiet)
             PrintLine("[grab] Page " + std::to_string(pagesFetched) + ": " + page.url + " (" +
                       std::to_string(links.size()) + " links)");
+        if (observer.onCrawl) observer.onCrawl(pagesFetched, filesFound, page.url);
         for (auto& raw : links) {
+            if (cancel) break;
             std::string link = Trim(raw);
             if (link.empty() || link[0] == '#') continue;
             std::string low = Lower(link);
@@ -606,9 +609,17 @@ int RunGrabCli(int argc, wchar_t** argv) {
         PrintLine("[grab] Crawled " + std::to_string(pagesFetched) + " page(s), found " +
                   std::to_string(filesFound) + " file(s)");
     }
+    if (observer.onCrawlDone) observer.onCrawlDone(pagesFetched, filesFound);
 
     int saved = 0, skipped = 0, skippedExisting = 0, failed = 0;
-    for (const auto& url : assets) {
+    uint64_t totalBytes = 0;
+    bool cancelled = cancel.load();
+    for (size_t ai = 0; ai < assets.size(); ++ai) {
+        if (cancel) {
+            cancelled = true;
+            break;
+        }
+        const std::string& url = assets[ai];
         std::wstring out = OutputPathFor(o, url);
         if (out.empty()) {
             ++skipped;
@@ -649,6 +660,8 @@ int RunGrabCli(int argc, wchar_t** argv) {
         }
 
         fs::create_directories(fs::path(out).parent_path(), ec);
+        if (observer.onFileStart)
+            observer.onFileStart((int)ai + 1, (int)assets.size(), url, out);
         DownloadOptions dl;
         dl.url = util::U82W(url);
         dl.urlUtf8 = url;
@@ -659,22 +672,72 @@ int RunGrabCli(int argc, wchar_t** argv) {
         dl.retries = o.retries;
         dl.limitBytesPerSec = o.limitBps;
         dl.extraHeaders = headers;
+        const uint64_t baseBytes = totalBytes;
+        dl.onProgress = [&](uint64_t fileDone, uint64_t) {
+            if (observer.onBytes) observer.onBytes(baseBytes + fileDone);
+        };
         Downloader downloader(http, dl);
-        DownloadResult r = downloader.Run();
+        DownloadResult r;
+        {
+            // Run the file in a helper thread so a pause request can cancel the
+            // active transfer promptly instead of waiting for it to finish.
+            std::atomic<bool> finished{false};
+            std::thread runner([&]() {
+                r = downloader.Run();
+                finished.store(true);
+            });
+            while (!finished.load() && !cancel)
+                std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            if (cancel && !finished.load()) {
+                downloader.Cancel();
+                cancelled = true;
+            }
+            runner.join();
+        }
         if (r.ok) {
             ++saved;
+            totalBytes += r.size;
+            if (observer.onBytes) observer.onBytes(totalBytes);
             PrintLine("[grab] Saved: " + util::W2U8(out) + " (" + util::FormatBytes(r.size) + ")");
             if (!r.note.empty()) PrintLine("[grab] Note: " + r.note);
+        } else if (cancelled) {
+            // A cancelled single-stream transfer leaves a partial file without
+            // .tgstate; drop it so the resumed grab downloads it again instead
+            // of treating it as already complete. Segmented transfers keep
+            // their .tgstate and resume from there.
+            std::error_code ec2;
+            if (!fs::exists(fs::path(out + L".tgstate"), ec2)) fs::remove(fs::path(out), ec2);
         } else {
             ++failed;
             std::cerr << "[grab] Failed: " << url << " (" << r.error << ")\n";
         }
+        if (observer.onFileDone) observer.onFileDone(r.ok, r.error);
     }
 
+    summary.pages = pagesFetched;
+    summary.found = filesFound;
+    summary.saved = saved;
+    summary.skippedExisting = skippedExisting;
+    summary.skipped = skipped;
+    summary.failed = failed;
+    summary.cancelled = cancelled;
+    if (cancelled && !o.quiet) PrintLine("[grab] Cancelled");
     PrintLine("[grab] Done: " + std::to_string(saved) + " saved, " +
               std::to_string(skippedExisting) + " already existed, " +
               std::to_string(skipped) + " skipped, " + std::to_string(failed) + " failed");
-    return failed > 0 ? 5 : 0;
+    return 0;
+}
+
+int RunGrabCli(int argc, wchar_t** argv) {
+    GrabOptions o;
+    int exitCode = 0;
+    if (!ParseArgs(argc, argv, o, exitCode)) return exitCode;
+    std::atomic<bool> cancel{false};
+    GrabSummary summary;
+    std::string error;
+    int rc = RunGrab(o, cancel, GrabObserver{}, summary, error);
+    if (rc != 0) return rc;
+    return summary.failed > 0 ? 5 : 0;
 }
 
 }  // namespace tg

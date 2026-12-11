@@ -154,3 +154,22 @@ API 令牌	API-Token
 转码	Transkodieren
 归档	Archivieren
 扫描	Scan
+站点抓取	Website-Grab
+起始网址	Start-URL
+深度	Tiefe
+大小上限	Max. Größe
+仅限同站	Nur gleicher Host
+文件类型	Dateitypen
+开始抓取	Grab starten
+扫描中…	Scanne…
+抓取中	Lädt
+抓取完成	Grab fertig
+抓取失败	Grab fehlgeschlagen
+pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip oder * (leer = Standard)
+大小上限格式：例如 50M、2G（留空 = 不限）。	Format der Maximalgröße: z. B. 50M, 2G (leer = unbegrenzt).
+已扫描 %d 页，发现 %d 个文件	%d Seite(n) gescannt, %d Datei(en) gefunden
+保存 %d 个，已存在 %d 个，跳过 %d 个，失败 %d 个	%d gespeichert, %d vorhanden, %d übersprungen, %d fehlgeschlagen
+未找到匹配的文件（检查文件类型或大小上限）	Keine passenden Dateien (Dateitypen oder Maximalgröße prüfen).
+默认类型	Standardtypen
+类型： 	Typ: 
+文件： 	Dateien: 

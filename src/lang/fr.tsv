@@ -154,3 +154,22 @@ API 令牌	Jeton API
 转码	Transcoder
 归档	Archiver
 扫描	Analyser
+站点抓取	Capture de site
+起始网址	URL de départ
+深度	Profondeur
+大小上限	Taille max.
+仅限同站	Même hôte uniquement
+文件类型	Types de fichiers
+开始抓取	Lancer la capture
+扫描中…	Analyse…
+抓取中	Capture…
+抓取完成	Capture terminée
+抓取失败	Échec de la capture
+pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip ou * (vide = défaut)
+大小上限格式：例如 50M、2G（留空 = 不限）。	Format de taille max. : ex. 50M, 2G (vide = illimité).
+已扫描 %d 页，发现 %d 个文件	%d page(s) analysée(s), %d fichier(s) trouvé(s)
+保存 %d 个，已存在 %d 个，跳过 %d 个，失败 %d 个	%d enregistrés, %d existants, %d ignorés, %d échoués
+未找到匹配的文件（检查文件类型或大小上限）	Aucun fichier correspondant (vérifiez les types ou la taille max.).
+默认类型	Types par défaut
+类型： 	Type : 
+文件： 	Fichiers : 

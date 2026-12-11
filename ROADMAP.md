@@ -176,7 +176,7 @@
 - [x] 测试 41/41（新增整站抓取 2 例、自适应 1 例）
 - [x] 下载后处理（0.16.0）：extract-audio / remux / transcode / archive / scan，CLI/API/GUI 统一接入
 - [ ] FTP/FTPS（计划）：WinHTTP 不支持 FTP，需要独立协议栈（FTP + Schannel FTPS）
-- [ ] Site Grabber GUI 向导（计划）
+- [x] Site Grabber GUI 向导（0.18.0）：网址/目录/深度/类型/大小上限/仅同站，任务化进度与暂停继续
 
 ## 0.14 多语言界面（已完成，v0.14.0-demo）
 
@@ -192,6 +192,7 @@
 - [x] 0.16.0：下载后处理（ffmpeg 提取/remux/转码、zip、Defender 扫描）
 - [x] 0.16.1：模态对话框关闭顺序——先交还 owner 再销毁，消除菜单栏/标题栏瞬态闪烁
 - [x] 0.17.0：新建下载逐任务选择后处理（5 个勾选项，预填全局默认；选择随任务持久化）
+- [x] 0.18.0：Site Grabber 图形向导（深度/类型/大小上限/仅同站；任务化进度、暂停继续、持久化）
 
 ## 0.8 跨平台
 

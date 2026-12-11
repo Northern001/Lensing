@@ -6,7 +6,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 
 <img src="docs/screenshots/hero.png" alt="TurboGet 桌面界面">
 
-> 当前版本 **0.17.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 46/46 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **0.18.0-demo** · Windows 10/11 x64（win64） · C++17 · MIT · 46/46 测试通过 · [CHANGELOG](CHANGELOG.md)
 
 ## 项目背景与目标
 
@@ -36,7 +36,7 @@ TurboGet 是 Windows 上的桌面下载管理器：把文件切成若干字节�
 | HLS/m3u8 视频下载（0.6.0；0.12.0 起分片并发 + 断点续传）：master/media 播放列表、AES-128、fMP4、byte-range；已完成分片保留在 `<输出>.parts`，中断后重跑跳过 | ✅ |
 | DASH/mpd 下载（0.12.0）：静态 MPD，SegmentTemplate（duration/SegmentTimeline、编号与时间模板）、SegmentList、多级 BaseURL；选最高带宽视频+音频轨并发下载，有 ffmpeg 时合并 MP4 | ✅ |
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
-| 整站抓取（0.13.0）：`turboget grab <url>` 广度优先抓取静态 HTML 链接，`--depth` / `--accept` / `--reject` / `--min-size` / `--max-size` / 页数文件数上限；默认同站，文件镜像到 `<目录>/<主机>/<路径>` | ✅ |
+| 整站抓取（0.13.0；0.18.0 起有图形向导）：`turboget grab <url>` 广度优先抓取静态 HTML 链接，`--depth` / `--accept` / `--reject` / `--min-size` / `--max-size` / 页数文件数上限；GUI 的「站点抓取」可填深度/类型/大小上限，任务带扫描与文件进度，可暂停继续 | ✅ |
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
 | 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
@@ -116,6 +116,7 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 ![新建下载](docs/screenshots/gui-add.png)
 
 - **新建下载**：URL、保存目录、连接数（1–32）、分片（自动或 256 KiB–4 MiB 固定）、可选 Referer
+- **站点抓取**（0.18.0）：向导式填写起始网址、深度、文件类型、大小上限与「仅限同站」，开始后像普通任务一样显示扫描/下载进度、速度与状态，可暂停继续（见 [整站抓取](#整站抓取0130-新增)）
 - **任务列表**：文件名、大小、进度条、实时速度、剩余时间（0.5.0）、状态、地址；双击已完成任务打开文件；扩展经 API 发起的任务也显示在同一列表（0.4.5 起）
 - **任务持久化**（0.5.0）：`TurboGet.tasks` 保存全部任务，重启后保留；未完成任务可继续
 - **任务详情**（0.5.0）：右键或任务菜单查看 URL/输出/大小/进度/速度/剩余/连接数/分片/耗时/SHA-256/错误，可继续重试、打开文件、复制地址；0.5.1 起每 500 ms 自动刷新
@@ -139,9 +140,9 @@ make            # 生成 turboget-gui.exe（桌面 GUI）与 turboget.exe（CLI�
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再解压：
 
 ```powershell
-Unblock-File .\TurboGet-0.17.0-demo-win64.zip
+Unblock-File .\TurboGet-0.18.0-demo-win64.zip
 # 或：右键 zip → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\TurboGet-0.17.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\TurboGet-0.18.0-demo-win64.zip -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -208,9 +209,13 @@ GUI 的「新建下载」对话框里有「下载后处理」勾选项（提取�
 
 例子：`turboget.exe <url> --post extract-audio --post archive`。后处理失败不会把下载标成失败，只在任务备注/CLI 中给出警告；已有产物默认跳过，`--force` 可覆盖。API 见 `post=` 参数（`serve --post` 为默认值，GUI 设置里的默认值在程序启动时读取，改完建议重启）；GUI 的任务列表/详情会显示后处理备注。
 
-## 整站抓取（0.13.0 新增）
+## 整站抓取（0.13.0 新增，0.18.0 起有图形向导）
 
-`turboget grab <url>` 从起始页开始广度优先爬取静态 HTML（只解析 `href/src`，不执行 JavaScript），把匹配规则的文件镜像到 `<dir>/<主机>/<URL 路径>`：
+GUI 工具栏的「站点抓取」打开向导：起始网址、保存目录、深度、文件类型、大小上限、仅限同站，点「开始抓取」后任务进入列表，像普通下载一样显示「扫描中… / 抓取中」、文件进度（如 `3/12 文件`）、实时速度与状态；可暂停/继续、删除任务（可选连该站点的镜像目录一起删）、重新下载，详情里能看到深度、类型过滤与结果摘要。鼠标悬停/菜单路径：「任务 → 站点抓取」。
+
+![站点抓取](docs/screenshots/gui-grab.png)
+
+命令行 `turboget grab <url>` 与向导使用同一引擎，从起始页开始广度优先爬取静态 HTML（只解析 `href/src`，不执行 JavaScript），把匹配规则的文件镜像到 `<dir>/<主机>/<URL 路径>`：
 
 | 参数 | 作用 |
 | :--- | :--- |
@@ -423,7 +428,8 @@ py tests/run_tests.py
 | 0.16.0（已完成） | 下载后处理：ffmpeg 提取音频/remux/转码、zip 归档、Defender 扫描；CLI/API/GUI 接入 |
 | 0.16.1（已完成） | 修复关闭「新建下载/设置/任务详情」时主窗口菜单栏、标题栏的瞬态闪烁 |
 | 0.17.0（已完成） | 新建下载逐任务选择后处理（5 个勾选项，预填全局默认；选择随任务持久化，重启续传仍生效） |
-| 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、Site Grabber GUI、RTL/CLI 本地化 |
+| 0.18.0（已完成） | 站点抓取图形向导：深度/类型/大小上限/仅同站，任务带扫描与文件进度，可暂停继续并持久化 |
+| 0.5 | FTP/FTPS、SOCKS5（本地 CONNECT 桥）、跨进程文件名预留、安全测试、RTL/CLI 本地化 |
 | 1.0 | 跨平台后端（POSIX/OpenSSL）、完整文档与正式发布 |
 
 ## 已知局限与改进方向
@@ -477,7 +483,7 @@ TurboGet/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（0.17.0-demo）
+├── VERSION               # 版本号单一来源（0.18.0-demo）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 一次构建 CLI + GUI
 ├── README.md

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cwctype>
 
 #include <atomic>
 #include <chrono>
@@ -25,6 +26,7 @@
 
 #include "api_server.h"
 #include "downloader.h"
+#include "grab.h"
 #include "http_client.h"
 #include "i18n.h"
 #include "postprocess.h"
@@ -73,6 +75,7 @@ enum ControlId {
     CMD_CTX_REDL,
     CMD_CTX_DEL,
     CMD_CTX_DELFILE,
+    IDC_GRAB = 1102,
 };
 
 enum TaskState { TS_QUEUED = 0, TS_RUNNING, TS_PAUSED, TS_DONE, TS_ERROR, TS_CANCELLED };
@@ -93,6 +96,12 @@ struct GuiTask {
     // actions replace the global "post=" default for this task only.
     std::vector<tg::PostAction> posts;
     bool postsOverride = false;
+    // Site grab: a crawl job shown like a normal row. done/total hold file
+    // counts; grabBytes feeds the speed column.
+    bool isGrab = false;
+    tg::GrabOptions grab;
+    std::atomic<bool> grabCancel{false};
+    std::atomic<uint64_t> grabBytes{0};
     std::atomic<int> state{TS_QUEUED};
     std::atomic<uint64_t> done{0};
     std::atomic<uint64_t> total{0};
@@ -137,6 +146,8 @@ struct RowData {
     double seconds = 0.0;
     int threads = 0;
     uint64_t chunk = 0;
+    bool grab = false;       // site-grab row (files instead of bytes)
+    std::wstring stateText;  // overrides StateText() while grabbing
 };
 
 struct Config {
@@ -726,6 +737,7 @@ LRESULT CALLBACK TGButtonProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 class App;
 bool ShowAddDialog(App&, const std::wstring&);
+bool ShowGrabDialog(App&);
 bool ShowSettingsDialog(App&);
 
 class App {
@@ -739,6 +751,7 @@ public:
     void AddTaskFromDialog(std::wstring url, std::wstring dir, int threads, uint64_t chunk,
                            std::wstring referer,
                            const std::vector<tg::PostAction>* postOverride = nullptr);
+    void AddGrabTask(const tg::GrabOptions& options);
     int AddTasksFromText(const std::wstring& text, const std::wstring& dir, int threads,
                          uint64_t chunk, const std::wstring& referer,
                          const std::vector<tg::PostAction>* postOverride = nullptr);
@@ -756,6 +769,7 @@ private:
     void CheckClipboard();
     void PumpQueue();
     void StartTask(std::shared_ptr<GuiTask> t);
+    void StartGrabTask(std::shared_ptr<GuiTask> t);
     void PauseSelected();
     void ResumeSelected();
     void RemoveSelected(bool deleteFile);
@@ -804,6 +818,7 @@ private:
     HWND list_ = nullptr;
     HWND btnAdd_ = nullptr, btnResume_ = nullptr, btnPause_ = nullptr, btnRemove_ = nullptr;
     HWND btnOpenFile_ = nullptr, btnOpenDir_ = nullptr, btnSettings_ = nullptr;
+    HWND btnGrab_ = nullptr;
     HFONT font_ = nullptr, smallFont_ = nullptr, listFont_ = nullptr, iconFont_ = nullptr;
     std::vector<HFONT> retiredFonts_;  // old font handles kept alive for open dialogs
     std::wstring statusText_;
@@ -1027,6 +1042,7 @@ void App::CreateControls() {
         return b;
     };
     btnAdd_ = mkBtn(IDC_ADD, T(L"新建下载"), L"\xE710", true, true);
+    btnGrab_ = mkBtn(IDC_GRAB, T(L"站点抓取"), L"\xE774", false, true);
     btnResume_ = mkBtn(IDC_RESUME, T(L"继续"), L"\xE768", false, true);
     btnPause_ = mkBtn(IDC_PAUSE, T(L"暂停"), L"\xE769", false, true);
     btnRemove_ = mkBtn(IDC_REMOVE, T(L"删除"), L"\xE74D", false, true);
@@ -1067,10 +1083,10 @@ void App::RetranslateUi() {
         const wchar_t* text;
     };
     const BtnRef btns[] = {
-        {btnAdd_, T(L"新建下载")},       {btnResume_, T(L"继续")},
-        {btnPause_, T(L"暂停")},         {btnRemove_, T(L"删除")},
-        {btnOpenFile_, T(L"打开文件")},  {btnOpenDir_, T(L"打开目录")},
-        {btnSettings_, T(L"设置")},
+        {btnAdd_, T(L"新建下载")},       {btnGrab_, T(L"站点抓取")},
+        {btnResume_, T(L"继续")},        {btnPause_, T(L"暂停")},
+        {btnRemove_, T(L"删除")},        {btnOpenFile_, T(L"打开文件")},
+        {btnOpenDir_, T(L"打开目录")},   {btnSettings_, T(L"设置")},
     };
     for (const auto& b : btns) {
         if (!b.h) continue;
@@ -1107,6 +1123,7 @@ void App::CreateMenuBar() {
     HMENU menu = CreateMenu();
     HMENU task = CreatePopupMenu();
     AppendMenuW(task, MF_STRING, IDC_ADD, T(L"新建下载(&N)"));
+    AppendMenuW(task, MF_STRING, IDC_GRAB, T(L"站点抓取"));
     AppendMenuW(task, MF_STRING, CMD_TASK_STARTALL, T(L"全部开始(&S)"));
     AppendMenuW(task, MF_STRING, CMD_TASK_PAUSEALL, T(L"全部暂停(&A)"));
     AppendMenuW(task, MF_SEPARATOR, 0, nullptr);
@@ -1144,7 +1161,7 @@ void App::RecreateFonts() {
     iconFont_ = CreateFontW(-S(19), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
                             DEFAULT_PITCH, L"Segoe Fluent Icons");
-    HWND btns[] = {btnAdd_, btnResume_, btnPause_, btnRemove_,
+    HWND btns[] = {btnAdd_, btnGrab_, btnResume_, btnPause_, btnRemove_,
                    btnOpenFile_, btnOpenDir_, btnSettings_};
     for (HWND b : btns) {
         if (!b) continue;
@@ -1195,6 +1212,7 @@ void App::Layout() {
         x += w + gap;
     };
     place(btnAdd_, 64);
+    place(btnGrab_, 64);
     x += S(8);
     place(btnResume_, 40);
     place(btnPause_, 40);
@@ -1334,6 +1352,25 @@ int App::AddTasksFromText(const std::wstring& text, const std::wstring& dir, int
                     L"TurboGet", MB_OK | MB_ICONWARNING);
     return added;
 }
+
+void App::AddGrabTask(const tg::GrabOptions& options) {
+    auto t = std::make_shared<GuiTask>();
+    t->id = nextId_++;
+    t->isGrab = true;
+    t->grab = options;
+    t->url = util::U82W(options.url);
+    t->urlUtf8 = options.url;
+    t->dir = options.dir;
+    t->output = tg::GrabDestinationRoot(options.url, options.dir);
+    t->name = fs::path(t->output).filename().wstring();
+    if (t->name.empty()) t->name = T(L"站点抓取");
+    t->threads = std::max(1, std::min(32, options.threads));
+    tasks_.push_back(t);
+    PumpQueue();
+    RefreshList();
+    UpdateStatus();
+    SaveTasks();
+}
 // ---------------------------------------------------------------------------
 std::wstring TasksFile() { return ExeDir() + L"\\TurboGet.tasks"; }
 
@@ -1384,6 +1421,28 @@ void App::SaveTasks() {
     for (auto& t : tasks_) {
         RowData r;
         if (!GetRow(t->id, r)) continue;
+        if (t->isGrab) {
+            out << "[task]\n";
+            put("type", "grab");
+            put("url", t->urlUtf8);
+            put("dir", util::W2U8(t->grab.dir));
+            put("depth", std::to_string(t->grab.depth));
+            std::string accept;
+            for (const auto& e : t->grab.accept) {
+                if (!accept.empty()) accept += ",";
+                accept += e;
+            }
+            put("accept", accept);
+            put("maxsize", std::to_string(t->grab.maxSize));
+            put("anyhost", t->grab.anyHost ? "1" : "0");
+            put("threads", std::to_string(t->threads));
+            put("state", SaveStateName(r.state));
+            put("done", std::to_string(r.done));
+            put("total", std::to_string(r.total));
+            put("message", util::W2U8(r.message));
+            out << "\n";
+            continue;
+        }
         std::wstring referer;
         for (auto& h : t->headers)
             if (_stricmp(h.first.c_str(), "Referer") == 0) referer = util::U82W(h.second);
@@ -1425,6 +1484,39 @@ void App::LoadTasks() {
         if (!IsHttpUrlW(util::U82W(url))) continue;
         auto t = std::make_shared<GuiTask>();
         t->id = nextId_++;
+        if (f["type"] == "grab") {
+            t->isGrab = true;
+            t->url = util::U82W(url);
+            t->urlUtf8 = url;
+            t->grab.url = url;
+            t->grab.dir = f["dir"].empty() ? cfg_.dir : util::U82W(f["dir"]);
+            t->grab.depth = std::max(0, std::min(10, atoi(f["depth"].c_str())));
+            t->grab.accept = tg::ParseExtList(util::U82W(f["accept"]));
+            t->grab.maxSize = strtoull(f["maxsize"].c_str(), nullptr, 10);
+            t->grab.anyHost = f["anyhost"] == "1";
+            t->grab.threads = std::max(1, std::min(32, atoi(f["threads"].c_str())));
+            t->grab.retries = 5;
+            t->grab.limitBps = (uint64_t)cfg_.limitKiB * 1024;
+            t->grab.proxy = cfg_.proxy;
+            t->grab.quiet = true;
+            t->threads = t->grab.threads;
+            t->dir = t->grab.dir;
+            t->output = tg::GrabDestinationRoot(url, t->dir);
+            t->name = fs::path(t->output).filename().wstring();
+            if (t->name.empty()) t->name = T(L"站点抓取");
+            t->done.store(strtoull(f["done"].c_str(), nullptr, 10));
+            t->total.store(strtoull(f["total"].c_str(), nullptr, 10));
+            t->message = util::U82W(f["message"]);
+            const std::string& gst = f["state"];
+            if (gst == "done")
+                t->state.store(TS_DONE);
+            else if (gst == "error")
+                t->state.store(TS_ERROR);
+            else
+                t->state.store(TS_PAUSED);
+            tasks_.push_back(t);
+            continue;
+        }
         t->url = util::U82W(url);
         t->urlUtf8 = url;
         t->name = util::FileNameFromUrl(t->url);
@@ -1495,6 +1587,10 @@ void App::PumpQueue() {
 
 void App::StartTask(std::shared_ptr<GuiTask> t) {
     if (t->state.load() == TS_RUNNING) return;
+    if (t->isGrab) {
+        StartGrabTask(t);
+        return;
+    }
     std::wstring output;
     {
         std::lock_guard<std::mutex> lk(t->mtx);
@@ -1572,6 +1668,90 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     UpdateButtons();
 }
 
+void App::StartGrabTask(std::shared_ptr<GuiTask> t) {
+    if (t->state.load() == TS_RUNNING) return;
+    {
+        std::lock_guard<std::mutex> lk(t->mtx);
+        t->grabCancel.store(false);
+        t->state.store(TS_RUNNING);
+        t->done.store(0);
+        t->total.store(0);
+        t->grabBytes.store(0);
+        t->speed = 0;
+        t->lastDone = 0;
+        t->lastTime = std::chrono::steady_clock::now();
+        t->displayDone = -1;
+        t->message.clear();
+        t->seconds = 0;
+    }
+    HWND hwnd = hwnd_;
+    int id = t->id;
+    tg::GrabOptions opts = t->grab;
+    std::weak_ptr<GuiTask> weak = t;
+    std::thread([weak, hwnd, id, opts]() {
+        auto self = weak.lock();
+        if (!self) return;
+        tg::GrabObserver obs;
+        obs.onCrawl = [weak](int pages, int files, const std::string&) {
+            if (auto p = weak.lock()) {
+                std::lock_guard<std::mutex> lk(p->mtx);
+                wchar_t buf[128];
+                swprintf(buf, 128, T(L"已扫描 %d 页，发现 %d 个文件"), pages, files);
+                p->message = buf;
+            }
+        };
+        obs.onCrawlDone = [weak](int, int files) {
+            if (auto p = weak.lock()) {
+                p->total.store(files);
+                p->done.store(0);
+            }
+        };
+        obs.onFileStart = [weak](int index, int total, const std::string&,
+                                 const std::wstring&) {
+            if (auto p = weak.lock()) {
+                p->total.store(total);
+                p->done.store(index - 1);
+            }
+        };
+        obs.onBytes = [weak](uint64_t bytes) {
+            if (auto p = weak.lock()) p->grabBytes.store(bytes);
+        };
+        obs.onFileDone = [weak](bool, const std::string&) {
+            if (auto p = weak.lock()) p->done.fetch_add(1);
+        };
+        tg::GrabSummary sum;
+        std::string err;
+        int rc = tg::RunGrab(opts, self->grabCancel, obs, sum, err);
+        {
+            std::lock_guard<std::mutex> lk(self->mtx);
+            if (self->grabCancel.load() || sum.cancelled) {
+                self->state.store(TS_PAUSED);
+                self->message = T(L"已暂停");
+            } else if (rc != 0) {
+                self->state.store(TS_ERROR);
+                self->message = util::U82W(err);
+                GuiLog((L"grab " + std::to_wstring(id) + L" failed: " + self->message).c_str());
+            } else if (sum.found == 0) {
+                self->state.store(TS_DONE);
+                self->done.store(0);
+                self->total.store(0);
+                self->message = T(L"未找到匹配的文件（检查文件类型或大小上限）");
+            } else {
+                wchar_t buf[256];
+                swprintf(buf, 256, T(L"保存 %d 个，已存在 %d 个，跳过 %d 个，失败 %d 个"),
+                         sum.saved, sum.skippedExisting, sum.skipped, sum.failed);
+                self->message = buf;
+                self->done.store(sum.found);
+                self->total.store(sum.found);
+                self->state.store(sum.failed > 0 && sum.saved == 0 ? TS_ERROR : TS_DONE);
+            }
+        }
+        PostMessageW(hwnd, WM_APP_TASK_FINISHED, (WPARAM)id, 0);
+    }).detach();
+    RefreshList();
+    UpdateButtons();
+}
+
 std::vector<int> App::SelectedKeys() {
     std::vector<int> out;
     int idx = -1;
@@ -1619,7 +1799,14 @@ bool App::GetRow(int key, RowData& r) {
         r.seconds = t->seconds;
         r.threads = t->threads;
         r.chunk = t->chunkSize;
-        r.name = r.output.empty() ? t->name : fs::path(r.output).filename().wstring();
+        r.grab = t->isGrab;
+        if (t->isGrab) {
+            r.name = t->name;
+            if (r.state == TS_RUNNING)
+                r.stateText = r.total ? T(L"抓取中") : T(L"扫描中…");
+        } else {
+            r.name = r.output.empty() ? t->name : fs::path(r.output).filename().wstring();
+        }
         return true;
     }
     if (key < 0) {
@@ -1728,6 +1915,10 @@ void App::PauseSelected() {
         if (key > 0) {
             auto t = FindTask(key);
             if (!t || t->state.load() != TS_RUNNING) continue;
+            if (t->isGrab) {
+                t->grabCancel.store(true);
+                continue;
+            }
             std::shared_ptr<tg::Downloader> dl;
             {
                 std::lock_guard<std::mutex> lk(t->mtx);
@@ -1790,6 +1981,10 @@ void App::StartAll() {
 void App::PauseAll() {
     for (auto& t : tasks_) {
         if (t->state.load() != TS_RUNNING) continue;
+        if (t->isGrab) {
+            t->grabCancel.store(true);
+            continue;
+        }
         std::shared_ptr<tg::Downloader> dl;
         {
             std::lock_guard<std::mutex> lk(t->mtx);
@@ -1847,25 +2042,40 @@ void App::RemoveSelected(bool deleteFile) {
         if (!t) continue;
         int st = t->state.load();
         if (st == TS_RUNNING) {
-            std::shared_ptr<tg::Downloader> dl;
-            {
-                std::lock_guard<std::mutex> lk(t->mtx);
-                dl = t->dl;
+            if (t->isGrab) {
+                t->grabCancel.store(true);
+            } else {
+                std::shared_ptr<tg::Downloader> dl;
+                {
+                    std::lock_guard<std::mutex> lk(t->mtx);
+                    dl = t->dl;
+                }
+                if (dl) dl->Cancel();
             }
-            if (dl) dl->Cancel();
         }
         std::wstring output;
         {
             std::lock_guard<std::mutex> lk(t->mtx);
             output = t->output;
         }
+        bool isGrab = t->isGrab;
+        std::wstring grabBase = t->grab.dir;
         int id = t->id;
         tasks_.erase(std::remove_if(tasks_.begin(), tasks_.end(),
                                     [id](const std::shared_ptr<GuiTask>& p) { return p->id == id; }),
                      tasks_.end());
         if (deleteFile && !output.empty()) {
-            DeleteFileW(output.c_str());
-            DeleteFileW((output + L".tgstate").c_str());
+            if (isGrab) {
+                // Only delete the per-site mirror folder, never its parent.
+                std::error_code ec;
+                fs::path root(output), base(grabBase);
+                if (root.parent_path() == base && fs::exists(root, ec) &&
+                    fs::is_directory(root, ec))
+                    fs::remove_all(root, ec);
+            } else {
+                DeleteFileW(output.c_str());
+                DeleteFileW((output + L".tgstate").c_str());
+            }
         }
     }
     PumpQueue();
@@ -1879,6 +2089,27 @@ void App::RedownloadSelected() {
     auto t = SelectedTask();
     if (!t) return;
     int st = t->state.load();
+    if (t->isGrab) {
+        if (st == TS_RUNNING) t->grabCancel.store(true);
+        t->grab.force = true;  // re-download existing files
+        t->done.store(0);
+        t->total.store(0);
+        t->grabBytes.store(0);
+        t->speed = 0;
+        t->lastDone = 0;
+        t->displayDone = -1;
+        {
+            std::lock_guard<std::mutex> lk(t->mtx);
+            t->message.clear();
+        }
+        t->state.store(TS_QUEUED);
+        PumpQueue();
+        RefreshList();
+        UpdateButtons();
+        UpdateStatus();
+        SaveTasks();
+        return;
+    }
     if (st == TS_RUNNING) {
         std::shared_ptr<tg::Downloader> dl;
         {
@@ -1915,6 +2146,13 @@ void App::RedownloadSelected() {
 void App::OpenSelected(bool openDir) {
     RowData r;
     if (!GetRow(SelectedKey(), r)) return;
+    if (r.grab) {
+        std::wstring path = r.output;
+        std::error_code ec;
+        if (path.empty() || !fs::exists(path, ec)) path = cfg_.dir;
+        ShellExecuteW(hwnd_, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return;
+    }
     std::wstring path;
     if (openDir) {
         if (!r.output.empty())
@@ -2321,6 +2559,10 @@ bool App::ConfirmExit() {
     }
     for (auto& t : tasks_) {
         if (t->state.load() == TS_RUNNING) {
+            if (t->isGrab) {
+                t->grabCancel.store(true);
+                continue;
+            }
             std::shared_ptr<tg::Downloader> dl;
             {
                 std::lock_guard<std::mutex> lk(t->mtx);
@@ -2347,6 +2589,17 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
     int st = row.state;
     uint64_t done = row.done, total = row.total;
     std::wstring name = row.name;
+    std::wstring sizeText;
+    if (row.grab) {
+        if (total)
+            sizeText = std::to_wstring(done) + L"/" + std::to_wstring(total) + L" " + T(L"文件");
+        else if (st == TS_RUNNING)
+            sizeText = T(L"扫描中…");
+        else
+            sizeText = L"--";
+    } else {
+        sizeText = total ? util::U82W(util::FormatBytes(total)) : L"--";
+    }
 
     COLORREF rowBg = (dis->itemID % 2) ? RGB(250, 250, 250) : kWinCard;
     RECT lrc;
@@ -2366,7 +2619,7 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
             x += w;
         };
         drawCol2(0, name, kWinText);
-        drawCol2(1, total ? util::U82W(util::FormatBytes(total)) : L"--", kWinSub);
+        drawCol2(1, sizeText, kWinSub);
         {
             int w = ListView_GetColumnWidth(list_, 2);
             RECT bar{x + S(8), rc.top + S(14), x + w - S(8), rc.bottom - S(14)};
@@ -2407,7 +2660,7 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
             speedText2 = util::U82W(util::FormatSpeed(row.speed));
         drawCol2(3, speedText2, kWinSub);
         std::wstring etaText2;
-        if (st == TS_RUNNING && row.speed > 1 && row.total > row.done)
+        if (!row.grab && st == TS_RUNNING && row.speed > 1 && row.total > row.done)
             etaText2 = util::U82W(FormatEta((double)(row.total - row.done) / row.speed));
         drawCol2(4, etaText2, kWinSub);
         {
@@ -2416,7 +2669,8 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
             int cy = (rc.top + rc.bottom) / 2;
             d2d::Dot(r.left + S(3), cy, S(3), StateColor(st));
             RECT tr{r.left + S(12), rc.top, r.right, rc.bottom};
-            d2d::Text(StateText(st), tr, StateColor(st), S(14), false, 0, 1, false);
+            d2d::Text(row.stateText.empty() ? StateText(st) : row.stateText, tr, StateColor(st),
+                      S(14), false, 0, 1, false);
             x += w;
         }
         drawCol2(6, row.url, RGB(138, 138, 138));
@@ -2445,7 +2699,7 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
     };
 
     drawCol(0, name, kWinText);
-    drawCol(1, total ? util::U82W(util::FormatBytes(total)) : L"--", kWinSub);
+    drawCol(1, sizeText, kWinSub);
 
     // progress pill
     {
@@ -2491,7 +2745,7 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
     drawCol(3, speedText, kWinSub);
 
     std::wstring etaText;
-    if (st == TS_RUNNING && row.speed > 1 && row.total > row.done)
+    if (!row.grab && st == TS_RUNNING && row.speed > 1 && row.total > row.done)
         etaText = util::U82W(FormatEta((double)(row.total - row.done) / row.speed));
     drawCol(4, etaText, kWinSub);
 
@@ -2510,7 +2764,8 @@ void App::DrawTaskItem(const DRAWITEMSTRUCT* dis) {
         DeleteObject(db);
         RECT tr{r.left + S(12), rc.top, r.right, rc.bottom};
         SetTextColor(hdc, StateColor(st));
-        DrawTextW(hdc, StateText(st), -1, &tr, DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+        DrawTextW(hdc, row.stateText.empty() ? StateText(st) : row.stateText.c_str(), -1, &tr,
+                  DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
         x += w;
     }
     drawCol(6, row.url, RGB(138, 138, 138));
@@ -2539,7 +2794,7 @@ void App::OnPaint() {
             int x = (ra.right + rb.left) / 2;
             d2d::VLine(x, S(9), S(9) + S(18), RGB(216, 216, 216));
         };
-        if (btnAdd_ && btnResume_) sep2(btnAdd_, btnResume_);
+        if (btnGrab_ && btnResume_) sep2(btnGrab_, btnResume_);
         if (btnRemove_ && btnOpenFile_) sep2(btnRemove_, btnOpenFile_);
         if (!statusText_.empty())
             d2d::Text(statusText_, statusRect_, kWinSub, S(13), false, 0, 1, true);
@@ -2567,7 +2822,7 @@ void App::OnPaint() {
         SelectObject(mem, op);
         DeleteObject(pen);
     };
-    if (btnAdd_ && btnResume_) sep(btnAdd_, btnResume_);
+    if (btnGrab_ && btnResume_) sep(btnGrab_, btnResume_);
     if (btnRemove_ && btnOpenFile_) sep(btnRemove_, btnOpenFile_);
 
     if (!statusText_.empty()) {
@@ -2719,6 +2974,30 @@ std::wstring App::DetailsText(int key) {
     if (!GetRow(key, r)) return L"";
     auto bytes = [](uint64_t n) { return util::U82W(util::FormatBytes(n)); };
     std::wostringstream w;
+    if (r.grab) {
+        auto t = FindTask(key);
+        const tg::GrabOptions* g = t ? &t->grab : nullptr;
+        w << T(L"类型： ") << T(L"站点抓取") << L"\r\n";
+        w << T(L"地址： ") << r.url << L"\r\n";
+        w << T(L"保存到： ") << r.output << L"\r\n";
+        w << T(L"状态： ")
+          << (r.stateText.empty() ? StateText(r.state) : r.stateText) << L"\r\n";
+        w << T(L"文件： ") << r.done << L"/" << r.total << L"\r\n";
+        if (r.speed > 1) w << T(L"速度： ") << util::U82W(util::FormatSpeed(r.speed)) << L"\r\n";
+        if (g) {
+            w << T(L"深度： ") << g->depth << L"\r\n";
+            std::wstring types;
+            for (const auto& e : g->accept) {
+                if (!types.empty()) types += L",";
+                types += util::U82W(e);
+            }
+            w << T(L"文件类型： ") << (types.empty() ? T(L"默认类型") : types) << L"\r\n";
+            w << T(L"大小上限： ")
+              << (g->maxSize ? bytes(g->maxSize) : std::wstring(T(L"不限制"))) << L"\r\n";
+        }
+        if (!r.message.empty()) w << T(L"错误/备注： ") << r.message << L"\r\n";
+        return w.str();
+    }
     w << T(L"地址： ") << r.url << L"\r\n";
     w << T(L"输出： ") << (r.output.empty() ? T(L"（运行中解析）") : r.output) << L"\r\n";
     w << T(L"状态： ") << StateText(r.state) << L"\r\n";
@@ -2866,6 +3145,10 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                     ShowAddDialog(*this, TrimW(GetClipboardText(hwnd_)));
                     break;
                 }
+                case IDC_GRAB: {
+                    ShowGrabDialog(*this);
+                    break;
+                }
                 case IDC_RESUME: ResumeSelected(); break;
                 case IDC_PAUSE: PauseSelected(); break;
                 case IDC_REMOVE: RemoveSelected(false); break;
@@ -2931,7 +3214,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                 const double frameDt = uiPeriod_ / 1000.0;
                 for (auto& t : tasks_) {
                     if (t->state.load() == TS_RUNNING) {
-                        uint64_t d = t->done.load();
+                        uint64_t d = t->isGrab ? t->grabBytes.load() : t->done.load();
                         if (t->lastTime.time_since_epoch().count() == 0) {
                             t->lastTime = now;
                             t->lastDone = d;
@@ -2980,6 +3263,9 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_APP_TASK_FINISHED: {
             auto t = FindTask((int)wp);
+            // The smoothing lag would otherwise leave the final paint at a
+            // stale percentage (no timer repaint once nothing is running).
+            if (t) t->displayDone = (double)t->done.load();
             PumpQueue();
             RefreshList();
             UpdateButtons();
@@ -2994,10 +3280,17 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
                         name = t->output.empty() ? t->name
                                                  : fs::path(t->output).filename().wstring();
                     }
-                    if (st == TS_DONE)
-                        ShowDoneToast(name);
-                    else
-                        ShowFailToast(name);
+                    if (st == TS_DONE) {
+                        if (t->isGrab)
+                            ShowToast(T(L"抓取完成"), name, false);
+                        else
+                            ShowDoneToast(name);
+                    } else {
+                        if (t->isGrab)
+                            ShowToast(T(L"抓取失败"), name, true);
+                        else
+                            ShowFailToast(name);
+                    }
                 }
             }
             SaveTasks();
@@ -3403,6 +3696,262 @@ bool ShowAddDialog(App& app, const std::wstring& prefill) {
     if (GetForegroundWindow() != app.Hwnd()) SetForegroundWindow(app.Hwnd());
     app.SetModal(false);
     if (d.ok) app.AddTasksFromText(d.url, d.dir, d.threads, d.chunk, d.referer, &d.posts);
+    return d.ok;
+}
+
+// ---------------------------------------------------------------------------
+// Site grab dialog
+// ---------------------------------------------------------------------------
+struct GrabDlgData {
+    App* app = nullptr;
+    bool ok = false;
+    tg::GrabOptions options;
+    std::wstring url, dir, accept, maxSize;
+    int depth = 1;
+    bool sameHost = true;
+    HWND hwnd = nullptr, eUrl = nullptr, eDir = nullptr, eAccept = nullptr, eMax = nullptr;
+    HWND cDepth = nullptr, chkSame = nullptr;
+    HFONT font = nullptr;
+};
+
+LRESULT CALLBACK GrabDlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* d = (GrabDlgData*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (msg) {
+        case WM_NCCREATE: {
+            auto* cs = (CREATESTRUCTW*)lp;
+            SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+            return TRUE;
+        }
+        case WM_CREATE: {
+            d->hwnd = h;
+            SetWindowTextW(h, T(L"站点抓取"));
+            HINSTANCE inst = (HINSTANCE)GetWindowLongPtrW(h, GWLP_HINSTANCE);
+            d->font = CreateFontW(-kDialogFontPx, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                                  DEFAULT_PITCH, L"Microsoft YaHei UI");
+            auto label = [&](const wchar_t* text, int x, int y, int w, int hgt = 22) {
+                HWND c = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE, S(x), S(y),
+                                         S(w), S(hgt), h, nullptr, inst, nullptr);
+                SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
+            };
+            auto edit = [&](int id, int x, int y, int w, const std::wstring& val) {
+                HWND c = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", val.c_str(),
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+                                         S(x), S(y), S(w), S(30), h, (HMENU)(INT_PTR)id, inst,
+                                         nullptr);
+                SendMessageW(c, WM_SETFONT, (WPARAM)d->font, TRUE);
+                SetWindowSubclass(c, DialogEditReturnSubclass, 2, 0);
+                return c;
+            };
+            label(T(L"起始网址"), 16, 16, 300);
+            d->eUrl = edit(2401, 16, 40, 486, d->url);
+            SendMessageW(d->eUrl, EM_SETCUEBANNER, TRUE, (LPARAM)L"https://example.com/");
+            HWND paste = CreateWindowExW(0, L"BUTTON", T(L"粘贴"),
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                         S(512), S(40), S(108), S(30), h, (HMENU)2402, inst, nullptr);
+            SendMessageW(paste, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(paste);
+
+            label(T(L"保存到"), 16, 82, 300);
+            d->eDir = edit(2403, 16, 106, 486, d->dir);
+            HWND browse = CreateWindowExW(0, L"BUTTON", T(L"浏览..."),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                          S(512), S(106), S(108), S(30), h, (HMENU)2404, inst,
+                                          nullptr);
+            SendMessageW(browse, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(browse);
+
+            label(T(L"深度"), 16, 148, 110);
+            d->cDepth = CreateWindowExW(0, L"COMBOBOX", L"",
+                                        WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST,
+                                        S(16), S(172), S(120), S(200), h, (HMENU)2405, inst,
+                                        nullptr);
+            SendMessageW(d->cDepth, WM_SETFONT, (WPARAM)d->font, TRUE);
+            const wchar_t* depths[] = {L"0", L"1", L"2", L"3", L"5"};
+            for (auto* s : depths) SendMessageW(d->cDepth, CB_ADDSTRING, 0, (LPARAM)s);
+            SendMessageW(d->cDepth, CB_SETCURSEL, 1, 0);
+
+            label(T(L"大小上限"), 156, 148, 130);
+            d->eMax = edit(2406, 156, 172, 120, d->maxSize);
+            SendMessageW(d->eMax, EM_SETCUEBANNER, TRUE, (LPARAM)L"50M");
+
+            int sameW = d2d::MeasureText(T(L"仅限同站"), kDialogFontPx, false);
+            if (sameW <= 0) sameW = 68;
+            d->chkSame = CreateWindowExW(0, L"BUTTON", T(L"仅限同站"),
+                                         WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                                         S(300), S(174), sameW + S(30), S(26), h,
+                                         (HMENU)2407, inst, nullptr);
+            SendMessageW(d->chkSame, WM_SETFONT, (WPARAM)d->font, TRUE);
+            SendMessageW(d->chkSame, BM_SETCHECK, BST_CHECKED, 0);
+
+            label(T(L"文件类型"), 16, 210, 200);
+            d->eAccept = edit(2408, 16, 234, 604, d->accept);
+            SendMessageW(d->eAccept, EM_SETCUEBANNER, TRUE,
+                         (LPARAM)T(L"pdf,docx,zip 或 *（留空=默认）"));
+
+            HWND ok = CreateWindowExW(0, L"BUTTON", T(L"开始抓取"),
+                                      WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON |
+                                          BS_OWNERDRAW,
+                                      S(430), S(318), S(90), S(32), h, (HMENU)IDOK, inst, nullptr);
+            SendMessageW(ok, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(ok);
+            HWND cancel = CreateWindowExW(0, L"BUTTON", T(L"取消"),
+                                          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW,
+                                          S(530), S(318), S(90), S(32), h, (HMENU)IDCANCEL, inst,
+                                          nullptr);
+            SendMessageW(cancel, WM_SETFONT, (WPARAM)d->font, TRUE);
+            TrackDialogButton(cancel);
+
+            SetFocus(d->eUrl);
+            SendMessageW(d->eUrl, EM_SETSEL, 0, -1);
+            return 0;
+        }
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLORBTN:
+            SetBkColor((HDC)wp, kWinBg);
+            return (LRESULT)DialogBgBrush();
+        case WM_DRAWITEM: {
+            auto* dis = (DRAWITEMSTRUCT*)lp;
+            DrawOwnerButton(dis, d->font, kDialogFontPx);
+            return TRUE;
+        }
+        case WM_COMMAND: {
+            int id = LOWORD(wp);
+            if (id == IDOK) {
+                wchar_t buf[2048] = {0};
+                GetWindowTextW(d->eUrl, buf, 2048);
+                std::wstring url = TrimW(buf);
+                if (!IsHttpUrlW(url)) {
+                    MessageBoxW(h, T(L"请输入以 http:// 或 https:// 开头的地址。"), T(L"站点抓取"),
+                                MB_OK | MB_ICONWARNING);
+                    SetFocus(d->eUrl);
+                    return 0;
+                }
+                GetWindowTextW(d->eDir, buf, 2048);
+                std::wstring dir = TrimW(buf);
+                if (!fs::exists(fs::path(dir))) {
+                    MessageBoxW(h, T(L"保存目录不存在。"), T(L"站点抓取"), MB_OK | MB_ICONWARNING);
+                    return 0;
+                }
+                GetWindowTextW(d->eMax, buf, 2048);
+                std::wstring maxText = TrimW(buf);
+                if (!maxText.empty()) {
+                    wchar_t* end = nullptr;
+                    wcstoull(maxText.c_str(), &end, 10);
+                    std::wstring unit = end ? std::wstring(end) : L"";
+                    for (auto& c : unit) c = (wchar_t)towlower(c);
+                    const bool unitOk = unit.empty() || unit == L"k" || unit == L"kb" ||
+                                        unit == L"kib" || unit == L"m" || unit == L"mb" ||
+                                        unit == L"mib" || unit == L"g" || unit == L"gb" ||
+                                        unit == L"gib";
+                    if (end == maxText.c_str() || !unitOk) {
+                        MessageBoxW(h, T(L"大小上限格式：例如 50M、2G（留空 = 不限）。"),
+                                    T(L"站点抓取"), MB_OK | MB_ICONWARNING);
+                        SetFocus(d->eMax);
+                        return 0;
+                    }
+                }
+                GetWindowTextW(d->eAccept, buf, 2048);
+                d->accept = TrimW(buf);
+                int di = (int)SendMessageW(d->cDepth, CB_GETCURSEL, 0, 0);
+                const int dvals[] = {0, 1, 2, 3, 5};
+                d->depth = (di >= 0 && di < 5) ? dvals[di] : 1;
+                d->sameHost = SendMessageW(d->chkSame, BM_GETCHECK, 0, 0) == BST_CHECKED;
+                d->url = url;
+                d->dir = dir;
+                d->maxSize = maxText;
+                d->options.url = util::W2U8(url);
+                d->options.dir = dir;
+                d->options.depth = d->depth;
+                d->options.maxPages = 100;
+                d->options.maxFiles = 200;
+                d->options.threads = d->app->Cfg().threads;
+                d->options.retries = 5;
+                d->options.limitBps = (uint64_t)d->app->Cfg().limitKiB * 1024;
+                d->options.maxSize = tg::ParseSizeText(maxText);
+                d->options.anyHost = !d->sameHost;
+                d->options.quiet = true;
+                d->options.proxy = d->app->Cfg().proxy;
+                d->options.accept = tg::ParseExtList(d->accept);
+                d->ok = true;
+                CloseModalPopup(h);
+                return 0;
+            }
+            if (id == IDCANCEL) {
+                CloseModalPopup(h);
+                return 0;
+            }
+            if (id == 2402) {
+                SetWindowTextW(d->eUrl, TrimW(GetClipboardText(h)).c_str());
+                return 0;
+            }
+            if (id == 2404) {
+                BROWSEINFOW bi{};
+                bi.hwndOwner = h;
+                bi.lpszTitle = T(L"选择保存目录");
+                bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+                LPITEMIDLIST pidl = SHBrowseForFolderW(&bi);
+                if (pidl) {
+                    wchar_t path[MAX_PATH];
+                    if (SHGetPathFromIDListW(pidl, path)) SetWindowTextW(d->eDir, path);
+                    CoTaskMemFree(pidl);
+                }
+                return 0;
+            }
+            break;
+        }
+        case WM_CLOSE:
+            CloseModalPopup(h);
+            return 0;
+        case WM_DESTROY:
+            if (d->font) DeleteObject(d->font);
+            return 0;
+        default: break;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+bool ShowGrabDialog(App& app) {
+    static bool registered = false;
+    if (!registered) {
+        WNDCLASSEXW wc{};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = GrabDlgProc;
+        wc.hInstance = app.HInst();
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.hbrBackground = CreateSolidBrush(kWinBg);
+        wc.lpszClassName = L"TurboGetGrabDlg";
+        RegisterClassExW(&wc);
+        registered = true;
+    }
+    GrabDlgData d;
+    d.app = &app;
+    d.dir = app.Cfg().dir;
+    std::wstring clip = TrimW(GetClipboardText(app.Hwnd()));
+    if (IsHttpUrlW(clip) && clip.size() < 2048) d.url = clip;
+    RECT pr;
+    GetWindowRect(app.Hwnd(), &pr);
+    int w = S(640), h = S(396);
+    int x = pr.left + (pr.right - pr.left - w) / 2;
+    int y = pr.top + (pr.bottom - pr.top - h) / 2;
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, L"TurboGetGrabDlg",
+                               T(L"站点抓取"), WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h,
+                               app.Hwnd(), nullptr, app.HInst(), &d);
+    if (!dlg) return false;
+    ShowWindow(dlg, SW_SHOW);
+    EnableWindow(app.Hwnd(), FALSE);
+    app.SetModal(true);
+    MSG msg;
+    while (IsWindow(dlg) && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (!IsDialogMessageW(dlg, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    if (!IsWindowEnabled(app.Hwnd())) EnableWindow(app.Hwnd(), TRUE);
+    if (GetForegroundWindow() != app.Hwnd()) SetForegroundWindow(app.Hwnd());
+    app.SetModal(false);
+    if (d.ok) app.AddGrabTask(d.options);
     return d.ok;
 }
 

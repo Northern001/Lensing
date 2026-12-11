@@ -154,3 +154,22 @@ API 令牌	API token
 转码	Transcode
 归档	Archive
 扫描	Scan
+站点抓取	Site grab
+起始网址	Start URL
+深度	Depth
+大小上限	Max size
+仅限同站	Same host only
+文件类型	File types
+开始抓取	Start grab
+扫描中…	Scanning…
+抓取中	Grabbing
+抓取完成	Grab complete
+抓取失败	Grab failed
+pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip or * (blank = default)
+大小上限格式：例如 50M、2G（留空 = 不限）。	Max size format: e.g. 50M, 2G (blank = unlimited).
+已扫描 %d 页，发现 %d 个文件	Scanned %d page(s), found %d file(s)
+保存 %d 个，已存在 %d 个，跳过 %d 个，失败 %d 个	%d saved, %d already existed, %d skipped, %d failed
+未找到匹配的文件（检查文件类型或大小上限）	No matching files (check file types or max size).
+默认类型	Default types
+类型： 	Type: 
+文件： 	Files: 

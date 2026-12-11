@@ -154,3 +154,22 @@ API 令牌	Token de API
 转码	Transcodificar
 归档	Archivar
 扫描	Analizar
+站点抓取	Captura de sitio
+起始网址	URL inicial
+深度	Profundidad
+大小上限	Tamaño máx.
+仅限同站	Solo mismo host
+文件类型	Tipos de archivo
+开始抓取	Iniciar captura
+扫描中…	Analizando…
+抓取中	Capturando
+抓取完成	Captura completada
+抓取失败	Captura fallida
+pdf,docx,zip 或 *（留空=默认）	pdf,docx,zip o * (vacío = predeterminado)
+大小上限格式：例如 50M、2G（留空 = 不限）。	Formato de tamaño máx.: p. ej. 50M, 2G (vacío = sin límite).
+已扫描 %d 页，发现 %d 个文件	%d página(s) analizadas, %d archivo(s) encontrados
+保存 %d 个，已存在 %d 个，跳过 %d 个，失败 %d 个	%d guardados, %d existentes, %d omitidos, %d fallidos
+未找到匹配的文件（检查文件类型或大小上限）	No hay archivos coincidentes (revise tipos o tamaño máx.).
+默认类型	Tipos predeterminados
+类型： 	Tipo: 
+文件： 	Archivos: 
