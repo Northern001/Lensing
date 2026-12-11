@@ -102,6 +102,7 @@ struct GuiTask {
     tg::GrabOptions grab;
     std::atomic<bool> grabCancel{false};
     std::atomic<uint64_t> grabBytes{0};
+    std::atomic<int> runGen{0};  // a newer StartTask supersedes older workers
     std::atomic<int> state{TS_QUEUED};
     std::atomic<uint64_t> done{0};
     std::atomic<uint64_t> total{0};
@@ -819,6 +820,7 @@ private:
     HWND btnAdd_ = nullptr, btnResume_ = nullptr, btnPause_ = nullptr, btnRemove_ = nullptr;
     HWND btnOpenFile_ = nullptr, btnOpenDir_ = nullptr, btnSettings_ = nullptr;
     HWND btnGrab_ = nullptr;
+    int minWindowW_ = 0;  // keeps the compact toolbar from overlapping Settings
     HFONT font_ = nullptr, smallFont_ = nullptr, listFont_ = nullptr, iconFont_ = nullptr;
     std::vector<HFONT> retiredFonts_;  // old font handles kept alive for open dialogs
     std::wstring statusText_;
@@ -1211,6 +1213,31 @@ void App::Layout() {
         MoveWindow(h, x, y, w, bh, TRUE);
         x += w + gap;
     };
+    HWND leftBtns[] = {btnAdd_, btnGrab_, btnResume_, btnPause_, btnRemove_, btnOpenFile_,
+                       btnOpenDir_};
+    int need = m + S(8) + S(12);
+    for (HWND hb : leftBtns) {
+        if (!hb) continue;
+        need += std::max(S(40), buttonTextW(labelOf(hb)) + S(44)) + gap;
+    }
+    int setW = std::max(S(60), buttonTextW(labelOf(btnSettings_)) + S(44));
+    need += setW + gap + m;
+    // Long translations must not push the last button under Settings: derive
+    // the minimum window width from the actual toolbar content.
+    RECT wr{}, cr{};
+    GetWindowRect(hwnd_, &wr);
+    GetClientRect(hwnd_, &cr);
+    const int frameW = std::max(0, (int)(wr.right - wr.left) - (int)cr.right);
+    RECT wa{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int maxNeed = wa.right - wa.left;
+    if (maxNeed > 0) need = std::min(need, maxNeed);
+    minWindowW_ = need + frameW;
+    if (!IsZoomed(hwnd_) && cr.right < need) {
+        SetWindowPos(hwnd_, nullptr, 0, 0, need + frameW, wr.bottom - wr.top,
+                     SWP_NOMOVE | SWP_NOZORDER);
+    }
+
     place(btnAdd_, 64);
     place(btnGrab_, 64);
     x += S(8);
@@ -1220,7 +1247,6 @@ void App::Layout() {
     x += S(12);
     place(btnOpenFile_, 40);
     place(btnOpenDir_, 40);
-    int setW = std::max(S(60), buttonTextW(labelOf(btnSettings_)) + S(44));
     MoveWindow(btnSettings_, rc.right - m - setW, y, setW, bh, TRUE);
 
     int statusH = S(34);
@@ -1607,6 +1633,14 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     o.autoRename = true;  // 避免覆盖同名文件；续传时 outputPath 已固定，不受影响
     o.limitBytesPerSec = (uint64_t)cfg_.limitKiB * 1024;
     o.extraHeaders = t->headers;
+    // A paused task may have a partial file without a usable .tgstate: a
+    // single-stream server (no Range) or a cancel during the speed probe.
+    // Restart that file instead of failing with "already exists".
+    if (!output.empty()) {
+        std::error_code ec;
+        if (fs::exists(output, ec) && !fs::exists(output + L".tgstate", ec)) o.force = true;
+    }
+    const int gen = ++t->runGen;
     std::weak_ptr<GuiTask> weak = t;
     o.onProgress = [weak](uint64_t done, uint64_t total) {
         if (auto p = weak.lock()) {
@@ -1633,8 +1667,9 @@ void App::StartTask(std::shared_ptr<GuiTask> t) {
     int id = t->id;
     std::vector<tg::PostAction> posts =
         t->postsOverride ? t->posts : ParsePostList(cfg_.post);
-    std::thread([t, dl, hwnd, id, posts]() {
+    std::thread([t, dl, hwnd, id, posts, gen]() {
         tg::DownloadResult r = dl->Run();
+        if (t->runGen.load() != gen) return;  // a redownload took over this task
         std::wstring postMessage;
         if (r.ok && !posts.empty() && !r.outputPath.empty()) {
             tg::PostOutcome po = tg::RunPostActions(posts, r.outputPath, false);
@@ -1686,9 +1721,10 @@ void App::StartGrabTask(std::shared_ptr<GuiTask> t) {
     }
     HWND hwnd = hwnd_;
     int id = t->id;
+    const int gen = ++t->runGen;
     tg::GrabOptions opts = t->grab;
     std::weak_ptr<GuiTask> weak = t;
-    std::thread([weak, hwnd, id, opts]() {
+    std::thread([weak, hwnd, id, opts, gen]() {
         auto self = weak.lock();
         if (!self) return;
         tg::GrabObserver obs;
@@ -1722,6 +1758,7 @@ void App::StartGrabTask(std::shared_ptr<GuiTask> t) {
         tg::GrabSummary sum;
         std::string err;
         int rc = tg::RunGrab(opts, self->grabCancel, obs, sum, err);
+        if (self->runGen.load() != gen) return;  // superseded
         {
             std::lock_guard<std::mutex> lk(self->mtx);
             if (self->grabCancel.load() || sum.cancelled) {
@@ -3074,8 +3111,9 @@ void App::ShowContextMenu(int x, int y) {
     AppendMenuW(m, MF_STRING, CMD_CTX_COPY, T(L"复制下载地址"));
     AppendMenuW(m, MF_STRING, CMD_CTX_DETAILS, T(L"任务详情"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING | ((!r.api && r.state != TS_DONE) ? 0 : MF_GRAYED), CMD_CTX_REDL,
-                T(L"重新下载"));
+    const bool canRedl =
+        !r.api && (r.state == TS_DONE || r.state == TS_ERROR || r.state == TS_PAUSED);
+    AppendMenuW(m, MF_STRING | (canRedl ? 0 : MF_GRAYED), CMD_CTX_REDL, T(L"重新下载"));
     AppendMenuW(m, MF_STRING, CMD_CTX_DEL, T(L"删除任务"));
     AppendMenuW(m, MF_STRING, CMD_CTX_DELFILE, T(L"删除任务和文件"));
     int cmd = (int)TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, x, y, 0, hwnd_, nullptr);
@@ -3134,7 +3172,7 @@ LRESULT App::Handle(UINT msg, WPARAM wp, LPARAM lp) {
         }
         case WM_GETMINMAXINFO: {
             auto* mm = (MINMAXINFO*)lp;
-            mm->ptMinTrackSize.x = S(820);
+            mm->ptMinTrackSize.x = std::max(S(820), minWindowW_);
             mm->ptMinTrackSize.y = S(480);
             return 0;
         }
