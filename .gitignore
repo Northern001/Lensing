@@ -14,3 +14,7 @@ Lensing.tasks
 tests/_work_bench/
 com.lensing.host.json
 com.turboget.host.json
+resolvers/resolve.exe
+resolvers/resolve.py
+resolvers/cookies*.json
+resolvers/*-cookies.json

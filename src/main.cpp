@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "grab.h"
 #include "http_client.h"
 #include "postprocess.h"
+#include "resolver.h"
 #include "update.h"
 #include "util.h"
 #include "version.h"
@@ -27,6 +29,7 @@ void PrintUsage() {
         "Usage:\n"
         "  lensing <url> [options]\n"
         "  lensing grab <url> [--depth <n>] [--accept <ext,ext|*>] [--dir <path>]\n"
+        "  lensing resolve <url> [--cookie <c>] [--password <p>] [--resolver <cmd>]\n"
         "  lensing serve [--port <n>] [--dir <path>] [download defaults]\n"
         "  lensing \"https://host/img_[001-200].png\"   # wildcard batch\n"
         "\n"
@@ -46,6 +49,12 @@ void PrintUsage() {
         "      --cookie \"a=b; c=d\"  Cookie header for the request\n"
         "      --user <user:pass>   Basic/Digest/NTLM login for the server\n"
         "      --on-complete <act>  After success: shutdown | sleep | run:<command>\n"
+        "      --resolve            Decode a netdisk share link with the resolver, then\n"
+        "                           download every returned file\n"
+        "      --resolve-only       Only list the resolved files (implies --resolve)\n"
+        "      --resolver <cmd>     Resolver command (default: resolvers\\resolve.exe, or\n"
+        "                           py/python + resolvers\\resolve.py next to the exe)\n"
+        "      --password <p>       Share password passed to the resolver\n"
         "      --mirror <url>       Extra mirror of the same file, repeatable (same size,\n"
         "                           range-capable; segments spread across sources)\n"
         "      --post <action>      After success (repeatable): extract-audio | remux:mp4|mkv |\n"
@@ -172,13 +181,22 @@ int RunMain(int argc, wchar_t** argv) {
     std::vector<std::wstring> mirrors;
     std::vector<tg::PostAction> postActions;
     bool serveMode = false;
+    bool resolveShare = false;
+    bool resolveOnly = false;
+    std::string resolverCmd;
+    std::string sharePassword;
+    int startIndex = 1;
+    if (argc >= 2 && std::wstring(argv[1]) == L"resolve") {
+        resolveShare = resolveOnly = true;
+        startIndex = 2;
+    }
     bool checkUpdate = false;
     bool applyUpdate = false;
     int servePort = 8765;
     std::wstring serveDir;
     std::string apiToken;
 
-    for (int i = 1; i < argc; ++i) {
+    for (int i = startIndex; i < argc; ++i) {
         std::wstring arg = argv[i];
         std::wstring key = arg;
         std::wstring inlineVal;
@@ -293,6 +311,32 @@ int RunMain(int argc, wchar_t** argv) {
                       (onComplete.rfind(L"run:", 0) == 0 && onComplete.size() > 4);
             if (!ok) {
                 std::cerr << "[Lensing] ERROR: --on-complete expects shutdown | sleep | run:<cmd>\n";
+                return 1;
+            }
+        } else if (key == L"--resolve") {
+            resolveShare = true;
+        } else if (key == L"--resolve-only") {
+            resolveShare = resolveOnly = true;
+        } else if (key == L"--resolver") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            resolverCmd = util::W2U8(v);
+            if (resolverCmd.find_first_of("\r\n") != std::string::npos) {
+                std::cerr << "[Lensing] ERROR: invalid resolver command\n";
+                return 1;
+            }
+        } else if (key == L"--password") {
+            std::wstring v;
+            if (!takeValue(v)) {
+                std::cerr << "[Lensing] ERROR: " << util::W2U8(key) << " needs a value\n";
+                return 1;
+            }
+            sharePassword = util::W2U8(v);
+            if (sharePassword.find_first_of("\r\n") != std::string::npos) {
+                std::cerr << "[Lensing] ERROR: invalid share password\n";
                 return 1;
             }
         } else if (key == L"--mirror") {
@@ -528,6 +572,88 @@ int RunMain(int argc, wchar_t** argv) {
         for (const auto& n : po.notes) std::cout << "[Lensing] Note: " << n << "\n";
         for (const auto& w : po.warnings) std::cerr << "[Lensing] Warning: " << w << "\n";
     };
+
+    if (resolveShare) {
+        tg::resolver::Options ro;
+        ro.cookie = cookieVal;
+        ro.password = sharePassword;
+        ro.command = resolverCmd;
+        tg::resolver::Result rr = tg::resolver::Run(util::W2U8(url), ro);
+        if (!rr.error.empty()) {
+            std::cerr << "[Lensing] ERROR: " << rr.error << "\n";
+            return 1;
+        }
+        if (!rr.handled) {
+            std::cerr << "[Lensing] ERROR: 解析器未处理该链接（UNHANDLED）\n";
+            return 2;
+        }
+        if (!rr.note.empty()) tg::PrintLine("[Lensing] Note: " + rr.note);
+        tg::PrintLine("[Lensing] Resolver: " + std::to_string(rr.files.size()) + " file(s)");
+        for (size_t i = 0; i < rr.files.size(); ++i) {
+            const auto& f = rr.files[i];
+            std::string name = !f.filename.empty() ? f.filename : f.url;
+            std::string line = "[Lensing]   " + std::to_string(i + 1) + ". " + name;
+            if (f.size) line += " (" + util::FormatBytes(f.size) + ")";
+            tg::PrintLine(line);
+        }
+        if (resolveOnly) return 0;
+        if (rr.files.size() > 1 && !output.empty()) {
+            std::cerr << "[Lensing] ERROR: -o/--output 只适用于单文件解析结果\n";
+            return 1;
+        }
+
+        auto setHeader = [](tg::HeaderList& hs, const char* name, const std::string& value) {
+            if (value.empty()) return;
+            std::string want = util::ToLower(name);
+            hs.erase(std::remove_if(hs.begin(), hs.end(),
+                                    [&](const auto& h) {
+                                        return util::ToLower(h.first) == want;
+                                    }),
+                     hs.end());
+            hs.emplace_back(name, value);
+        };
+
+        int failures = 0;
+        int lastRc = 5;
+        std::string lastSha;
+        for (size_t i = 0; i < rr.files.size(); ++i) {
+            const auto& f = rr.files[i];
+            std::wstring outPath;
+            if (!output.empty())
+                outPath = output;
+            else if (!f.filename.empty())
+                outPath = util::SanitizeFileName(util::U82W(f.filename));
+
+            tg::DownloadOptions opt = makeOptions(util::U82W(f.url), outPath);
+            opt.mirrors.clear();  // mirrors describe the share URL, not this file
+            setHeader(opt.extraHeaders, "Referer", f.referer);
+            setHeader(opt.extraHeaders, "Cookie", f.cookie);
+            setHeader(opt.extraHeaders, "User-Agent", f.userAgent);
+
+            tg::Downloader dl(http, opt);
+            tg::DownloadResult result = dl.Run();
+            if (!result.ok) {
+                ++failures;
+                lastRc = result.exitCode ? result.exitCode : 5;
+                std::cerr << "[Lensing] ERROR: " << result.error << "\n";
+                continue;
+            }
+            tg::PrintLine("[Lensing] Saved: " + util::W2U8(result.outputPath));
+            if (!result.note.empty()) tg::PrintLine("[Lensing] Note: " + result.note);
+            if (!result.sha256Hex.empty()) lastSha = result.sha256Hex;
+            runPost(result);
+        }
+        if (failures) return lastRc;
+        if (!expectSha.empty() && rr.files.size() == 1) {
+            if (util::ToLower(lastSha) != expectSha) {
+                std::cerr << "[Lensing] ERROR: SHA-256 mismatch (expected " << expectSha << ")\n";
+                return 3;
+            }
+            tg::PrintLine("[Lensing] SHA-256 verified OK");
+        }
+        if (!onComplete.empty()) RunOnComplete(onComplete);
+        return 0;
+    }
 
     if (urls.size() > 1) {
         tg::PrintLine("[Lensing] Batch: " + std::to_string(urls.size()) + " URLs (wildcard)");

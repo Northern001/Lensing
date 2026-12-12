@@ -1,21 +1,22 @@
 # Lensing 当前状态与交接（STATUS）
 
-> 更新：2026-12-11。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
+> 更新：2026-12-12。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
 ## 快照
 
-- 版本：**1.0.0**（Windows 单机稳定版；0.x 一律带 `-demo` 的历史已结束，见 `VERSION`）
+- 版本：**1.0.1**（2026-12-11 由 TurboGet 更名 Lensing；1.0.0 是更名前历史版；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64（win64；x86_64-w64-mingw32，Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.0.0（正式版），附带 `Lensing-1.0.0-setup.exe`、`Lensing-1.0.0-win64.zip`、`Lensing-extension-1.0.0.zip` 与 `SHA256SUMS.txt`；安装包未签名，SmartScreen 提示需在 README 解释
-- CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 53 用例 + 便携包 + NSIS 安装包）
-- 测试：`py tests/run_tests.py` → **53/53**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.0.0**（仅版本对齐；GUI 多语言不涉及扩展），ID `gjkcpjgebdbihimlaegegcbpekcihkic`；商店提交 **0.8.1 审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
+- 最新 Release：v1.0.1（正式版，id 478367437），附带 `Lensing-1.0.1-setup.exe`、`Lensing-1.0.1-win64.zip`、`Lensing-extension-1.0.1.zip` 与 `SHA256SUMS.txt`；安装包未签名，SmartScreen 提示见 README。v1.0.0 资产保留为更名前历史
+- CI：GitHub Actions `build`（MSYS2/MinGW 构建 + 54 用例 + 便携包 + NSIS 安装包）
+- 测试：`py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.0.1**，路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；2026-12-12 起 manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除，旧目录联接已删；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交，7 个工作日），审核版不含令牌/浮条/Cookie
 - 本地 serve：`start-server.bat [目录]`（默认 8765）；GUI 也内置同一 API（端点在 0.4 已实测）
 
 ## 已完成（简）
 
+- 1.0.1 + 网盘 resolver 骨架（2026-12-11/12）：①全量更名 Lensing（仓库/Release/安装包/exe/命令/配置迁移/native host/文档/截图/报告 PPT）；②扩展 manifest 加 `key` 固定 dev ID（ncca…），native host 白名单同步，商店包构建剥离 key；③CLI 网盘解析插件：`lensing resolve <url>`、`--resolve`/`--resolve-only`/`--resolver`/`--password`，外部解析器协议 v1（JSON 输入；OK/UNHANDLED/ERROR + FILE 行），解析出的多文件直链交给切片引擎；`docs/netdisk.md` + `resolvers/example.py`；测试 53→54。主版本仍 1.0.1（resolver 在 Unreleased）
 - 1.0.0（稳定版收口）：①NSIS 每用户安装包（`%LOCALAPPDATA%\Programs\Lensing`，开始菜单/桌面快捷方式、标准卸载项、静默 `/S`；升级保留 ini/tasks，卸载默认保留数据）；②`Lensing.ini` 的 apiToken 与含账号代理、`Lensing.tasks` 的 FTP 密码改为 DPAPI 密文（`dpapi:`），旧明文自动迁移；任务 URL 只写 `ftp://user@host`，完整地址进 `urlsecret`；③任务列表/配置/`.tgstate` 头改为临时文件 + `FlushFileBuffers` + `MoveFileEx` 原子替换；④跨进程文件名预留（`%TEMP%\Lensing-locks`，`FILE_FLAG_DELETE_ON_CLOSE`，孤儿 1 小时清理），CLI 新增 `--auto-rename`；⑤exe 写入 VERSIONINFO 1.0.0；⑥测试 53/53，GUI E2E 验证加密迁移/重启鉴权/FTP 密码脱敏，安装/升级/卸载实测；⑦安装包未签名，1.0.0 只算“未签名稳定版”，签名/Store/Core 服务化留给 1.x
 - 0.21.0（FTP/FTPS + SOCKS5）：①FTP/FTPS 走系统 `curl.exe`（Schannel）：`ParseFtpUrl` 支持 URL 内嵌凭据与 `--user`；`-I` 取 Content-Length、PASV/EPSV、`REST` 续传、错误码 33 时删半截重下一次、`--limit-rate`、轮询文件大小报进度、取消 TerminateProcess；②SOCKS5：`src/socks_bridge` 在 127.0.0.1 随机端口起 HTTP→SOCKS5 桥，支持无认证/RFC1929、IPv4/IPv6/域名（ATYP=3，交给代理解析）、普通 HTTP absolute-URI 改写为 origin-form 并强制 close、HTTPS CONNECT 纯字节隧道；`HttpClient::Init` 识别 `socks5://`/`socks5h://` 后把 WinHTTP 指向桥；③`DownloadOptions.proxy` 传给 curl（FTP 也走代理）；GUI/API/CLI 全部接入；④GUI 地址校验接受 ftp(s)，设置代理提示更新（i18n 12 语言）；⑤API 新增 `/api/tasks/<id>/resume`；⑥FTP 暂停/取消不再被“无 `.tgstate` 强制重下”删掉半截，GUI `StartTask` 与 API `ResumeTask` 对 FTP 跳过 force；⑦新增 4 例测试（FTP 下载/续传/错误+经 SOCKS5 的 FTP、API FTP 取消→REST 续传、SOCKS5 认证/匿名/错密码、CONNECT 隧道），48→52；GUI 实测 FTP 任务完成并持久化 `state=done`；FTP 经 SOCKS5 实测 3 条连接；本机回环目标会被 WinHTTP 绕过代理，SOCKS 测试改用非回环地址
 - 0.20.0（多源镜像）：`DownloadOptions.mirrors`；主地址探测后逐个 Prob(mirror) 校验（同大小 + Range），否则跳过；分段获取时 `acquireSource` 选在途最少、picks 最少的源（全部冷却则取最早恢复），`releaseSource` 记录 ranges/bytes/fails，失败冷却 3s；`If-Range` 只对主地址发送；结束打印 `Source stats`。CLI `--mirror`、API `mirror=`（≤8、去重、校验）、GUI 新建下载「镜像」输入框（逗号/空格分隔、≤8），随任务 `mirrors=` 持久化（`|` 分隔）。新增测试（双源分片/哈希/坏源跳过）47→48；GUI 实测两服务器 served 32/35、4MB 哈希一致；API 实测 mirror= 下载哈希一致

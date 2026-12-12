@@ -201,6 +201,17 @@
 - [x] 0.21.0：FTP/FTPS（系统 curl，PASV/SIZE/REST/限速，URL 或 `--user` 凭据）与 SOCKS5 回环 CONNECT 桥（无认证/RFC1929，HTTP absolute-URI + HTTPS CONNECT）；FTP 半截保留续传；API `/api/tasks/<id>/resume`；测试 52/52
 - [x] 1.0.0：Windows 单机稳定版——NSIS 每用户安装包/卸载项、DPAPI 凭据、任务/配置/状态头原子写、跨进程文件名预留、`--auto-rename`；测试 53/53。安装包未签名，签名/Store 仍在 1.x
 
+## 1.0.x 网盘分享链接（resolver 插件，进行中）
+
+主题：核心只处理直链，网盘解析放在外部插件，保持 MIT 与可替换性。
+
+- [x] 外部解析器协议 v1（JSON 输入；`OK`/`UNHANDLED`/`ERROR` + `FILE` 行）；CLI `resolve` 子命令与 `--resolve`/`--resolve-only`/`--resolver`/`--password`；测试 53→54
+- [x] 文档 `docs/netdisk.md`、模板 `resolvers/example.py`（云析方法抽象与 AGPL 边界）
+- [ ] GUI 新建下载：Cookie/提取码输入；Cookie 随任务 DPAPI 加密持久化
+- [ ] API `/api/resolve`（只使用 ini 配置的解析器，禁止请求方传命令）
+- [ ] 解析结果的文件夹勾选与批量建任务；下载中 403 自动重解析
+- [ ] 至少一个真实网盘的独立 resolver（夸克/UC 优先；百度账号风控风险，最后做）
+
 ## 1.1 下一版计划（Core 服务化）
 
 - [ ] 抽出 `TransferService` 与命名管道 JSON-RPC；GUI/CLI 改成客户端；每任务限速/优先级与速度曲线

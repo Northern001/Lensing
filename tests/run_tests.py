@@ -1906,6 +1906,52 @@ def test_cross_process_names():
         check(sha256_file(os.path.join(outdir, f)) == src_hash, "hash mismatch: " + f)
 
 
+
+def test_resolver_share():
+    name_a, hash_a = make_file("res_a.bin", 1 << 20, 61)
+    name_b, hash_b = make_file("private.res.bin", 1 << 20, 62)
+    script = os.path.join(BASE, "tests", "fake_resolver.py")
+    resolver = '"%s" "%s"' % (sys.executable, script)
+    share = "http://share.test/abc"
+    sizes = {
+        "FAKE_RESOLVE_SIZE_A": str(os.path.getsize(name_a)),
+        "FAKE_RESOLVE_SIZE_B": str(os.path.getsize(name_b)),
+    }
+    with ServerCtx(SRV) as srv:
+        env = dict(os.environ)
+        env["FAKE_RESOLVE_BASE"] = srv.base
+        env.update(sizes)
+        r = run([share, "--resolve", "--resolver", resolver, "-q"], cwd=OUT, env=env)
+        check(r.returncode != 0, "resolver must fail without a session cookie")
+        check("cookie required" in (r.stdout + r.stderr).lower(),
+              "missing resolver error: %s" % r.stderr)
+
+        r = run(["resolve", share, "--resolver", resolver, "--cookie", "sess=ok",
+                 "--password", "pw"], cwd=OUT, env=env)
+        check(r.returncode == 0, "resolve-only failed: %s" % r.stderr)
+        check("2 file(s)" in r.stdout, "resolved file count missing: %s" % r.stdout)
+        check(not os.path.exists(os.path.join(OUT, "a.bin")), "resolve-only wrote files")
+
+        for f in ("a.bin", "b.bin"):
+            try:
+                os.remove(os.path.join(OUT, f))
+            except FileNotFoundError:
+                pass
+        r = run([share, "--resolve", "--resolver", resolver, "--cookie", "sess=ok",
+                 "--password", "pw", "-q"], cwd=OUT, env=env)
+        check(r.returncode == 0, "resolved download failed: %s" % (r.stderr + r.stdout))
+        check(sha256_file(os.path.join(OUT, "a.bin")) == hash_a, "first file hash mismatch")
+        check(sha256_file(os.path.join(OUT, "b.bin")) == hash_b, "second file hash mismatch")
+
+        r = run([share, "--resolve", "--resolver", resolver, "--cookie", "sess=ok",
+                 "--password", "pw", "-o", "one.bin"], cwd=OUT, env=env)
+        check(r.returncode != 0, "-o must be rejected for multi-file results")
+
+        r = run(["http://share.test/unhandled", "--resolve", "--resolver", resolver,
+                 "--cookie", "sess=ok", "--password", "pw"], cwd=OUT, env=env)
+        check(r.returncode == 2, "UNHANDLED must exit 2, got %d" % r.returncode)
+
+
 TESTS = [
     ("basic segmented (8 MiB, 4 conns)", test_basic_segmented),
     ("single connection (4 MiB)", test_single_connection),
@@ -1955,6 +2001,7 @@ TESTS = [
     ("wildcard batch [001-003]", test_wildcard_batch),
     ("Basic auth (401 -> --user)", test_basic_auth),
     ("private file needs --cookie (404 otherwise)", test_cookie_private),
+    ("resolver: share link -> multi-file", test_resolver_share),
     ("API: probe + cookie download", test_api_probe_cookie),
     ("IPv6 loopback download", test_ipv6_loopback),
     ("on-complete run:<cmd>", test_on_complete_run),

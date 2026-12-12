@@ -45,6 +45,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
 | FTP/FTPS（0.21.0）：`ftp://` 与隐式 TLS 的 `ftps://`，PASV、REST 断点续传、`--user` 或 URL 内嵌凭据、限速/进度/哈希；走系统 `curl.exe`（Schannel），单流下载 | ✅ |
 | SOCKS5（0.21.0）：`--proxy socks5://[user:pass@]host:port`；内置回环 CONNECT 桥让 WinHTTP 的 HTTP/HTTPS 走 SOCKS5，主机名由代理解析；FTP 由 curl 直连 SOCKS5 | ✅ |
+| 网盘分享链接（resolver 插件）：`lensing resolve <url>` 列直链、`--resolve` 解析后切片下载；解析器协议见 docs/netdisk.md | ✅ CLI |
 | 1.0 稳定性：每用户 NSIS 安装包/卸载项；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
@@ -307,6 +308,19 @@ lensing.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:10
 - 桥只监听回环、随进程退出关闭；GUI 设置里的代理填 `socks5://主机:端口`（改动需重启），API `serve --proxy` 同样接受
 - 注意：WinHTTP 会对回环目标（`127.0.0.1`/`localhost`）自动绕过代理，本机服务测试看起来像“没走代理”，真实远端地址不受影响
 - 旧的 `host:port` / `http://host:port` 写法继续有效；HTTP/2、HLS/DASH、整站抓取、镜像下载都共享同一个 SOCKS5 通道
+
+## 网盘分享链接（resolver 插件，2026-12 新增）
+
+核心只下载直链；网盘分享链接由外部解析器换成直链，再交给现成的多连接切片引擎。CLI 已支持：
+
+```bat
+lensing resolve "https://pan.quark.cn/s/xxxx" --cookie "SESS=..." --password abcd ^
+  --resolver "py D:/Downloads/Qoderfile/Lensing/resolvers/resolve.py"
+lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
+  --resolver "py D:/Downloads/Qoderfile/Lensing/resolvers/resolve.py" -t 16
+```
+
+解析器协议（JSON 输入、`OK`/`UNHANDLED`/`ERROR` + `FILE` 行）、云析（YunX）方法的五步抽象、风控/法律边界和模板在 [docs/netdisk.md](docs/netdisk.md)。核心保持 MIT；YunX 是 AGPL-3.0，请独立实现其公开行为，不要抄源码。
 
 ## 文件名解析（0.3 新增）
 

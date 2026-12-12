@@ -1,0 +1,95 @@
+# 网盘分享链接解析（resolver 插件）
+
+Lensing 的核心是“拿到直链后多连接切片下载”。网盘分享链接（夸克 / UC / 迅雷 / 百度 / 139 / 123 / 115 / 蓝奏 / 阿里云盘等）需要先把分享页换成直链，这一步各家的接口、签名、风控都不一样，而且经常变。因此它被做成**外部解析器插件**：
+
+- 核心保持 MIT，不把任何网盘的私有实现塞进主程序；
+- 你可以在 Python 里研究、修改、替换解析逻辑，不用重编 Lensing；
+- 云析（YunX）是 **AGPL-3.0**，可以读它的公开行为来学习，但**不要抄它的源码**进这个 MIT 项目；要么自己独立实现，要么把你的解析器作为单独程序放在 `resolvers/` 里由 Lensing 调用。
+
+当前状态（2026-12-12）：CLI 已有 `--resolve` / `--resolve-only` / `--resolver` / `--password` 和 `resolve` 子命令；GUI/API/扩展还没接入解析器，先把 CLI 当实验台。
+
+## 用法
+
+```bat
+:: 只看解析结果
+lensing resolve "https://pan.quark.cn/s/xxxx" ^
+  --cookie "SESS=..." --password "abcd" ^
+  --resolver "py D:\Downloads\Qoderfile\Lensing\resolvers\resolve.py"
+
+:: 解析后直接多连接下载全部文件
+lensing "https://pan.quark.cn/s/xxxx" --resolve ^
+  --cookie "SESS=..." --password "abcd" ^
+  --resolver "py D:\Downloads\Qoderfile\Lensing\resolvers\resolve.py" -t 16
+
+:: 自动发现：把解析器放成 resolvers\resolve.exe，或 resolvers\resolve.py
+::（有 py.exe/python.exe 时），就可以省略 --resolver
+```
+
+`--cookie` 会原样传给解析器；解析器也可以自己从环境变量 `LENSING_RESOLVER_COOKIES` 指向的私有 JSON 读取多站点 Cookie，避免把 Cookie 写进命令历史。
+
+## 插件协议 v1
+
+Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作为唯一参数：
+
+```json
+{
+  "url": "https://pan.quark.cn/s/xxxx",
+  "cookie": "SESS=...; ...",
+  "password": "abcd",
+  "userAgent": "Lensing/1.0.1"
+}
+```
+
+解析器把结果写到 **stdout**（UTF-8，TAB 分隔，一行一条）：
+
+```text
+OK
+FILE	<直链>	<文件名>	<字节数>	<Referer>	<Cookie>	<User-Agent>
+FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.0.1
+NOTE	可选说明
+```
+
+- 只接受 `http(s)://` / `ftp(s)://` 直链；每行最多 7 个字段，字段里不能有 TAB/换行。
+- 文件名可为空（按 URL 推导）；大小未知填 0。
+- FILE 行里的 Referer/Cookie/User-Agent 会覆盖命令行传入的同名头（按文件生效）。
+- 不认识这个链接：只打印 `UNHANDLED`。
+- 识别但失败：打印 `ERROR<TAB>说明`。
+- 一次最多 500 个文件；解析器默认 120 秒超时、输出上限 4 MiB。
+- stderr 会被丢弃；需要日志就自己写文件。stdout 只放协议行。
+
+`resolvers/example.py` 是带注释的模板；`tests/fake_resolver.py` 是测试用的假解析器，演示多文件、Cookie 覆盖、UNHANDLED/ERROR。
+
+## 云析（YunX）的方法，抽象成五步
+
+云析支持夸克/UC/迅雷/百度/139/123/115/蓝奏/阿里云盘，并做 Range 分片下载。它的大致流程（不是源码，只是公开行为层面的抽象）：
+
+1. **识别链接**：按域名和路径正则判断是哪个网盘、分享 ID 是什么；有的链接带提取码。
+2. **带上用户自己的登录态**：浏览器 Cookie 或扫码登录；这一步决定你能不能看到文件列表和高清原文件。
+3. **拿文件清单**：调用该网盘的分享/文件列表接口，得到文件 id、名字、大小；文件夹要递归。
+4. **换直链**：用文件 id 换取带签名的下载地址，通常还要求 Referer/UA/Cookie；直链会过期。
+5. **交给下载引擎**：直链支持 Range 就多连接切片，否则单流；403/过期就重新解析。
+
+你要做的，就是把第 1–4 步写进 `resolvers/resolve.py`，第 5 步 Lensing 已经现成。
+
+几个现实问题：
+
+- 各家接口和签名经常变，解析器是消耗品，坏了要改；
+- 百度网盘对非官方客户端限速/风控很凶，**有账号被限制的风险**；
+- 有的直链只允许单连接或短时间有效，切片会失败或下到一半 403，需要重新换链；
+- 只下载你有权访问的文件；不要做提取码爆破、付费内容绕过、DRM 破解。
+
+## 接下来还缺的（按优先级）
+
+1. **GUI 的 Cookie/提取码输入**：现在新建下载对话框只有 Referer，没有 Cookie；网盘任务在 GUI 里还没法直接带登录态。
+2. **API `/api/resolve`**：让扩展/未来的 GUI 把分享链接交给本机解析器；出于安全，只能使用 ini 里配置好的解析器，不能让请求方传任意命令。
+3. **文件夹选择**：解析结果可能几十个文件，需要一个勾选列表再批量建任务。
+4. **登录态管理**：扫码/浏览器 Cookie 导入，按站点保存（DPAPI 加密），过期提示。
+5. **失败重解析**：下载中途 403 时自动重新调用解析器换新直链。
+
+这些都可以在 resolver 协议不变的前提下逐步加。
+
+## 安全与边界
+
+- 解析器是你本机的任意程序，**只放你信任的脚本**；不要从不明来源下载 `resolve.exe`。
+- Cookie 等同账号密码，不要提交到仓库、不要贴到聊天/截图；用环境变量或本地私有文件。
+- 本项目不提供任何网盘接口的破解、提取码爆破或付费绕过；解析器只使用你自己的合法登录态。

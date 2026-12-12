@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- 网盘分享链接解析插件：`lensing resolve <url>`、`--resolve`、`--resolve-only`、`--resolver`、`--password`；外部解析器协议 v1（JSON 输入，`OK`/`UNHANDLED`/`ERROR` + `FILE` 行），解析出的直链交给现有切片引擎；新增 `docs/netdisk.md`、`resolvers/example.py` 与假解析器测试，53→54。
+
 ### Changed
 
 - 开发版扩展 manifest 增加 `key`，扩展 ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`，不再随目录路径变化；native host 白名单同步新增该 ID；商店包构建时自动剥离 `key`。
