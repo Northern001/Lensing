@@ -637,10 +637,19 @@ public static class NativeHost
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindowW(string? cls, string? title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string name);
+    [DllImport("user32.dll")]
+    private static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr h);
+
+    // Posted by a second instance to ask the running app to show/activate its
+    // WPF window in-process. Calling Win32 ShowWindow from another process can
+    // reveal the HWND without WPF knowing, leaving a blank white surface.
+    public static readonly uint ShowWindowMessage = RegisterWindowMessageW("Lensing.ShowWindow");
 
     public static void Register()
     {
@@ -763,8 +772,7 @@ public static class NativeHost
         if (h == IntPtr.Zero) h = FindWindowW(null, "Lensing");
         if (h != IntPtr.Zero)
         {
-            ShowWindow(h, 9);
-            SetForegroundWindow(h);
+            PostMessageW(h, ShowWindowMessage, IntPtr.Zero, IntPtr.Zero);
         }
     }
 }

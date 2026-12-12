@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
@@ -55,6 +56,21 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Closing += OnClosing;
         Closed += OnClosed;
         PreviewKeyDown += OnPreviewKeyDown;
+        SourceInitialized += (_, _) =>
+        {
+            var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            source?.AddHook(ShowWindowHook);
+        };
+    }
+
+    private IntPtr ShowWindowHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if ((uint)msg == NativeHost.ShowWindowMessage)
+        {
+            Dispatcher.BeginInvoke(new Action(ShowFromTray));
+            handled = true;
+        }
+        return IntPtr.Zero;
     }
 
     private Forms.NotifyIcon CreateTray()
