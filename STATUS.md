@@ -4,7 +4,7 @@
 
 ## 快照
 
-- 版本：**1.1.6**（2026-12-12 桌面端 C#/WPF 重写 + 托盘/白屏修复；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.7**（2026-12-12 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
@@ -16,6 +16,7 @@
 
 ## 已完成（简）
 
+- 1.1.7（2026-12-12，新建下载卡顿修复）：①「高级选项」的 WPF `Expander` 在软件渲染下每次展开/收起 100–500 ms，来回点明显卡顿；改为轻量自绘 ToggleButton + 面板显隐（`AddWindow.xaml` 的 `AdvancedHeaderStyle` / `SlimScrollBar`），对话框打开后 `WarmAdvanced` 后台预热一次，实测预热后连续展开/收起 15–47 ms（冷启动首次约 0.2 s）；②右侧固定 10 px 滚动条槽位、未溢出时自动隐藏，展开不再横向跳动；③高级选项字段与下载逻辑不变，实测本地 1 MiB 下载 SHA-256 一致。
 - 1.1.6（2026-12-12，圆点修正）：1.1.5 空闲圆点被宽度 18 裁半；空闲宽度改 24，完整圆点居中；悬停弹性展开不变。
 - 1.1.5（2026-12-12，API 状态弹性展开）：空闲只显示小绿点，悬停立即弹性展开 `API :端口`（ElasticEase 回弹），移出缩回；关闭隐藏；失败红字直接展开。保留 1.1.4 托盘修复。
 - 1.1.4（2026-12-12，托盘恢复白屏修复）：第二个实例用 Win32 ShowWindow 显示已隐藏的 WPF 窗口，WPF 不知道已显示 → 整窗纯白；改为 `Lensing.ShowWindow` 窗口消息，由运行中的实例自己 Show/Activate，实测隐藏→第二实例→界面正常。保留未压缩单文件＋软件渲染。

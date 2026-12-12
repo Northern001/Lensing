@@ -24,6 +24,77 @@
             <Setter Property="Foreground" Value="#9A9A9A" />
             <Setter Property="Margin" Value="0,5,0,0" />
         </Style>
+        <Style x:Key="AdvancedHeaderStyle" TargetType="ToggleButton">
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="bd" Background="#FAFAFA" BorderBrush="#E3E3E3"
+                                BorderThickness="1" CornerRadius="8" Padding="16,0">
+                            <Grid>
+                                <TextBlock Text="高级选项" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="#4A4A4A" VerticalAlignment="Center" />
+                                <Path x:Name="chev" Data="M 0 0 L 5 5 L 10 0" Width="10" Height="5"
+                                      Stroke="#6B6B6B" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" Stretch="None"
+                                      HorizontalAlignment="Right" VerticalAlignment="Center"
+                                      Margin="0,0,2,0" RenderTransformOrigin="0.5,0.5" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#F2F2F2" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#EAEAEA" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="chev" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="180" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,2">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="tb" Width="6" Background="#C9C9C9" CornerRadius="3" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="tb" Property="Background" Value="#A8A8A8" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="28,22,28,20">
@@ -39,9 +110,12 @@
                        FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" />
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Visible"
                       HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}" />
+            </ScrollViewer.Resources>
+            <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="下载链接" Style="{StaticResource Label}" />
                 <ui:TextBox x:Name="UrlBox" AcceptsReturn="True" Height="96" TextWrapping="Wrap"
                             ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -75,28 +149,25 @@
                     </StackPanel>
                 </Grid>
 
-                <Expander Margin="0,18,0,0" Foreground="#4A4A4A">
-                    <Expander.Header>
-                        <TextBlock Text="高级选项" FontSize="12" FontWeight="SemiBold" Foreground="#4A4A4A" />
-                    </Expander.Header>
-                    <StackPanel Margin="0,10,0,0">
-                        <TextBlock Text="引用页 Referer" Style="{StaticResource Label}" />
-                        <ui:TextBox x:Name="RefererBox" Height="34" FontSize="12"
-                                    PlaceholderText="有些站点需要带上来源页" />
+                <ToggleButton x:Name="AdvToggle" Style="{StaticResource AdvancedHeaderStyle}"
+                              Margin="0,18,0,0" Checked="AdvToggle_Changed" Unchecked="AdvToggle_Changed" />
+                <StackPanel x:Name="AdvPanel" Visibility="Collapsed" Margin="0,10,0,0">
+                    <TextBlock Text="引用页 Referer" Style="{StaticResource Label}" />
+                    <ui:TextBox x:Name="RefererBox" Height="34" FontSize="12"
+                                PlaceholderText="有些站点需要带上来源页" />
 
-                        <TextBlock Text="Cookie" Style="{StaticResource Label}" Margin="0,14,0,6" />
-                        <ui:TextBox x:Name="CookieBox" Height="34" FontSize="12"
-                                    PlaceholderText="登录后才允许下载的页面" />
+                    <TextBlock Text="Cookie" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                    <ui:TextBox x:Name="CookieBox" Height="34" FontSize="12"
+                                PlaceholderText="登录后才允许下载的页面" />
 
-                        <TextBlock Text="镜像地址（一行一个）" Style="{StaticResource Label}" Margin="0,14,0,6" />
-                        <ui:TextBox x:Name="MirrorBox" AcceptsReturn="True" Height="62" TextWrapping="Wrap"
-                                    ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"
-                                    PlaceholderText="分流失效时自动尝试其他源" />
-                        <CheckBox x:Name="ForceCheck" Content="覆盖同名文件（默认自动改名，不覆盖）"
-                                  Foreground="#2B2B2B" FontSize="12" Margin="0,14,0,0" />
-                        <TextBlock Text="所有内容只在本机使用。" Style="{StaticResource Hint}" />
-                    </StackPanel>
-                </Expander>
+                    <TextBlock Text="镜像地址（一行一个）" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                    <ui:TextBox x:Name="MirrorBox" AcceptsReturn="True" Height="62" TextWrapping="Wrap"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"
+                                PlaceholderText="分流失效时自动尝试其他源" />
+                    <CheckBox x:Name="ForceCheck" Content="覆盖同名文件（默认自动改名，不覆盖）"
+                              Foreground="#2B2B2B" FontSize="12" Margin="0,14,0,0" />
+                    <TextBlock Text="所有内容只在本机使用。" Style="{StaticResource Hint}" />
+            </StackPanel>
 
                 <TextBlock x:Name="ErrorText" Foreground="#C42B1C" FontSize="12" Margin="0,14,0,0"
                            TextWrapping="Wrap" Visibility="Collapsed" />

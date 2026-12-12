@@ -13,7 +13,26 @@ public partial class AddWindow : Window
         InitializeComponent();
         DirBox.Text = App.Config.Dir;
         ThreadsBox.Text = Math.Clamp(App.Config.Threads, 1, 32).ToString();
-        Loaded += (_, _) => UrlBox.Focus();
+        Loaded += (_, _) =>
+        {
+            UrlBox.Focus();
+            Dispatcher.BeginInvoke(new Action(WarmAdvanced),
+                System.Windows.Threading.DispatcherPriority.Background);
+        };
+    }
+
+    private void AdvToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        AdvPanel.Visibility = AdvToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void WarmAdvanced()
+    {
+        if (AdvToggle.IsChecked == true || !IsLoaded) return;
+        AdvPanel.Visibility = Visibility.Visible;
+        UpdateLayout();
+        AdvPanel.Visibility = Visibility.Collapsed;
+        UpdateLayout();
     }
 
     public List<TaskRequest> ToRequests() => _requests;
