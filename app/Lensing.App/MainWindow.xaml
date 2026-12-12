@@ -25,7 +25,7 @@
         <ui:TitleBar Grid.Row="0" Title="Lensing">
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <Border x:Name="ApiChip" Width="18" Height="22" CornerRadius="8" Padding="5,3"
+                    <Border x:Name="ApiChip" Width="24" Height="22" CornerRadius="8" Padding="5,3"
                             Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
                             ClipToBounds="True" VerticalAlignment="Center"
                             MouseEnter="ApiChip_MouseEnter" MouseLeave="ApiChip_MouseLeave">
@@ -36,7 +36,7 @@
                                        IsHitTestVisible="False" />
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="v1.1.5" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
+                    <TextBlock Text="v1.1.6" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
                                Margin="10,0,0,0" />
                 </StackPanel>
             </ui:TitleBar.TrailingContent>

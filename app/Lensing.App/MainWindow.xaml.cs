@@ -25,6 +25,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool _closingForReal;
     private bool _trayHintShown;
     private bool _shutdown;
+    private const double ApiChipIdleWidth = 24;
     private double _apiExpandedWidth = 86;
     private bool _apiHover;
     private bool _apiForceExpanded;
@@ -182,7 +183,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _apiForceExpanded = false;
             ApiChip.Visibility = Visibility.Collapsed;
             ApiChip.BeginAnimation(WidthProperty, null);
-            ApiChip.Width = 18;
+            ApiChip.Width = ApiChipIdleWidth;
             ApiText.BeginAnimation(OpacityProperty, null);
             ApiText.Opacity = 0;
         }
@@ -246,7 +247,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (_apiForceExpanded) return;
         if (animate && ApiChip.Visibility == Visibility.Visible)
         {
-            var anim = new DoubleAnimation(ApiChip.ActualWidth, 18, TimeSpan.FromMilliseconds(200))
+            var anim = new DoubleAnimation(ApiChip.ActualWidth, ApiChipIdleWidth, TimeSpan.FromMilliseconds(200))
             {
                 EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
             };
@@ -265,7 +266,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         else
         {
             ApiChip.BeginAnimation(WidthProperty, null);
-            ApiChip.Width = 18;
+            ApiChip.Width = ApiChipIdleWidth;
             ApiText.BeginAnimation(OpacityProperty, null);
             ApiText.Opacity = 0;
             ApiChip.Background = Brushes.Transparent;
