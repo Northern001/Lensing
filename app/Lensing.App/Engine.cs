@@ -1,0 +1,909 @@
+using System.Buffers;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Lensing.App;
+
+public sealed class DownloadOptions
+{
+    public string Url { get; set; } = "";
+    public string OutputPath { get; set; } = "";
+    public string Dir { get; set; } = "";
+    public int Threads { get; set; } = 8;
+    public int ChunkKiB { get; set; }
+    public int Retries { get; set; } = 5;
+    public long LimitBytesPerSec { get; set; }
+    public string Proxy { get; set; } = "";
+    public bool Force { get; set; }
+    public List<string> Headers { get; set; } = new();
+    public string Cookie { get; set; } = "";
+    public string Referer { get; set; } = "";
+    public List<string> Mirrors { get; set; } = new();
+    public string AudioUrl { get; set; } = "";
+    public string UserAgent { get; set; } = "Lensing/1.1.0 (Windows)";
+}
+
+public sealed class DownloadProgress
+{
+    public long Done { get; set; }
+    public long Total { get; set; }
+    public double Speed { get; set; }
+    public TimeSpan Eta { get; set; }
+    public double? Fraction { get; set; }
+    public string Note { get; set; } = "";
+    public string OutputPath { get; set; } = "";
+}
+
+public sealed class DownloadResult
+{
+    public bool Ok { get; set; }
+    public bool Cancelled { get; set; }
+    public int ExitCode { get; set; }
+    public string Error { get; set; } = "";
+    public string OutputPath { get; set; } = "";
+    public long Size { get; set; }
+    public string Sha256 { get; set; } = "";
+    public double Seconds { get; set; }
+    public string Note { get; set; } = "";
+}
+
+public sealed record ProbeInfo(
+    bool Ok, int Status, long Size, bool Range, string FinalUrl,
+    string FileName, string ContentType, string ETag, string Error);
+
+public sealed partial class DownloadEngine
+{
+    public static readonly string[] ReservedNames =
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
+    private static readonly HashSet<string> DangerousHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "range", "content-length", "connection", "transfer-encoding", "host", "if-range", "expect"
+    };
+
+    public static bool IsHttp(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) &&
+        (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+
+    public static bool IsHlsUrl(string url)
+    {
+        try
+        {
+            var path = new Uri(url).AbsolutePath;
+            return path.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public static bool IsDashUrl(string url)
+    {
+        try
+        {
+            return new Uri(url).AbsolutePath.EndsWith(".mpd", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return url.Contains(".mpd", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static HttpClient CreateClient(DownloadOptions o, int maxConn)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 12,
+            AutomaticDecompression = DecompressionMethods.None,
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            UseCookies = false,
+            MaxConnectionsPerServer = Math.Max(2, maxConn)
+        };
+
+        string proxy = (o.Proxy ?? "").Trim();
+        if (proxy.Length > 0)
+        {
+            string spec = proxy.Contains("://", StringComparison.Ordinal) ? proxy : "http://" + proxy;
+            if (Uri.TryCreate(spec, UriKind.Absolute, out var pu))
+            {
+                var webProxy = new WebProxy(pu);
+                if (!string.IsNullOrEmpty(pu.UserInfo))
+                {
+                    var bits = pu.UserInfo.Split(':', 2);
+                    webProxy.Credentials = new NetworkCredential(
+                        Uri.UnescapeDataString(bits[0]),
+                        bits.Length > 1 ? Uri.UnescapeDataString(bits[1]) : "");
+                }
+                handler.Proxy = webProxy;
+                handler.UseProxy = true;
+            }
+        }
+
+        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", o.UserAgent);
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "*/*");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Encoding", "identity");
+        return client;
+    }
+
+    private static void ApplyHeaders(HttpRequestMessage req, DownloadOptions o)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(o.Referer))
+        {
+            req.Headers.TryAddWithoutValidation("Referer", o.Referer.Trim());
+            seen.Add("Referer");
+        }
+        if (!string.IsNullOrWhiteSpace(o.Cookie))
+        {
+            string cookie = o.Cookie.Replace("\r", "").Replace("\n", "").Trim();
+            req.Headers.TryAddWithoutValidation("Cookie", cookie);
+            seen.Add("Cookie");
+        }
+
+        foreach (var raw in o.Headers)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            int colon = raw.IndexOf(':');
+            if (colon <= 0) continue;
+            string name = raw.Substring(0, colon).Trim();
+            string value = raw.Substring(colon + 1).Trim();
+            if (name.Length == 0 || value.Length == 0) continue;
+            if (DangerousHeaders.Contains(name)) continue;
+            if (name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(o.Cookie)) continue;
+            if (!seen.Add(name)) continue;
+            req.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        // http://user:pass@host/... — HttpClient does not forward userinfo itself.
+        if (Uri.TryCreate(o.Url, UriKind.Absolute, out var u) && !string.IsNullOrEmpty(u.UserInfo))
+        {
+            var bits = u.UserInfo.Split(':', 2);
+            string user = Uri.UnescapeDataString(bits[0]);
+            string pass = bits.Length > 1 ? Uri.UnescapeDataString(bits[1]) : "";
+            req.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(user + ":" + pass)));
+        }
+    }
+
+    public async Task<ProbeInfo> ProbeAsync(string url, string proxy, IEnumerable<string> headers,
+        string cookie, string referer, CancellationToken ct)
+    {
+        if (!IsHttp(url))
+            return new ProbeInfo(false, 0, 0, false, url, "", "", "", "只支持 http/https 链接");
+
+        var o = new DownloadOptions
+        {
+            Url = url, Proxy = proxy, Cookie = cookie, Referer = referer,
+            Headers = headers.ToList(), Threads = 2, Retries = 0
+        };
+
+        using var client = CreateClient(o, 4);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
+            ApplyHeaders(req, o);
+            req.Headers.Range = new RangeHeaderValue(0, 0);
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+            int code = (int)resp.StatusCode;
+            if (!resp.IsSuccessStatusCode && resp.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable)
+                return new ProbeInfo(false, code, 0, false, url, "", "", "", "HTTP " + code);
+
+            long size = 0;
+            bool range = false;
+            if (resp.StatusCode == HttpStatusCode.PartialContent)
+            {
+                range = true;
+                var cr = resp.Content.Headers.ContentRange;
+                if (cr?.Length is long len && len > 0) size = len;
+                else if (cr?.To is long to) size = to + 1;
+            }
+            else if (resp.StatusCode == HttpStatusCode.OK)
+            {
+                size = resp.Content.Headers.ContentLength ?? 0;
+            }
+            else
+            {
+                // 416 on bytes=0-0 usually still exposes */total.
+                var cr = resp.Content.Headers.ContentRange;
+                if (cr?.Length is long len && len > 0) size = len;
+                range = size > 0;
+            }
+
+            var cd = resp.Content.Headers.ContentDisposition;
+            string name = cd?.FileNameStar ?? cd?.FileName ?? "";
+            name = CleanFileName(name.Trim().Trim('"'));
+            string contentType = resp.Content.Headers.ContentType?.MediaType ?? "";
+            string finalUrl = resp.RequestMessage?.RequestUri?.ToString() ?? url;
+            string etag = resp.Headers.ETag?.ToString() ?? "";
+
+            return new ProbeInfo(true, code, size, range, finalUrl, name, contentType, etag, "");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new ProbeInfo(false, 0, 0, false, url, "", "", "", "连接超时");
+        }
+        catch (Exception ex)
+        {
+            return new ProbeInfo(false, 0, 0, false, url, "", "", "",
+                ex.InnerException?.Message ?? ex.Message);
+        }
+    }
+
+    public async Task<DownloadResult> DownloadAsync(DownloadOptions o,
+        IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            if (!IsHttp(o.Url))
+                return Fail("只支持 http/https 链接（FTP 与 DASH 请使用 lensing.exe 命令行）");
+
+            string dir = string.IsNullOrWhiteSpace(o.Dir) ? Settings.DefaultDownloadDir() : o.Dir;
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+
+            if (IsHlsUrl(o.Url))
+                return await DownloadHlsAsync(o, dir, progress, ct, sw);
+
+            if (IsDashUrl(o.Url))
+                return Fail("DASH（.mpd）暂由命令行 CLI 支持：lensing.exe <url>");
+
+            if (!string.IsNullOrWhiteSpace(o.AudioUrl))
+                return await DownloadPairAsync(o, dir, progress, ct, sw);
+
+            ProbeInfo probe;
+            using (var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                probeCts.CancelAfter(TimeSpan.FromSeconds(25));
+                probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer, probeCts.Token);
+            }
+            if (!probe.Ok)
+                return Fail("无法获取链接（" + probe.Error + "）");
+
+            if (probe.ContentType.Contains("mpegurl", StringComparison.OrdinalIgnoreCase))
+                return await DownloadHlsAsync(o, dir, progress, ct, sw);
+            if (probe.ContentType.Contains("dash+xml", StringComparison.OrdinalIgnoreCase))
+                return Fail("DASH（.mpd）暂由命令行 CLI 支持：lensing.exe <url>");
+
+            string output = ChooseOutput(o, dir, probe.FileName, probe.ContentType, probe.FinalUrl);
+            if (string.IsNullOrWhiteSpace(output))
+                return Fail("无法确定保存文件名");
+
+            using var client = CreateClient(o, Math.Clamp(o.Threads, 1, 32) + 4);
+            if (probe.Range && probe.Size > 0)
+                return await DownloadRangeAsync(o, client, probe, output, progress, ct, sw);
+            return await DownloadWholeAsync(o, client, probe, output, progress, ct, sw);
+        }
+        catch (OperationCanceledException)
+        {
+            return new DownloadResult
+            {
+                Ok = false, Cancelled = true, ExitCode = 6, Error = "已取消",
+                Seconds = sw.Elapsed.TotalSeconds
+            };
+        }
+        catch (Exception ex)
+        {
+            return Fail(ex.InnerException?.Message ?? ex.Message, sw.Elapsed.TotalSeconds);
+        }
+    }
+
+    private static DownloadResult Fail(string error, double seconds = 0) => new()
+    {
+        Ok = false, ExitCode = 1, Error = error, Seconds = seconds
+    };
+
+    private static string ChooseOutput(DownloadOptions o, string dir, string suggestedName,
+        string contentType, string finalUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(o.OutputPath))
+        {
+            string requested = o.OutputPath.Trim();
+            string full = Path.IsPathRooted(requested)
+                ? requested
+                : Path.Combine(dir, Path.GetFileName(requested));
+            string parent = Path.GetDirectoryName(full) ?? dir;
+            if (!Directory.Exists(parent)) Directory.CreateDirectory(parent);
+            string name = CleanFileName(Path.GetFileName(full));
+            if (name.Length == 0) name = "download";
+            if (Path.GetExtension(name).Length == 0) name += ExtensionFor(contentType);
+            string path = Path.Combine(parent, name);
+            if (o.Force) return path;
+            if (Directory.Exists(path + ".lensing")) return path;
+            return UniquePath(path);
+        }
+
+        string baseName = CleanFileName(suggestedName);
+        if (baseName.Length == 0) baseName = CleanFileName(Fmt.GuessName(finalUrl));
+        if (baseName.Length == 0) baseName = "download";
+        if (Path.GetExtension(baseName).Length == 0) baseName += ExtensionFor(contentType);
+        string candidate = Path.Combine(dir, baseName);
+        if (o.Force) return candidate;
+        if (Directory.Exists(candidate + ".lensing")) return candidate;
+        return UniquePath(candidate);
+    }
+
+    public static string UniquePath(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path) &&
+            !Directory.Exists(path + ".lensing") && !Directory.Exists(path + ".lensing-hls") &&
+            !File.Exists(path + ".lensing"))
+            return path;
+
+        string parent = Path.GetDirectoryName(path) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(path);
+        string ext = Path.GetExtension(path);
+        for (int i = 1; i < 1000; i++)
+        {
+            string candidate = Path.Combine(parent, stem + " (" + i.ToString(CultureInfo.InvariantCulture) + ")" + ext);
+            if (!File.Exists(candidate) && !Directory.Exists(candidate) &&
+                !Directory.Exists(candidate + ".lensing") && !Directory.Exists(candidate + ".lensing-hls"))
+                return candidate;
+        }
+        return Path.Combine(parent, stem + " (" + Environment.ProcessId + ")" + ext);
+    }
+
+    public static string CleanFileName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "";
+        name = name.Replace('\\', '/');
+        int slash = name.LastIndexOf('/');
+        if (slash >= 0) name = name.Substring(slash + 1);
+        name = name.Trim().Trim('.', ' ');
+
+        var sb = new StringBuilder(name.Length);
+        foreach (char c in name)
+        {
+            if (c < 32 || c == 127) continue;
+            sb.Append(Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 ? '_' : c);
+        }
+        string cleaned = sb.ToString().Trim().Trim('.', ' ');
+        if (cleaned.Length == 0) return "";
+
+        string stem = Path.GetFileNameWithoutExtension(cleaned);
+        string ext = Path.GetExtension(cleaned);
+        if (ReservedNames.Contains(stem, StringComparer.OrdinalIgnoreCase))
+            stem = "_" + stem;
+
+        if (stem.Length + ext.Length > 180)
+        {
+            int keep = Math.Max(1, 180 - ext.Length);
+            stem = stem.Substring(0, Math.Min(stem.Length, keep));
+        }
+        return stem + ext;
+    }
+
+    public static string ExtensionFor(string contentType)
+    {
+        string ct = (contentType ?? "").ToLowerInvariant();
+        int semi = ct.IndexOf(';');
+        if (semi >= 0) ct = ct.Substring(0, semi).Trim();
+        return ct switch
+        {
+            "video/mp4" => ".mp4",
+            "video/webm" => ".webm",
+            "video/x-matroska" => ".mkv",
+            "video/mp2t" => ".ts",
+            "audio/mpeg" => ".mp3",
+            "audio/mp4" => ".m4a",
+            "audio/aac" => ".aac",
+            "audio/ogg" => ".ogg",
+            "application/pdf" => ".pdf",
+            "application/zip" => ".zip",
+            "application/x-7z-compressed" => ".7z",
+            "application/x-rar-compressed" => ".rar",
+            "application/json" => ".json",
+            "application/vnd.android.package-archive" => ".apk",
+            "application/x-msdownload" => ".exe",
+            "application/octet-stream" => "",
+            "text/plain" => ".txt",
+            "text/html" => ".html",
+            "image/png" => ".png",
+            "image/jpeg" => ".jpg",
+            "image/gif" => ".gif",
+            "image/webp" => ".webp",
+            _ => ""
+        };
+    }
+
+    private sealed class DlState
+    {
+        public string Url { get; set; } = "";
+        public string FinalUrl { get; set; } = "";
+        public string ETag { get; set; } = "";
+        public long Total { get; set; }
+        public string Mode { get; set; } = "range";
+        public List<PartState> Parts { get; set; } = new();
+    }
+
+    private sealed class PartState
+    {
+        public long Start { get; set; }
+        public long End { get; set; }
+        public string File { get; set; } = "";
+        public long Length => End - Start + 1;
+    }
+
+    private static readonly JsonSerializerOptions StateJson = new() { WriteIndented = false };
+
+    private static DlState? LoadState(string dir)
+    {
+        try
+        {
+            string file = Path.Combine(dir, "state.json");
+            if (!File.Exists(file)) return null;
+            return JsonSerializer.Deserialize<DlState>(File.ReadAllText(file, Encoding.UTF8), StateJson);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void SaveState(string dir, DlState state)
+    {
+        string file = Path.Combine(dir, "state.json");
+        string tmp = file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(state, StateJson), new UTF8Encoding(false));
+        File.Move(tmp, file, true);
+    }
+
+    private async Task<DownloadResult> DownloadRangeAsync(DownloadOptions o, HttpClient client,
+        ProbeInfo probe, string output, IProgress<DownloadProgress>? progress,
+        CancellationToken ct, Stopwatch sw)
+    {
+        string stateDir = output + ".lensing";
+        DlState? state = LoadState(stateDir);
+        bool compatible = state != null && state.Mode == "range" && state.Total == probe.Size &&
+                          state.Url == o.Url && state.Parts.Count > 0 &&
+                          (string.IsNullOrEmpty(state.ETag) || string.IsNullOrEmpty(probe.ETag) ||
+                           state.ETag == probe.ETag);
+
+        long total = probe.Size;
+        int threads = Math.Clamp(o.Threads, 1, 32);
+
+        if (!compatible)
+        {
+            if (Directory.Exists(stateDir))
+                Directory.Delete(stateDir, true);
+            Directory.CreateDirectory(stateDir);
+
+            long chunk = o.ChunkKiB > 0 ? o.ChunkKiB * 1024L : 0;
+            List<PartState> parts = new();
+            if (chunk <= 0)
+            {
+                int want = Math.Max(1, threads * 4);
+                chunk = Math.Max(256 * 1024L, total / Math.Max(1, want));
+            }
+            int count = (int)Math.Min(4096, (total + chunk - 1) / chunk);
+            if (count < 1) count = 1;
+            long span = (total + count - 1) / count;
+            for (int i = 0; i < count; i++)
+            {
+                long start = i * span;
+                if (start >= total) break;
+                long end = Math.Min(total - 1, start + span - 1);
+                parts.Add(new PartState
+                {
+                    Start = start,
+                    End = end,
+                    File = "part-" + i.ToString("000", CultureInfo.InvariantCulture) + ".bin"
+                });
+            }
+            if (parts.Count == 0)
+                return Fail("服务器没有返回有效大小");
+
+            state = new DlState
+            {
+                Url = o.Url, FinalUrl = probe.FinalUrl, ETag = probe.ETag,
+                Total = total, Mode = "range", Parts = parts
+            };
+            SaveState(stateDir, state);
+        }
+
+        long done = 0;
+        foreach (var part in state!.Parts)
+        {
+            string path = Path.Combine(stateDir, part.File);
+            if (!File.Exists(path)) continue;
+            long len = new FileInfo(path).Length;
+            if (len > part.Length)
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
+                    fs.SetLength(0);
+                len = 0;
+            }
+            done += len;
+        }
+
+        var counter = new Counter(done);
+        var limiter = new RateLimiter(o.LimitBytesPerSec);
+        using var workCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var pump = new ProgressPump(progress, () => counter.Value, () => total, null);
+        progress?.Report(new DownloadProgress { Done = done, Total = total, OutputPath = output });
+
+        Exception? failure = null;
+        int index = -1;
+        var workers = new List<Task>();
+        int workerCount = Math.Min(threads, state.Parts.Count);
+        for (int i = 0; i < workerCount; i++)
+        {
+            workers.Add(Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        int p = Interlocked.Increment(ref index);
+                        if (p >= state.Parts.Count) break;
+                        await DownloadPartAsync(client, o, probe, stateDir, state.Parts[p],
+                            workCts.Token, counter, limiter, pump);
+                    }
+                }
+                catch (OperationCanceledException) when (workCts.IsCancellationRequested)
+                {
+                    // stopped by cancel or by another worker's failure
+                }
+                catch (Exception ex)
+                {
+                    Interlocked.CompareExchange(ref failure, ex, null);
+                    workCts.Cancel();
+                }
+            }));
+        }
+
+        await Task.WhenAll(workers);
+        ct.ThrowIfCancellationRequested();
+        if (failure != null) throw failure;
+
+        foreach (var part in state.Parts)
+        {
+            string path = Path.Combine(stateDir, part.File);
+            if (!File.Exists(path) || new FileInfo(path).Length != part.Length)
+                throw new IOException("分段数据不完整：" + part.File);
+        }
+
+        string tempOut = output + ".lensing-merge";
+        string sha = "";
+        string? mergeError = null;
+        try
+        {
+            using var sha256 = SHA256.Create();
+            using (var outFs = new FileStream(tempOut, FileMode.Create, FileAccess.Write, FileShare.None,
+                       1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                var buffer = ArrayPool<byte>.Shared.Rent(1 << 20);
+                try
+                {
+                    foreach (var part in state.Parts)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        using var fs = new FileStream(Path.Combine(stateDir, part.File), FileMode.Open,
+                            FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                        while (true)
+                        {
+                            int n = await fs.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                            if (n <= 0) break;
+                            sha256.TransformBlock(buffer, 0, n, null, 0);
+                            await outFs.WriteAsync(buffer.AsMemory(0, n), ct);
+                        }
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+                outFs.Flush(true);
+            }
+            sha256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            sha = sha256.Hash != null ? Convert.ToHexString(sha256.Hash).ToLowerInvariant() : "";
+            File.Move(tempOut, output, true);
+        }
+        catch (Exception ex)
+        {
+            mergeError = ex.Message;
+            try { File.Delete(tempOut); } catch { }
+        }
+
+        if (mergeError != null)
+            return Fail("合并分段失败：" + mergeError);
+
+        long size = new FileInfo(output).Length;
+        try { Directory.Delete(stateDir, true); } catch { }
+        pump.Dispose();
+        progress?.Report(new DownloadProgress
+        {
+            Done = size, Total = size, Speed = 0, Eta = TimeSpan.Zero
+        });
+        return new DownloadResult
+        {
+            Ok = true, ExitCode = 0, OutputPath = output, Size = size, Sha256 = sha,
+            Seconds = sw.Elapsed.TotalSeconds
+        };
+    }
+
+    private static async Task DownloadPartAsync(HttpClient client, DownloadOptions o, ProbeInfo probe,
+        string stateDir, PartState part, CancellationToken ct, Counter counter, RateLimiter limiter,
+        ProgressPump pump)
+    {
+        string path = Path.Combine(stateDir, part.File);
+        int attempt = 0;
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            long have = File.Exists(path) ? new FileInfo(path).Length : 0;
+            if (have > part.Length)
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
+                    fs.SetLength(0);
+                have = 0;
+            }
+            if (have >= part.Length) return;
+            long before = have;
+
+            string currentUrl = o.Url;
+            if (attempt > o.Retries && o.Mirrors.Count > 0)
+            {
+                int m = (attempt - o.Retries - 1) % o.Mirrors.Count;
+                currentUrl = o.Mirrors[m];
+            }
+
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(currentUrl));
+                ApplyHeaders(req, o);
+                req.Headers.Range = new RangeHeaderValue(part.Start + have, part.End);
+                if (have > 0 && !string.IsNullOrEmpty(probe.ETag))
+                {
+                    try { req.Headers.IfRange = new RangeConditionHeaderValue(probe.ETag); }
+                    catch { }
+                }
+
+                using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                {
+                    if (have >= part.Length) return;
+                    throw new IOException("服务器返回 416");
+                }
+                if (resp.StatusCode == HttpStatusCode.OK && part.Length < probe.Size)
+                    throw new IOException("服务器忽略了分段 Range 请求");
+                resp.EnsureSuccessStatusCode();
+
+                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read,
+                    64 * 1024, FileOptions.Asynchronous);
+                using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+                try
+                {
+                    while (true)
+                    {
+                        int n = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                        if (n <= 0) break;
+                        await limiter.WaitAsync(n, ct);
+                        await fs.WriteAsync(buffer.AsMemory(0, n), ct);
+                        counter.Add(n);
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+                await fs.FlushAsync(ct);
+
+                long now = File.Exists(path) ? new FileInfo(path).Length : 0;
+                if (now >= part.Length) return;
+                attempt = now > before ? 1 : attempt + 1;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                long now = File.Exists(path) ? new FileInfo(path).Length : 0;
+                attempt = now > before ? 1 : attempt + 1;
+                if (attempt > o.Retries + o.Mirrors.Count + 1)
+                    throw new IOException("分段下载失败（" + ex.Message + "）", ex);
+                await Task.Delay(Math.Min(8000, 400 * Math.Max(1, attempt)), ct);
+            }
+        }
+    }
+
+    private async Task<DownloadResult> DownloadWholeAsync(DownloadOptions o, HttpClient client,
+        ProbeInfo probe, string output, IProgress<DownloadProgress>? progress,
+        CancellationToken ct, Stopwatch sw)
+    {
+        string stateDir = output + ".lensing";
+        if (Directory.Exists(stateDir))
+            Directory.Delete(stateDir, true);
+        Directory.CreateDirectory(stateDir);
+        string part = Path.Combine(stateDir, "whole.bin");
+        var counter = new Counter(0);
+        var limiter = new RateLimiter(o.LimitBytesPerSec);
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(o.Url));
+            ApplyHeaders(req, o);
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            resp.EnsureSuccessStatusCode();
+
+            long total = resp.Content.Headers.ContentLength ?? probe.Size;
+            using var pump = new ProgressPump(progress, () => counter.Value, () => total, null);
+            progress?.Report(new DownloadProgress { Done = 0, Total = total, OutputPath = output });
+            using (var fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.Read,
+                       128 * 1024, FileOptions.Asynchronous))
+            using (var stream = await resp.Content.ReadAsStreamAsync(ct))
+            {
+                var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+                try
+                {
+                    while (true)
+                    {
+                        int n = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                        if (n <= 0) break;
+                        await limiter.WaitAsync(n, ct);
+                        await fs.WriteAsync(buffer.AsMemory(0, n), ct);
+                        counter.Add(n);
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+                await fs.FlushAsync(ct);
+            }
+
+            string sha = HashFile(part, ct);
+            File.Move(part, output, true);
+            long size = new FileInfo(output).Length;
+            try { Directory.Delete(stateDir, true); } catch { }
+            return new DownloadResult
+            {
+                Ok = true, ExitCode = 0, OutputPath = output, Size = size, Sha256 = sha,
+                Seconds = sw.Elapsed.TotalSeconds
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
+    }
+
+    public static string HashFile(string path, CancellationToken ct = default)
+    {
+        using var sha = SHA256.Create();
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            1 << 20, FileOptions.SequentialScan);
+        var buffer = ArrayPool<byte>.Shared.Rent(1 << 20);
+        try
+        {
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                int n = fs.Read(buffer, 0, buffer.Length);
+                if (n <= 0) break;
+                sha.TransformBlock(buffer, 0, n, null, 0);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+        sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+        return sha.Hash != null ? Convert.ToHexString(sha.Hash).ToLowerInvariant() : "";
+    }
+
+    private sealed class Counter
+    {
+        private long _value;
+        public Counter(long initial) => _value = initial;
+        public long Value => Interlocked.Read(ref _value);
+        public void Add(long n) => Interlocked.Add(ref _value, n);
+    }
+
+    private sealed class RateLimiter
+    {
+        private readonly long _bytesPerSec;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private long _bytes;
+
+        public RateLimiter(long bytesPerSec) => _bytesPerSec = bytesPerSec;
+
+        public async ValueTask WaitAsync(int n, CancellationToken ct)
+        {
+            if (_bytesPerSec <= 0) return;
+            long total = Interlocked.Add(ref _bytes, n);
+            double due = total / (double)_bytesPerSec;
+            double elapsed = _clock.Elapsed.TotalSeconds;
+            double delay = due - elapsed;
+            if (delay > 0.02)
+                await Task.Delay(TimeSpan.FromSeconds(Math.Min(delay, 1.0)), ct);
+        }
+    }
+
+    private sealed class ProgressPump : IDisposable
+    {
+        private readonly IProgress<DownloadProgress>? _sink;
+        private readonly Func<long> _done;
+        private readonly Func<long> _total;
+        private readonly Func<double?>? _fraction;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _loop;
+        private int _disposed;
+
+        public ProgressPump(IProgress<DownloadProgress>? sink, Func<long> done, Func<long> total,
+            Func<double?>? fraction)
+        {
+            _sink = sink;
+            _done = done;
+            _total = total;
+            _fraction = fraction;
+            _loop = Task.Run(LoopAsync);
+        }
+
+        private async Task LoopAsync()
+        {
+            long lastDone = _done();
+            var clock = Stopwatch.StartNew();
+            double lastT = 0;
+            while (!_cts.IsCancellationRequested)
+            {
+                try { await Task.Delay(350, _cts.Token); }
+                catch { break; }
+
+                long cur = _done();
+                long total = _total();
+                double now = clock.Elapsed.TotalSeconds;
+                double dt = Math.Max(0.001, now - lastT);
+                double speed = Math.Max(0, (cur - lastDone) / dt);
+                lastDone = cur;
+                lastT = now;
+                double eta = speed > 1 && total > cur ? (total - cur) / speed : 0;
+                try
+                {
+                    _sink?.Report(new DownloadProgress
+                    {
+                        Done = cur, Total = total, Speed = speed,
+                        Eta = TimeSpan.FromSeconds(eta), Fraction = _fraction?.Invoke()
+                    });
+                }
+                catch { }
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            _cts.Cancel();
+            try { _loop.Wait(700); } catch { }
+            _cts.Dispose();
+        }
+    }
+}

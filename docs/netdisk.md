@@ -36,7 +36,7 @@ Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作�
   "url": "https://pan.quark.cn/s/xxxx",
   "cookie": "SESS=...; ...",
   "password": "abcd",
-  "userAgent": "Lensing/1.0.1"
+  "userAgent": "Lensing/1.1.0"
 }
 ```
 
@@ -45,7 +45,7 @@ Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作�
 ```text
 OK
 FILE	<直链>	<文件名>	<字节数>	<Referer>	<Cookie>	<User-Agent>
-FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.0.1
+FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.1.0
 NOTE	可选说明
 ```
 

@@ -6,9 +6,9 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.0.1** · Windows 10/11 x64（win64） · C++17 · MIT · 53/53 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **1.1.0** · Windows 10/11 x64（win64） · 桌面 C# / .NET 8 + CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md)
 >
-> 1.0.1 起更名为 **Lensing**（原名 TurboGet），功能与 1.0.0 相同。1.0 的第一个稳定版收口了四项：每用户安装包、DPAPI 凭据保护、原子任务/配置写入、跨进程文件名预留。安装包尚未代码签名，SmartScreen 说明见下文。
+> **1.1.0 桌面端全面重写**：C# / .NET 8 + WPF（Fluent UI），下载内核改为托管实现；`lensing-gui.exe` 为自包含单文件，不需要另装 .NET。旧 C++ 命令行保留，FTP/DASH/站点抓取/resolver 仍由 CLI 提供。安装包尚未代码签名，SmartScreen 说明见下文。
 
 ## 项目背景与目标
 
@@ -64,14 +64,19 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ## 安装与运行
 
-**环境：** Windows 10/11 x64（win64；构建目标 x86_64-w64-mingw32，Makefile 带 64 位守卫，不支持 32 位 Windows），MinGW-w64 g++（C++17）。网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
+**桌面应用（1.1）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 8 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 8 SDK：
+
+```powershell
+dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o dist/app-1.1.0
+# 日常使用：直接双击 dist\app-1.1.0\lensing-gui.exe
+```
+
+**命令行（CLI，C++17）：** MinGW-w64 g++，`make` 生成 `lensing.exe`；网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
 
 ```bash
-# 构建（在项目根目录）
-make            # 生成 lensing-gui.exe（桌面 GUI）与 lensing.exe（CLI），均为静态链接
-
-# 日常使用：直接双击 lensing-gui.exe（下面的 CLI 只用于脚本/无桌面环境）
-./lensing-gui.exe
+# 构建 CLI（在项目根目录）
+make            # 生成 lensing.exe（C++ CLI）
 
 # 基本用法
 ./lensing.exe <url> [-o 输出文件] [-t 连接数] [-c 分片KiB] [--retries n]
@@ -114,49 +119,40 @@ make            # 生成 lensing-gui.exe（桌面 GUI）与 lensing.exe（CLI）
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`6` 媒体协议/分片错误（HLS/DASH 解析或分片失败），`130` 被中断（重跑可续传）。
 
-## 桌面 GUI（0.4 新增）
+## 桌面应用（1.1 全新重写）
 
-不想敲命令时，直接双击 `lensing-gui.exe`（0.4.2 起按 Windows 11 风格重做：圆角卡片、Fluent 图标工具条、任务列表）：
+1.1 的桌面端用 **C# / .NET 8 + WPF（WPF-UI Fluent）** 重写，下载内核也是托管实现；`lensing-gui.exe` 是自包含单文件，双击即可，不需要安装 .NET。旧版 C++ GUI 已由它取代。
 
 ![GUI 主界面](docs/screenshots/gui-main.png)
 
 ![新建下载](docs/screenshots/gui-add.png)
 
-![站点抓取](docs/screenshots/gui-grab.png)
+- **新建下载**：一行一个链接（可批量）、保存目录、文件名、连接数（1–32）、Referer / Cookie / 镜像；勾选「覆盖同名文件」可关闭自动改名。
+- **任务列表**：状态图标、文件名、进度条、大小/速度/ETA、来源（扩展/本机）；搜索与「全部 / 进行中 / 已完成」筛选。
+- **任务操作**：暂停/继续/取消/重试、打开文件/文件夹、复制链接/SHA-256、移除或移除并删除文件；更多操作在行尾「…」菜单。
+- **统一队列**：设置里的「同时下载任务数」同时约束桌面与扩展任务，多出的任务排队，结束自动补位。
+- **托盘与单实例**：关闭默认进托盘；托盘菜单可新建、全部暂停/开始与退出；重复启动只激活已运行窗口，不会覆盖配置。
+- **剪贴板监听**：开启后复制 http(s) 链接会自动建任务并在托盘提示（默认关闭）。
+- **本地 API**：新应用内直接监听 `127.0.0.1:8765`（端口/令牌可改），扩展无需再启动 `serve`；native host 会自动拉起或激活窗口。
+- **配对下载**：扩展传来的视频/音频分离流会同时下载；检测到 ffmpeg 时合并为 MP4，否则保留视频并把音频另存。
+- **数据**：设置保存在 exe 同目录 `Lensing.ini`，任务在 `Lensing.tasks.json`；令牌、带账号代理与任务 Cookie 用 Windows DPAPI 加密。首次启动会导入旧版 `Lensing.tasks` / `TurboGet.tasks`。
+- **能力边界**：HTTP(S) 分段、HLS（含 AES-128）与配对合并在新 GUI 内完成；FTP/FTPS、DASH、站点抓取与网盘 resolver 仍用 `lensing.exe` CLI。
 
-- **新建下载**：URL、保存目录、连接数（1–32）、分片（自动或 256 KiB–4 MiB 固定）、可选 Referer 与镜像地址（多个镜像用逗号分隔）
-- **站点抓取**（0.18.0）：向导式填写起始网址、深度、文件类型、大小上限与「仅限同站」，开始后像普通任务一样显示扫描/下载进度、速度与状态，可暂停继续（见 [整站抓取](#整站抓取0130-新增0180-起有图形向导)）
-- **任务列表**：文件名、大小、进度条、实时速度、剩余时间（0.5.0）、状态、地址；双击已完成任务打开文件；扩展经 API 发起的任务也显示在同一列表（0.4.5 起）
-- **任务持久化**（0.5.0）：`Lensing.tasks` 保存全部任务，重启后保留；未完成任务可继续
-- **任务详情**（0.5.0）：右键或任务菜单查看 URL/输出/大小/进度/速度/剩余/连接数/分片/耗时/SHA-256/错误，可继续重试、打开文件、复制地址；0.5.1 起每 500 ms 自动刷新
-- **统一并发队列**（0.5.1）：GUI 与扩展任务受同一「同时任务数」限制，多出的任务显示「排队」，结束自动补位；主窗口位置/大小也会记忆
-- **重试分类与失败提示**（0.5.2）：4xx 不盲目重试、429 尊重 Retry-After、5xx/超时指数退避；详情里给出中文处理建议，失败也会弹轻提示
-- **丝滑进度**（0.5.3）：下载中约 30 fps 刷新，进度条缓动插值，速度与剩余时间同步平滑更新
-- **单实例**（0.5.4）：重复启动只激活已有窗口，避免多个完成提示叠在一起
-- **多选与队列操作**（0.5.0）：Ctrl/Shift 多选批量删除/暂停/继续；任务菜单有「全部开始 / 全部暂停 / 清除已完成」
-- **批量链接**（0.5.0）：新建下载对话框一次粘贴多个 URL（空格/换行分隔）
-- **暂停 / 继续**：暂停时保留 `<文件>.tgstate`，继续时按原分片续传，不重下已完成部分；扩展/API 任务也可暂停与继续（0.5.0）
-- **删除**：默认只删任务；右键菜单可「删除任务和文件」
-- **打开文件 / 打开目录**、**设置**（默认目录、连接数、同时任务数 1–10 或「不限制」、完成通知开关、API 开关与端口、剪贴板监视、关闭到托盘；0.9.0 起还有 代理 / 限速 / API 令牌；0.10.0 起还有 全部完成后 关机/睡眠/运行命令；0.14.0 起还有 界面语言；0.15.0 起还有 界面缩放；0.16.0 起还有 下载后处理；0.17.0 起新建下载可逐任务勾选后处理）
-- **剪贴板监视**：复制 http(s) 链接后自动弹出「新建下载」
-- **托盘**：关闭窗口默认最小化到托盘；托盘双击恢复，右键有菜单；任务完成可在设置里选择右下角轻提示（默认开，4 秒消失，点击关闭）
-- **内置本地 API**（默认 8765）：浏览器扩展可直接把任务交给 GUI 运行，任务实时出现在列表中（0.4.5 起）
-
-配置保存在 exe 同目录的 `Lensing.ini`；任务列表持久化在 `Lensing.tasks`（0.5.0 起，重启保留）；窗口位置/大小也会记忆（0.5.1）。1.0 起这两个文件都改为原子写，API 令牌、含账号的代理地址与 FTP 任务密码用 Windows DPAPI 加密（绑定当前用户；换用户/换机器需重填）。GUI 与扩展任务共享同一「同时任务数」并发队列（0.5.1），多出的任务排队。设为「不限制」时所有任务立即开始，每个任务仍各用自己的连接数。
+> 说明：下文 0.x–1.0 章节保留了历史功能与 CLI 用法；其中标为「GUI」的站点抓取、下载后处理、界面语言、完成后动作、通配符批量等，1.1 桌面端尚未内置，可继续使用 `lensing.exe`（或旧版 1.0 GUI）。
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.0.1-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.0.1-setup.exe /S /D=D:\Tools\Lensing`。
+**安装版（推荐）**：运行 `Lensing-1.1.0-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.1.0-setup.exe /S /D=D:\Tools\Lensing`。
 
-**便携版**：`Lensing-1.0.1-win64.zip` 解压即用。
+**便携版**：`Lensing-1.1.0-win64.zip` 解压即用。
 
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.0.1-setup.exe
+Unblock-File .\Lensing-1.1.0-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.0.1-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.0.1-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.1.0-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.1.0-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -168,16 +164,16 @@ Get-FileHash .\Lensing-1.0.1-win64.zip -Algorithm SHA256
    右键菜单 / 弹窗 / 下载接管(chrome.downloads)
         |  GET http://127.0.0.1:8765/api/download?url=...
         v
- lensing serve  （只绑 127.0.0.1）
-   任务表 + 每个任务一个 Downloader 线程
-   进度回调 / 取消 / SHA-256 / 输出到 --dir
+ lensing-gui.exe 内置 API（1.1，默认开启；纯 CLI 时用 lensing.exe serve）
+   任务队列 + 托管分段引擎（--dir 对应保存目录）
+   进度回调 / 暂停 / 取消 / SHA-256
         v
-   与 CLI 相同的分段下载引擎
+   HTTP(S) 分段 / HLS / 配对合并
 ```
 
 **用法：**
 
-1. `lensing.exe serve --port 8765 --dir D:\Downloads\Lensing`（保持窗口开着）
+1. 直接运行 `lensing-gui.exe`，默认监听 `127.0.0.1:8765`（设置里可关/改端口与令牌）；无桌面环境时用 `lensing.exe serve --port 8765 --dir D:\Downloads\Lensing`
 2. 安装扩展：
    - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装；
    - 现在也可用开发者模式加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；
@@ -190,19 +186,20 @@ Get-FileHash .\Lensing-1.0.1-win64.zip -Algorithm SHA256
 | :--- | :--- |
 | `/api/ping` | 服务状态与版本 |
 | `/api/probe?url=...&header=K:V&cookie=...` | 只探测目标（状态/大小/Range 支持），不建任务；接管前预检用 |
-| `/api/download?url=...&threads=&chunk=&retries=&force=&output=&header=K:V&cookie=...&mirror=...` | 新建任务（`header`/`mirror` 可重复；`cookie` 为 Cookie 头的便捷写法） |
+| `/api/download?url=...&threads=&chunk=&force=&output=&header=K:V&cookie=...&mirror=...&audio=...` | 新建任务（`header`/`mirror` 可重复；`cookie` 为 Cookie 头的便捷写法；`audio` 为配对音频轨） |
 | `/api/tasks` | 任务列表（状态、进度、哈希、输出路径） |
 | `/api/tasks/<id>` | 单个任务详情 |
-| `/api/tasks/<id>/cancel` | 取消任务（已下载分片保留，可续传） |
-| `/api/tasks/<id>/resume` | 取消/失败的任务重新排队（FTP 半截文件用 REST 续传） |
+| `/api/tasks/<id>/pause` | 暂停并保留断点 |
+| `/api/tasks/<id>/cancel` | 取消并清理该任务的未完成临时分片 |
+| `/api/tasks/<id>/resume` | 暂停/失败的任务重新排队，按分片续传 |
 
-**API 安全（0.19.0 加固）：**
+**API 安全（1.1）：**
 
-- 只监听 `127.0.0.1`，并校验 `Host` 必须是 `127.0.0.1` / `localhost` / `[::1]`；重复 Host 或伪造域名（DNS rebinding）一律 403
-- 带 `Origin` 的浏览器请求只接受扩展来源（`chrome-extension://`、`moz-extension://`）；网页的 `Origin` 或 `Referer` 一律 403，网页脚本借浏览器向本机 API 下单会被拒绝
-- CORS 只对允许的扩展回显 `Access-Control-Allow-Origin`（不再是 `*`），并支持扩展的私网预检；令牌错误的 401 也带 CORS，扩展能显示正确提示
+- 只监听 `127.0.0.1`，并校验 `Host` 必须是 `127.0.0.1` / `localhost` / `[::1]`；伪造域名（DNS rebinding）一律 403
+- 带 `Origin` 的浏览器请求只接受本扩展的固定 ID 与 `localhost`；普通网页的 `Origin` 一律 403，网页脚本无法借浏览器向本机 API 下单
+- 允许的请求返回 `Access-Control-Allow-Origin: *` 并支持私网预检；因为 Origin 白名单在服务端强制执行，且 API 不依赖 Cookie 鉴权，`*` 不会扩大实际访问面
 - 请求行与 URL 有长度上限，拒绝请求体；`header`/`cookie` 过滤控制字符与 CRLF，`output` 只取文件名并固定在下载目录内，避免头注入与路径穿越
-- `serve --token` / GUI 设置里的 API 令牌仍是最强保护；公共或共享电脑上建议设置。无 Origin/Referer 的本地工具（curl、脚本）可直接调用
+- 设置里的 API 令牌仍是最强保护（扩展与桌面填同一个令牌）；公共或共享电脑上建议设置。无 Origin 的本地工具（curl、脚本）可直接调用
 
 扩展的安装与限制见 [browser-extension/README.md](browser-extension/README.md)。
 
@@ -378,12 +375,12 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 | 动态分段、连接复用 | 共享分片队列 + WinHTTP 会话级连接池 |
 | 断点续传 | append-only 状态日志，行带终结符防撕裂 |
 | 浏览器接管下载 | Edge/Chrome 扩展 + 本地 API（0.2）；与其它接管类扩展二选一 |
-| 桌面下载列表与进度条 | 原生 Win32 GUI（0.4）：暂停/续传、托盘、剪贴板监视 |
+| 桌面下载列表与进度条 | 1.1：C# / WPF Fluent 单窗口；暂停/续传、队列、托盘、剪贴板、搜索筛选（1.0 及以前为原生 Win32 GUI） |
 | 多线程写同一文件 | 预分配文件，每个线程独立文件流按偏移写 |
 
 ## 功能展示
 
-实时进度（8 连接、每片 512 KiB，服务器单连接限速场景）：
+实时进度（CLI，8 连接、每片 512 KiB，服务器单连接限速场景）：
 
 ![progress](docs/screenshots/progress.png)
 
@@ -391,11 +388,11 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 
 ![done](docs/screenshots/done.png)
 
-自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；0.7.1 起为 21 用例）：
+自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 为 54 用例）：
 
 ![tests](docs/screenshots/tests.png)
 
-浏览器接管（0.2）：扩展弹窗（Win11 风格；0.7.1 起自动嗅探页面媒体、显示画质，分离音视频可配对合并下载；另有 `serve` 控制台截图）：
+浏览器接管（0.2；1.1 起由桌面应用内置 API 承接）：扩展弹窗（Win11 风格；自动嗅探页面媒体、显示画质，分离音视频可配对合并下载；下方 `serve` 截图为纯 CLI 模式）：
 
 ![extension](docs/screenshots/extension.png)
 
@@ -409,7 +406,7 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 py tests/run_tests.py
 ```
 
-**53/53 通过（2026-12-11，Windows 11，g++ 16.2.0；缺少 ffmpeg 时合并两例自动跳过）：**
+**54/54 通过（2026-12-12，Windows 11，w64devkit g++；缺少 ffmpeg 时合并用例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -476,7 +473,7 @@ py tests/run_tests.py
 
 ## 版本与路线图
 
-版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（Makefile 通过 `-DTG_VERSION` 注入，程序横幅与 User-Agent 自动一致）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing），接口与行为以现有 53 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名与跨平台属于 1.x。
+版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名、CLI 统一与跨平台属于 1.2。
 
 完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。长期产品线与「一个 Core + 多种单体」的架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -530,13 +527,14 @@ py tests/run_tests.py
 | 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
 | 0.21.0（已完成） | FTP/FTPS（系统 curl、PASV/REST/限速）与 SOCKS5 回环 CONNECT 桥；FTP 半截续传；API resume；12 语言代理提示 |
 | 0.22（已完成） | 大作业报告/演示重做到 0.21：架构/算法/基准/截图/AI 声明；docx+PDF 与 12 页 PPT |
+| 1.1.0（已完成） | 桌面端 C# / .NET 8 + WPF Fluent 重写：托管分段引擎、HLS/AES-128、音视频配对、内置 API、队列/托盘/剪贴板、自包含单文件；旧任务自动导入；CLI 保留 |
 | 1.0.1（已完成） | 更名 Lensing：可执行文件/命令/安装目录/扩展 host 改名，旧 `TurboGet.ini`/`TurboGet.tasks` 自动迁移；功能与 1.0.0 相同 |
 | 1.0.0（已完成） | Windows 单机稳定版：NSIS 每用户安装包、DPAPI 凭据、任务/配置原子写、跨进程文件名预留；安装包未签名 |
 | 1.x | Core 服务化 + SQLite/JSON-RPC；代码签名与 winget/Store；WebDAV/SFTP、原生分段 FTP；跨平台 |
 
 ## 已知局限与改进方向
 
-- **仅 Windows x64（win64）：** 发布包只有 64 位构建（x86_64-w64-mingw32），32 位 Windows 无法运行；网络后端绑定 WinHTTP（换来零依赖 + 系统级 HTTPS），GUI 也是 Win32 原生。调度核心与网络层已分离，补一个 POSIX/OpenSSL 后端即可跨平台。
+- **仅 Windows x64（win64）：** 发布包只有 64 位构建，32 位 Windows 无法运行。桌面端是 .NET 8 + WPF（自包含发布），CLI 是 C++17 + WinHTTP；托管引擎与 CLI 后端各自独立，跨平台需要同时补 POSIX/OpenSSL 与 .NET 的 Linux/macOS 打包（1.x 计划）。
 - **HLS/DASH 续传边界：** 0.12.0 起 HLS 分片与 DASH 分片都并发下载并支持续传（已完成分片在 `<输出>.parts`，重跑跳过）；但直播 HLS、动态 MPD（`type=dynamic`）、DRM/ContentProtection、DASH SegmentBase/on-demand 与多 Period 暂不支持；播放列表/清单发生变化（分片数、总时长等）会自动重新下载。普通文件任务仍用 `.tgstate` 续传（0.9.0 起带 ETag/If-Range 校验）。
 - **SOCKS5：** 0.21.0 起可用 `--proxy socks5://[user:pass@]host:port`。WinHTTP 本身不支持 SOCKS，实现是 127.0.0.1 上的回环 CONNECT 桥；WinHTTP 对回环目标会自动绕过代理。FTP/FTPS 由 curl 直接走 SOCKS5。
 - **FTP/FTPS：** 复用系统 `curl.exe`，只支持被动模式；FTP 本身是单流，`-t` 无效；隐式 FTPS（`ftps://`）可用，显式 `AUTH TLS` 升级暂未暴露；FTP 续传依赖服务器的 `REST`/`SIZE` 支持（不支持时重建失败会从头重下一次）。
@@ -584,16 +582,17 @@ Lensing/
 │   ├── ftp_server.py     # 最小 PASV FTP 服务器（SIZE/REST/RETR，可限速）
 │   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 53 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名）
+│   └── run_tests.py      # 54 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver）
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（1.0.1）
+├── app/Lensing.App/      # 1.1 桌面端（C# / .NET 8 / WPF，托管下载引擎与本地 API）
+├── VERSION               # 版本号单一来源（1.1.0）
 ├── CHANGELOG.md          # 版本变更记录
-├── Makefile              # 一次构建 CLI + GUI
+├── Makefile              # 构建 C++ CLI（旧 Win32 GUI 也一并生成，发布不再使用）
 ├── README.md
 └── LICENSE (MIT)
 ```
@@ -602,18 +601,19 @@ Lensing/
 
 ```text
 使用工具：Qoder（AI 编程智能体，模型参与编码与调试）
-参与环节：需求梳理、架构设计讨论、核心 C++ 代码（CLI/调度/网络/API/GUI）与测试服务器、
-          测试脚本、构建/打包/发布脚本的编写，编译调试，文档初稿。
+参与环节：需求梳理、架构设计讨论、C++ CLI/调度/网络引擎、C# 桌面端与托管下载引擎、
+          本地 API、测试服务器与测试脚本、构建/打包/发布脚本的编写，编译调试，文档初稿。
 本人完成的设计、修改与判断：选题与功能范围；各版本的取舍与验收标准（版本策略、
-          逐任务后处理、多源镜像、FTP/SOCKS5、1.0 的安装包/DPAPI/原子写优先级）；
-          对每次迭代的界面、测试与发布结果进行验收，确认产品行为。
-验证方法及结果：py tests/run_tests.py 全量 53 用例通过；16 MiB 限速基准 1 连接
-          7.96 s、8 连接 1.07 s（约 7.4x）；GUI/API 的 FTP、镜像、队列取消/继续、
-          DPAPI 重启鉴权与安装/升级/卸载实测；CI 在 Windows 上构建、测试、打包。
+          逐任务后处理、多源镜像、FTP/SOCKS5、1.0 的安装包/DPAPI/原子写优先级、
+          1.1 桌面端技术栈与 C# 重写）；对每次迭代的界面、测试与发布结果进行验收。
+验证方法及结果：py tests/run_tests.py 全量 54 用例通过；16 MiB 限速基准 1 连接
+          8.02 s、8 连接 1.73 s（约 4.6x）；1.1 桌面端实测 24 MiB 分段哈希、暂停/继续、
+          HLS 串接、ffmpeg 配对合并、API 令牌/Origin、native host、托盘与剪贴板；
+          CI 在 Windows 上构建 C++ CLI、发布 C# 桌面端、测试与打包。
 代表性协作案例或记录位置：docs/benchmark.md（基准方法）；STATUS.md（环境坑与调试）；
           docs/SUITE.md（长期架构判断）。
-引用与复用的外部资源：WinHTTP/Win32/Direct2D 文档；SHA-256 按 FIPS 180-4 自实现；
-          测试使用 Python 标准库；ffmpeg 为可选外部工具（不随项目分发）；未复用现成下载器源码。
+引用与复用的外部资源：WinHTTP/Win32/Direct2D、.NET/WPF/WPF-UI 文档；SHA-256 按 FIPS 180-4
+          自实现；测试使用 Python 标准库；ffmpeg 为可选外部工具（不随项目分发）；未复用现成下载器源码。
 ```
 
 ## 安全与参与

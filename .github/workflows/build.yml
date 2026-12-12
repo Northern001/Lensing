@@ -32,6 +32,19 @@ jobs:
         shell: pwsh
         run: python tests/run_tests.py
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish desktop app (C# / .NET 8)
+        shell: pwsh
+        run: |
+          $ver = (Get-Content VERSION -Raw).Trim()
+          dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None -o "dist/app-$ver"
+          Test-Path "dist/app-$ver/lensing-gui.exe"
+
       - name: Package portable zip
         shell: pwsh
         run: python scripts/build_portable.py

@@ -6,12 +6,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 
+gui = DIST / f"app-{VERSION}" / "lensing-gui.exe"
+if not gui.exists():
+    gui = ROOT / "lensing-gui.exe"
+
 assets = [
     DIST / f"Lensing-{VERSION}-setup.exe",
     DIST / f"Lensing-{VERSION}-win64.zip",
     DIST / f"Lensing-extension-{VERSION}.zip",
     ROOT / "lensing.exe",
-    ROOT / "lensing-gui.exe",
+    gui,
 ]
 missing = [p.name for p in assets if not p.is_file()]
 if missing:

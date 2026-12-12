@@ -4,13 +4,34 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
+**桌面端全面重写：C# / .NET 8 + WPF（Fluent），下载内核改为托管实现。** 界面、任务队列、本地 API 与浏览器扩展桥接都在新应用内完成，发布为自包含单文件，不需要另装 .NET。
+
 ### Added
 
-- 网盘分享链接解析插件：`lensing resolve <url>`、`--resolve`、`--resolve-only`、`--resolver`、`--password`；外部解析器协议 v1（JSON 输入，`OK`/`UNHANDLED`/`ERROR` + `FILE` 行），解析出的直链交给现有切片引擎；新增 `docs/netdisk.md`、`resolvers/example.py` 与假解析器测试，53→54。
+- **全新桌面应用**（`app/Lensing.App`，输出 `lensing-gui.exe`）：WPF-UI Fluent 窗口、自绘标题栏、任务卡片列表、搜索与全部/进行中/已完成筛选、空状态、状态栏；简体中文界面，PerMonitorV2 DPI。
+- **托管分段下载引擎**：HTTP(S) Range 并发、分片断点续传（`<输出>.lensing/` 状态 + 分片文件）、ETag/If-Range 校验、分片重试与退避、镜像回退、全局限速、SHA-256、Content-Disposition/RFC 5987 文件名、自动改名/覆盖。
+- **HLS**：master/media 播放列表、AES-128、fMP4 初始化段、切片并发下载；音视频分离流配对下载并在有 ffmpeg 时合并为 MP4（没有 ffmpeg 时保留视频轨并把音频另存）。
+- **本地 API**：`/api/ping`、`/api/probe`、`/api/download`、`/api/tasks`、`/api/tasks/<id>`、`.../pause|resume|cancel`；兼容浏览器扩展的 `header`/`cookie`/`mirror`/`audio`/`force` 参数；Host 与扩展 Origin 白名单、可选令牌、CORS 与预检。
+- **任务管理**：同时任务数、暂停/继续/取消/重试、打开文件/文件夹、复制链接/SHA-256、移除与删除文件、完成通知；任务列表持久化到 `Lensing.tasks.json`（Cookie 用 DPAPI）。
+- **桌面体验**：托盘图标与菜单、关闭到托盘、单实例激活、剪贴板链接监听、设置窗口（保存目录/连接数/并发/限速/代理/API 端口与令牌/行为开关）；窗口尺寸位置记忆。
+- **数据迁移**：首次启动自动导入旧版 `Lensing.tasks` / `TurboGet.tasks` 任务；继续读取同一份 `Lensing.ini`，API 令牌与带账号代理保持 DPAPI 加密。
+- **网盘分享链接解析插件**（原 Unreleased）：`lensing resolve <url>`、`--resolve`、`--resolve-only`、`--resolver`、`--password`；外部解析器协议 v1（JSON 输入，`OK`/`UNHANDLED`/`ERROR` + `FILE` 行）；新增 `docs/netdisk.md`、`resolvers/example.py` 与假解析器测试（54/54）。
+- 开发版扩展 manifest 增加 `key`，扩展 ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`，不再随目录路径变化；native host 白名单同步新增该 ID；商店包构建时自动剥离 `key`。
 
 ### Changed
 
-- 开发版扩展 manifest 增加 `key`，扩展 ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`，不再随目录路径变化；native host 白名单同步新增该 ID；商店包构建时自动剥离 `key`。
+- 桌面 GUI 由 C++/D2D 自绘迁移到 C#/WPF；`lensing-gui.exe` 改为 .NET 8 自包含单文件，安装包体积因此增加（约 65–75 MB）。
+- 扩展版本随产品号更新到 1.1.0；本地 API 由新应用直接提供，native host 仍通过 `com.lensing.host` 启动/激活应用。
+- 旧 C++ 命令行 `lensing.exe` 保留，作为脚本与高级入口；FTP/FTPS、DASH、站点抓取和 resolver 目前仍由 CLI 提供。
+
+### Fixed
+
+- 第二个实例退出时不再覆盖 `Lensing.ini`（单实例激活后直接退出，不落盘默认配置）。
+- 修复分段任务在界面模板加载时对只读进度属性做双向绑定导致的崩溃。
+- 下载目录默认值改用系统“下载”已知文件夹（本机为 `D:\Downloads`），不再写死 `%USERPROFILE%\Downloads`。
+- 音视频合并的临时文件使用 `.mp4` 后缀，ffmpeg 不再因未知扩展名拒绝写出。
 
 ## [1.0.1] - 2026-12-11
 

@@ -212,12 +212,23 @@
 - [ ] 解析结果的文件夹勾选与批量建任务；下载中 403 自动重解析
 - [ ] 至少一个真实网盘的独立 resolver（夸克/UC 优先；百度账号风控风险，最后做）
 
-## 1.1 下一版计划（Core 服务化）
+## 1.1（已完成：桌面端 C# / WPF 重写）
 
-- [ ] 抽出 `TransferService` 与命名管道 JSON-RPC；GUI/CLI 改成客户端；每任务限速/优先级与速度曲线
-- [ ] SQLite 任务库（`.tasks`/`.tgstate` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
+- [x] 新桌面应用 `app/Lensing.App`：.NET 8 + WPF-UI Fluent，自包含单文件发布
+- [x] 托管下载引擎：HTTP(S) Range 分段、`.lensing` 续传、ETag/If-Range、重试/镜像、限速、SHA-256、文件名解析/自动改名
+- [x] HLS（master/media、AES-128、fMP4）与音视频配对 + ffmpeg 合并
+- [x] 应用内置本地 API（ping/probe/download/tasks/pause/resume/cancel，token、Host/Origin 校验）
+- [x] 任务队列、暂停/继续/取消/重试、托盘、关闭到托盘、单实例、剪贴板、通知、搜索筛选、设置窗口
+- [x] 旧 `Lensing.tasks` 导入、DPAPI 凭据、原子 JSON/INI 写入；CLI 保留为高级入口
+
+## 1.2 计划（统一与深化）
+
+- [ ] 用 C# 实现 CLI 前端（复用托管引擎），把 FTP/FTPS、DASH、resolver、grab 逐步迁入；C++ `lensing.exe` 退役
+- [ ] `TransferService` 与命名管道 JSON-RPC；GUI/CLI 都变成客户端；每任务限速/优先级与速度曲线
+- [ ] SQLite 任务库（JSON/`.tasks` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
+- [ ] GUI 新建下载的 Cookie/提取码与 resolver（禁止请求方传命令）、解析结果批量建任务
 - [ ] 安装包代码签名路径（SignPath/Certum）、SBOM、winget 清单
-- [ ] 验收：GUI 与独立 serve 共享任务、崩溃注入可恢复、53 个 E2E + 新单测全绿
+- [ ] 验收：GUI 与独立 serve 共享任务、崩溃注入可恢复、54 个 CLI E2E + 新 C# 单测全绿
 
 ## 1.x 跨平台
 

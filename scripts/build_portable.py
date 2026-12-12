@@ -25,11 +25,14 @@ def sha256(path: Path) -> str:
 def main() -> None:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     exe = ROOT / "lensing.exe"
-    gui = ROOT / "lensing-gui.exe"
+    # 1.1+: the desktop app is the self-contained .NET publish output.
+    gui = DIST / f"app-{version}" / "lensing-gui.exe"
+    if not gui.exists():
+        gui = ROOT / "lensing-gui.exe"
     if not exe.exists():
         raise SystemExit("lensing.exe not found; run make first")
     if not gui.exists():
-        raise SystemExit("lensing-gui.exe not found; run make first")
+        raise SystemExit("lensing-gui.exe not found; run dotnet publish first")
 
     stage = DIST / "stage" / "Lensing"
     shutil.rmtree(DIST / "stage", ignore_errors=True)

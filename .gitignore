@@ -18,3 +18,11 @@ resolvers/resolve.exe
 resolvers/resolve.py
 resolvers/cookies*.json
 resolvers/*-cookies.json
+
+app/**/bin/
+app/**/obj/
+app/**/Lensing.ini
+app/**/Lensing.tasks.json
+app/**/app.log
+app/**/com.lensing.host.json
+app/**/com.turboget.host.json

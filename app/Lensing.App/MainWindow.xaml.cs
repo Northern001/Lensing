@@ -1,0 +1,469 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+
+namespace Lensing.App;
+
+public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
+{
+    private readonly Forms.NotifyIcon _tray;
+    private readonly DispatcherTimer _tick;
+    private readonly DispatcherTimer _clipboardTick;
+    private readonly ICollectionView _view;
+    private string _lastClipboard = "";
+    private string _filter = "all";
+    private bool _closingForReal;
+    private bool _trayHintShown;
+    private bool _shutdown;
+
+    public ICollectionView TasksView => _view;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        _view = CollectionViewSource.GetDefaultView(App.Manager.Tasks);
+        _view.Filter = FilterTask;
+        DataContext = this;
+
+        App.Manager.Changed += OnManagerChanged;
+        App.Manager.TaskCompleted += OnTaskCompleted;
+        App.Api.StatusChanged += OnApiStatusChanged;
+
+        _tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _tick.Tick += (_, _) => UpdateStatus();
+        _tick.Start();
+
+        _clipboardTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        _clipboardTick.Tick += (_, _) => CheckClipboard();
+        _clipboardTick.Start();
+
+        _tray = CreateTray();
+        RestoreWindowBounds();
+        RefreshView();
+        UpdateStatus();
+        UpdateApiChip();
+
+        Closing += OnClosing;
+        Closed += OnClosed;
+        PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    private Forms.NotifyIcon CreateTray()
+    {
+        var tray = new Forms.NotifyIcon
+        {
+            Icon = LoadAppIcon(),
+            Text = "Lensing 下载管理器",
+            Visible = true
+        };
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("打开 Lensing", null,
+            (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray)));
+        menu.Items.Add("新建下载…", null,
+            (_, _) => Dispatcher.BeginInvoke(new Action(() => OpenAddDialog())));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("全部暂停", null,
+            (_, _) => Dispatcher.BeginInvoke(new Action(() => App.Manager.PauseAll())));
+        menu.Items.Add("全部开始", null,
+            (_, _) => Dispatcher.BeginInvoke(new Action(() => App.Manager.ResumeAll())));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("退出", null,
+            (_, _) => Dispatcher.BeginInvoke(new Action(ExitApp)));
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray));
+        return tray;
+    }
+
+    private static Drawing.Icon LoadAppIcon()
+    {
+        try
+        {
+            string? exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                var icon = Drawing.Icon.ExtractAssociatedIcon(exe);
+                if (icon != null) return icon;
+            }
+        }
+        catch
+        {
+            // fall back to the stock icon
+        }
+        return Drawing.SystemIcons.Application;
+    }
+
+    private void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    private void ExitApp()
+    {
+        _closingForReal = true;
+        Close();
+    }
+
+    private void OnManagerChanged()
+    {
+        RefreshView();
+        UpdateStatus();
+    }
+
+    private void OnTaskCompleted(TaskItem task)
+    {
+        if (!App.Config.NotifyDone) return;
+        try
+        {
+            _tray.ShowBalloonTip(3000, "下载完成", task.Name, Forms.ToolTipIcon.Info);
+        }
+        catch
+        {
+            // tray notifications are best-effort
+        }
+    }
+
+    private void OnApiStatusChanged()
+    {
+        Dispatcher.BeginInvoke(new Action(UpdateApiChip));
+    }
+
+    private void UpdateApiChip()
+    {
+        if (App.Api == null) return;
+        if (ApiDot == null) return;
+        if (App.Api.Running)
+        {
+            ApiDot.Fill = TaskItem.BrushOf("#0F7B0F");
+            ApiText.Text = "API :" + App.Api.Port;
+            ApiText.Foreground = TaskItem.BrushOf("#0F7B0F");
+            ApiText.ToolTip = "本地 API 正在监听 127.0.0.1:" + App.Api.Port;
+        }
+        else if (!App.Config.ApiEnabled)
+        {
+            ApiDot.Fill = TaskItem.BrushOf("#B0B0B0");
+            ApiText.Text = "API 已关闭";
+            ApiText.Foreground = TaskItem.BrushOf("#8A8A8A");
+            ApiText.ToolTip = "在设置里开启本地 API，浏览器扩展才能接管下载";
+        }
+        else
+        {
+            ApiDot.Fill = TaskItem.BrushOf("#C42B1C");
+            ApiText.Text = "API 启动失败";
+            ApiText.Foreground = TaskItem.BrushOf("#C42B1C");
+            ApiText.ToolTip = string.IsNullOrEmpty(App.Api.LastError)
+                ? "端口被占用？在设置里换一个端口"
+                : App.Api.LastError;
+        }
+    }
+
+    private bool FilterTask(object item)
+    {
+        if (item is not TaskItem task) return false;
+        string q = SearchBox?.Text?.Trim() ?? "";
+        if (q.Length > 0 &&
+            task.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
+            task.Url.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
+            return false;
+        return _filter switch
+        {
+            "active" => task.State is TaskState.Running or TaskState.Queued or TaskState.Paused,
+            "done" => task.State == TaskState.Done,
+            _ => true
+        };
+    }
+
+    private void RefreshView()
+    {
+        if (_view == null) return;
+        _view.Refresh();
+        bool anyTasks = App.Manager.Tasks.Count > 0;
+        bool anyView = _view.Cast<object>().Any();
+        if (EmptyPanel != null)
+        {
+            EmptyPanel.Visibility = anyView ? Visibility.Collapsed : Visibility.Visible;
+            EmptyTitle.Text = anyTasks ? "没有匹配的任务" : "还没有下载任务";
+            EmptyHint.Text = anyTasks ? "换个关键词或筛选条件试试" : "把链接粘贴到 Lensing，或让浏览器扩展自动接管下载";
+            EmptyAction.Visibility = anyTasks ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+
+    private void UpdateStatus()
+    {
+        if (StatusText == null) return;
+        int total = App.Manager.Tasks.Count;
+        int active = App.Manager.ActiveCount;
+        double speed = App.Manager.TotalSpeed;
+        StatusText.Text = total + " 个任务 · " + active + " 个活动 · " +
+                          (speed > 1 ? Fmt.Speed(speed) : "0 B/s");
+        if (PauseAllButton != null)
+            PauseAllButton.IsEnabled = App.Manager.Tasks.Any(t => t.State is TaskState.Running or TaskState.Queued);
+        if (ResumeAllButton != null)
+            ResumeAllButton.IsEnabled = App.Manager.Tasks.Any(t =>
+                t.State is TaskState.Paused or TaskState.Error or TaskState.Cancelled);
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (SearchHint != null)
+            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshView();
+    }
+
+    private void Filter_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton rb && rb.Tag is string tag && rb.IsChecked == true)
+        {
+            _filter = tag;
+            RefreshView();
+        }
+    }
+
+    private void Add_Click(object sender, RoutedEventArgs e) => OpenAddDialog();
+
+    private void OpenAddDialog()
+    {
+        var dialog = new AddWindow { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            foreach (var request in dialog.ToRequests())
+                App.Manager.Add(request);
+        }
+    }
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsWindow(App.Config.Clone()) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            App.ApplySettings(dialog.Settings);
+            App.Manager.Nudge();
+            UpdateApiChip();
+        }
+    }
+
+    private void PauseAll_Click(object sender, RoutedEventArgs e) => App.Manager.PauseAll();
+
+    private void ResumeAll_Click(object sender, RoutedEventArgs e) => App.Manager.ResumeAll();
+
+    private static TaskItem? TaskOf(object sender) => (sender as FrameworkElement)?.DataContext as TaskItem;
+
+    private void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        var task = TaskOf(sender);
+        if (task != null) App.Manager.Pause(task);
+    }
+
+    private void Resume_Click(object sender, RoutedEventArgs e)
+    {
+        var task = TaskOf(sender);
+        if (task != null) App.Manager.Resume(task);
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        var task = TaskOf(sender);
+        if (task != null) OpenTask(task);
+    }
+
+    private void OpenTask(TaskItem task)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(task.OutputPath) && File.Exists(task.OutputPath))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe",
+                    "/select,\"" + task.OutputPath + "\"") { UseShellExecute = true });
+                return;
+            }
+            string dir = !string.IsNullOrEmpty(task.OutputPath)
+                ? Path.GetDirectoryName(task.OutputPath) ?? task.Dir
+                : task.Dir;
+            if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            App.Log("open task: " + ex.Message);
+        }
+    }
+
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        var task = TaskOf(sender);
+        if (task == null) return;
+
+        var menu = new ContextMenu();
+        if (!string.IsNullOrEmpty(task.OutputPath) && File.Exists(task.OutputPath))
+        {
+            menu.Items.Add(Item("打开文件", () =>
+            {
+                try { Process.Start(new ProcessStartInfo(task.OutputPath) { UseShellExecute = true }); } catch { }
+            }));
+            menu.Items.Add(Item("打开所在文件夹", () => OpenTask(task)));
+        }
+        else
+        {
+            menu.Items.Add(Item("打开下载目录", () => OpenTask(task)));
+        }
+
+        menu.Items.Add(Item("复制下载地址", () =>
+        {
+            try { Clipboard.SetText(task.Url); } catch { }
+        }));
+        if (!string.IsNullOrEmpty(task.Sha256))
+            menu.Items.Add(Item("复制 SHA-256", () =>
+            {
+                try { Clipboard.SetText(task.Sha256); } catch { }
+            }));
+
+        menu.Items.Add(new Separator());
+        if (task.State is TaskState.Paused or TaskState.Error or TaskState.Cancelled)
+            menu.Items.Add(Item("重试 / 继续", () => App.Manager.Resume(task)));
+        if (task.State is TaskState.Running or TaskState.Queued)
+            menu.Items.Add(Item("暂停", () => App.Manager.Pause(task)));
+        if (task.State is not (TaskState.Done or TaskState.Cancelled or TaskState.Error))
+            menu.Items.Add(Item("取消", () => App.Manager.Cancel(task)));
+        menu.Items.Add(Item("移除任务", () => App.Manager.Remove(task, false)));
+        if (!string.IsNullOrEmpty(task.OutputPath) && File.Exists(task.OutputPath))
+            menu.Items.Add(Item("移除并删除文件", () => App.Manager.Remove(task, true)));
+
+        if (sender is FrameworkElement element)
+        {
+            menu.PlacementTarget = element;
+            menu.IsOpen = true;
+        }
+    }
+
+    private static MenuItem Item(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private void CheckClipboard()
+    {
+        if (_shutdown || !App.Config.ClipboardWatch) return;
+        try
+        {
+            if (!Clipboard.ContainsText()) return;
+            string text = Clipboard.GetText().Trim();
+            if (text.Length == 0 || text == _lastClipboard) return;
+            _lastClipboard = text;
+            if (text.Length > 8192 || text.Contains('\n') || text.Contains('\r')) return;
+            if (!DownloadEngine.IsHttp(text)) return;
+            if (App.Manager.Tasks.Any(t =>
+                    (t.State is TaskState.Running or TaskState.Queued or TaskState.Paused) &&
+                    string.Equals(t.Url, text, StringComparison.OrdinalIgnoreCase)))
+                return;
+            var task = App.Manager.Add(new TaskRequest { Url = text });
+            _tray.ShowBalloonTip(2500, "已添加到 Lensing", task.Name, Forms.ToolTipIcon.Info);
+        }
+        catch
+        {
+            // clipboard can be locked by other processes
+        }
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.N && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            OpenAddDialog();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete && TaskList.SelectedItem is TaskItem task)
+        {
+            App.Manager.Remove(task, false);
+            e.Handled = true;
+        }
+    }
+
+    private void RestoreWindowBounds()
+    {
+        var cfg = App.Config;
+        if (cfg.WinW < MinWidth || cfg.WinH < MinHeight) return;
+        double left = SystemParameters.VirtualScreenLeft;
+        double top = SystemParameters.VirtualScreenTop;
+        double width = SystemParameters.VirtualScreenWidth;
+        double height = SystemParameters.VirtualScreenHeight;
+        if (cfg.WinX < left - 40 || cfg.WinX > left + width - 120 ||
+            cfg.WinY < top - 40 || cfg.WinY > top + height - 120) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = Math.Max(left, Math.Min(cfg.WinX, left + width - 200));
+        Top = Math.Max(top, Math.Min(cfg.WinY, top + height - 160));
+        Width = Math.Min(cfg.WinW, Math.Max(MinWidth, width - 60));
+        Height = Math.Min(cfg.WinH, Math.Max(MinHeight, height - 60));
+    }
+
+    private void SaveWindowBounds()
+    {
+        var cfg = App.Config;
+        Rect bounds = WindowState == WindowState.Maximized
+            ? RestoreBounds
+            : new Rect(Left, Top, Width, Height);
+        if (bounds.Width >= MinWidth && bounds.Height >= MinHeight)
+        {
+            cfg.WinX = bounds.X;
+            cfg.WinY = bounds.Y;
+            cfg.WinW = bounds.Width;
+            cfg.WinH = bounds.Height;
+        }
+    }
+
+    private void OnClosing(object? sender, CancelEventArgs e)
+    {
+        SaveWindowBounds();
+        if (!_closingForReal && App.Config.CloseToTray)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!_trayHintShown)
+            {
+                _trayHintShown = true;
+                try
+                {
+                    _tray.ShowBalloonTip(2500, "Lensing 仍在运行",
+                        "窗口已隐藏到托盘，右键图标可以退出。", Forms.ToolTipIcon.Info);
+                }
+                catch { }
+            }
+        }
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        ShutdownEngine();
+    }
+
+    public void ShutdownEngine()
+    {
+        if (_shutdown) return;
+        _shutdown = true;
+        try { _tick.Stop(); } catch { }
+        try { _clipboardTick.Stop(); } catch { }
+        try { App.Api?.Stop(); } catch { }
+        try { App.Manager?.Shutdown(); } catch { }
+        try
+        {
+            _tray.Visible = false;
+            _tray.Dispose();
+        }
+        catch { }
+        try { App.Config.Save(); } catch { }
+    }
+}

@@ -1,15 +1,16 @@
-; Lensing per-user installer (NSIS 3 / MUI2).
-; Build: makensis /DAPP_VERSION=1.0.1 /DAPP_VERSION4=1.0.1.0 installer\Lensing.nsi
+﻿; Lensing per-user installer (NSIS 3 / MUI2).
+; Build: dotnet publish ... -o dist\app-1.1.0; make; makensis /DAPP_VERSION=1.1.0 /DAPP_VERSION4=1.1.0.0 installer\Lensing.nsi
 
 Unicode true
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.1"
+  !define APP_VERSION "1.1.0"
 !endif
 !ifndef APP_VERSION4
-  !define APP_VERSION4 "1.0.1.0"
+  !define APP_VERSION4 "1.1.0.0"
 !endif
+!define APPDIR "..\dist\app-${APP_VERSION}"
 
 Name "Lensing ${APP_VERSION}"
 Caption "Lensing ${APP_VERSION} Setup"
@@ -47,11 +48,16 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !insertmacro MUI_LANGUAGE "English"
 
 Function .onInit
-  FindWindow $0 "LensingMainWnd"
+  FindWindow $0 "" "Lensing 下载管理器"
   StrCmp $0 0 check_legacy
   MessageBox MB_OK|MB_ICONEXCLAMATION "Lensing is running. Please exit it before installing (or updating)."
   Abort
 check_legacy:
+  FindWindow $0 "LensingMainWnd"
+  StrCmp $0 0 check_turboget
+  MessageBox MB_OK|MB_ICONEXCLAMATION "An older Lensing is running. Please exit it before installing (or updating)."
+  Abort
+check_turboget:
   FindWindow $0 "TurboGetMainWnd"
   StrCmp $0 0 done
   MessageBox MB_OK|MB_ICONEXCLAMATION "An older TurboGet is running. Please exit it before installing Lensing."
@@ -60,6 +66,11 @@ done:
 FunctionEnd
 
 Function un.onInit
+  FindWindow $0 "" "Lensing 下载管理器"
+  StrCmp $0 0 check_legacy
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Lensing is running. Please exit it before uninstalling."
+  Abort
+check_legacy:
   FindWindow $0 "LensingMainWnd"
   StrCmp $0 0 done
   MessageBox MB_OK|MB_ICONEXCLAMATION "Lensing is running. Please exit it before uninstalling."
@@ -71,7 +82,7 @@ Section "Lensing (required)" SEC_CORE
   SectionIn RO
   SetOutPath "$INSTDIR"
   File "..\lensing.exe"
-  File "..\lensing-gui.exe"
+  File "${APPDIR}\lensing-gui.exe"
   File "..\README.md"
   File "..\LICENSE"
   File "..\CHANGELOG.md"
@@ -122,7 +133,12 @@ Section "Uninstall"
   Delete "$INSTDIR\Lensing.ini"
   Delete "$INSTDIR\Lensing.tasks"
   Delete "$INSTDIR\Lensing.tasks.tmp.*"
+  Delete "$INSTDIR\Lensing.tasks.json"
+  Delete "$INSTDIR\Lensing.tasks.json.tmp.*"
   Delete "$INSTDIR\gui.log"
+  Delete "$INSTDIR\app.log"
+  Delete "$INSTDIR\com.lensing.host.json"
+  Delete "$INSTDIR\com.turboget.host.json"
 keep_data:
 
   Delete "$INSTDIR\lensing.exe"

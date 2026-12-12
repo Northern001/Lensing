@@ -1,0 +1,115 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Windows;
+using Forms = System.Windows.Forms;
+
+namespace Lensing.App;
+
+public partial class SettingsWindow : Window
+{
+    public Settings Settings { get; }
+
+    public SettingsWindow(Settings settings)
+    {
+        InitializeComponent();
+        Settings = settings;
+        DirBox.Text = settings.Dir;
+        ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();
+        ConcurrentBox.Text = Math.Clamp(settings.MaxConcurrent, 1, 8).ToString();
+        LimitBox.Text = Math.Max(0, settings.LimitKiB).ToString();
+        ProxyBox.Text = settings.Proxy;
+        ApiCheck.IsChecked = settings.ApiEnabled;
+        PortBox.Text = settings.Port.ToString();
+        TokenBox.Text = settings.ApiToken;
+        ClipboardCheck.IsChecked = settings.ClipboardWatch;
+        CloseToTrayCheck.IsChecked = settings.CloseToTray;
+        NotifyCheck.IsChecked = settings.NotifyDone;
+    }
+
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog();
+        dialog.Description = "选择默认保存目录";
+        dialog.SelectedPath = DirBox.Text;
+        dialog.ShowNewFolderButton = true;
+        if (dialog.ShowDialog() == Forms.DialogResult.OK)
+            DirBox.Text = dialog.SelectedPath;
+    }
+
+    private void Generate_Click(object sender, RoutedEventArgs e)
+    {
+        TokenBox.Text = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        ErrorText.Visibility = Visibility.Collapsed;
+        string dir = DirBox.Text.Trim();
+        if (dir.Length == 0)
+        {
+            ShowError("保存目录不能为空。");
+            return;
+        }
+        try
+        {
+            dir = Path.GetFullPath(dir);
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+        }
+        catch (Exception ex)
+        {
+            ShowError("保存目录不可用：" + ex.Message);
+            return;
+        }
+
+        if (!int.TryParse(ThreadsBox.Text.Trim(), out int threads) || threads < 1 || threads > 32)
+        {
+            ShowError("每任务连接数需要在 1 到 32 之间。");
+            return;
+        }
+        if (!int.TryParse(ConcurrentBox.Text.Trim(), out int concurrent) || concurrent < 1 || concurrent > 8)
+        {
+            ShowError("同时下载任务数需要在 1 到 8 之间。");
+            return;
+        }
+        if (!long.TryParse(LimitBox.Text.Trim(), out long limit) || limit < 0)
+        {
+            ShowError("限速需要是 0 或正整数（KiB/s）。");
+            return;
+        }
+        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port < 1 || port > 65535)
+        {
+            ShowError("API 端口需要在 1 到 65535 之间。");
+            return;
+        }
+
+        string proxy = ProxyBox.Text.Trim();
+        if (proxy.Length > 0)
+        {
+            string spec = proxy.Contains("://", StringComparison.Ordinal) ? proxy : "http://" + proxy;
+            if (!Uri.TryCreate(spec, UriKind.Absolute, out _))
+            {
+                ShowError("代理地址格式不正确。");
+                return;
+            }
+        }
+
+        Settings.Dir = dir;
+        Settings.Threads = threads;
+        Settings.MaxConcurrent = concurrent;
+        Settings.LimitKiB = limit;
+        Settings.Proxy = proxy;
+        Settings.ApiEnabled = ApiCheck.IsChecked == true;
+        Settings.Port = port;
+        Settings.ApiToken = TokenBox.Text.Trim();
+        Settings.ClipboardWatch = ClipboardCheck.IsChecked == true;
+        Settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
+        Settings.NotifyDone = NotifyCheck.IsChecked == true;
+        DialogResult = true;
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorText.Text = message;
+        ErrorText.Visibility = Visibility.Visible;
+    }
+}
