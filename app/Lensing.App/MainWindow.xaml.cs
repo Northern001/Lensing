@@ -144,29 +144,29 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void UpdateApiChip()
     {
         if (App.Api == null) return;
-        if (ApiDot == null) return;
+        if (ApiChip == null) return;
         if (App.Api.Running)
         {
+            ApiChip.Visibility = Visibility.Visible;
             ApiDot.Fill = TaskItem.BrushOf("#0F7B0F");
-            ApiText.Text = "API :" + App.Api.Port;
-            ApiText.Foreground = TaskItem.BrushOf("#0F7B0F");
-            ApiText.ToolTip = "本地 API 正在监听 127.0.0.1:" + App.Api.Port;
+            ApiText.Text = "";
+            ApiText.Visibility = Visibility.Collapsed;
+            ApiChip.ToolTip = "本地 API 已开启：127.0.0.1:" + App.Api.Port +
+                              "\n仅本机可用（浏览器扩展 / 脚本）";
         }
         else if (!App.Config.ApiEnabled)
         {
-            ApiDot.Fill = TaskItem.BrushOf("#B0B0B0");
-            ApiText.Text = "API 已关闭";
-            ApiText.Foreground = TaskItem.BrushOf("#8A8A8A");
-            ApiText.ToolTip = "在设置里开启本地 API，浏览器扩展才能接管下载";
+            ApiChip.Visibility = Visibility.Collapsed;
         }
         else
         {
+            ApiChip.Visibility = Visibility.Visible;
             ApiDot.Fill = TaskItem.BrushOf("#C42B1C");
             ApiText.Text = "API 启动失败";
             ApiText.Foreground = TaskItem.BrushOf("#C42B1C");
-            ApiText.ToolTip = string.IsNullOrEmpty(App.Api.LastError)
-                ? "端口被占用？在设置里换一个端口"
-                : App.Api.LastError;
+            ApiText.Visibility = Visibility.Visible;
+            ApiChip.ToolTip = (string.IsNullOrEmpty(App.Api.LastError)
+                ? "端口可能被占用" : App.Api.LastError) + "\n在设置里换一个端口或关闭 API";
         }
     }
 

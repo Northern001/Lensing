@@ -25,15 +25,16 @@
         <ui:TitleBar Grid.Row="0" Title="Lensing">
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <Border Background="#FFFFFF" CornerRadius="6" Padding="9,4" BorderBrush="{StaticResource LineBrush}"
-                            BorderThickness="1">
+                    <Border x:Name="ApiChip" Background="#FFFFFF" CornerRadius="6" Padding="9,4"
+                            BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                            ToolTipService.ShowDuration="30000">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse x:Name="ApiDot" Width="7" Height="7" Fill="#B0B0B0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="ApiText" Text="API" FontSize="11" Foreground="{StaticResource MutedBrush}"
-                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="ApiText" Text="" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="v1.1.1" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
+                    <TextBlock Text="v1.1.2" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
                                Margin="10,0,0,0" />
                 </StackPanel>
             </ui:TitleBar.TrailingContent>

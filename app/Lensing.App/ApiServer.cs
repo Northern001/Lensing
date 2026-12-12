@@ -244,7 +244,7 @@ public sealed class ApiServer : IDisposable
             {
                 ok = true,
                 name = "Lensing",
-                version = "1.1.1",
+                version = "1.1.2",
                 tasks = _manager.Snapshot().Count
             }));
         }

@@ -28,7 +28,7 @@ public sealed class DownloadOptions
     public string Referer { get; set; } = "";
     public List<string> Mirrors { get; set; } = new();
     public string AudioUrl { get; set; } = "";
-    public string UserAgent { get; set; } = "Lensing/1.1.1 (Windows)";
+    public string UserAgent { get; set; } = "Lensing/1.1.2 (Windows)";
 }
 
 public sealed class DownloadProgress
