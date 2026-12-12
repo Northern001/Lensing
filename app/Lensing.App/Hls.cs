@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Globalization;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -17,6 +18,8 @@ public sealed partial class DownloadEngine
         public string KeyUri = "";
         public string IvHex = "";
         public long Sequence;
+        public long ByteOffset = -1;
+        public long ByteLength;
     }
 
     private async Task<DownloadResult> DownloadHlsAsync(DownloadOptions o, string dir,
@@ -36,7 +39,8 @@ public sealed partial class DownloadEngine
             (text, playlistUrl) = await FetchTextAsync(client, o, best.Url, ct);
         }
 
-        var segments = ParseMedia(text, playlistUrl, out string mapUri, out bool isFmp4, out bool hasEnd);
+        var segments = ParseMedia(text, playlistUrl, out string mapUri, out bool isFmp4,
+            out bool hasEnd, out long mapOffset, out long mapLength);
         if (segments.Count == 0)
             return Fail("播放列表里没有可下载的切片");
 
@@ -68,7 +72,10 @@ public sealed partial class DownloadEngine
             if (!string.IsNullOrEmpty(mapUri))
             {
                 string initPath = Path.Combine(tempDir, "init.bin");
-                byte[] init = await FetchBytesAsync(client, o, mapUri, ct);
+                byte[] init = mapLength > 0
+                    ? await FetchBytesAsync(client, o, mapUri, ct, mapOffset >= 0 ? mapOffset : 0,
+                        (mapOffset >= 0 ? mapOffset : 0) + mapLength - 1)
+                    : await FetchBytesAsync(client, o, mapUri, ct);
                 await File.WriteAllBytesAsync(initPath, init, ct);
                 Interlocked.Add(ref bytes, init.Length);
             }
@@ -179,10 +186,12 @@ public sealed partial class DownloadEngine
     }
 
     private async Task<byte[]> FetchBytesAsync(HttpClient client, DownloadOptions o, string url,
-        CancellationToken ct)
+        CancellationToken ct, long from = -1, long to = -1)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
         ApplyHeaders(req, o);
+        if (from >= 0)
+            req.Headers.Range = new RangeHeaderValue(from, to >= from ? to : null);
         using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsByteArrayAsync(ct);
@@ -220,16 +229,21 @@ public sealed partial class DownloadEngine
     }
 
     private static List<HlsSegment> ParseMedia(string text, string baseUrl, out string mapUri,
-        out bool isFmp4, out bool hasEnd)
+        out bool isFmp4, out bool hasEnd, out long mapOffset, out long mapLength)
     {
         var list = new List<HlsSegment>();
         var baseUri = new Uri(baseUrl);
         mapUri = "";
         isFmp4 = false;
         hasEnd = false;
+        mapOffset = -1;
+        mapLength = 0;
         long sequence = 0;
         string keyUri = "";
         string ivHex = "";
+        long pendingLength = 0;
+        long pendingOffset = -1;
+        var nextOffset = new Dictionary<string, long>(StringComparer.Ordinal);
 
         foreach (var raw in text.Split('\n'))
         {
@@ -266,7 +280,14 @@ public sealed partial class DownloadEngine
                 {
                     mapUri = mabs.ToString();
                     isFmp4 = true;
+                    if (attrs.TryGetValue("BYTERANGE", out var br))
+                        ParseByteRange(br, ref mapLength, ref mapOffset);
                 }
+                continue;
+            }
+            if (line.StartsWith("#EXT-X-BYTERANGE:", StringComparison.OrdinalIgnoreCase))
+            {
+                ParseByteRange(line.Substring(17), ref pendingLength, ref pendingOffset);
                 continue;
             }
             if (line.Equals("#EXT-X-ENDLIST", StringComparison.OrdinalIgnoreCase))
@@ -278,16 +299,46 @@ public sealed partial class DownloadEngine
 
             if (Uri.TryCreate(baseUri, line, out var abs))
             {
+                string url = abs.ToString();
+                long offset = -1;
+                long length = 0;
+                if (pendingLength > 0)
+                {
+                    length = pendingLength;
+                    offset = pendingOffset >= 0
+                        ? pendingOffset
+                        : nextOffset.TryGetValue(url, out var next) ? next : 0;
+                    nextOffset[url] = offset + length;
+                    pendingLength = 0;
+                    pendingOffset = -1;
+                }
                 list.Add(new HlsSegment
                 {
-                    Url = abs.ToString(),
+                    Url = url,
                     KeyUri = keyUri,
                     IvHex = ivHex,
-                    Sequence = sequence + list.Count
+                    Sequence = sequence + list.Count,
+                    ByteOffset = offset,
+                    ByteLength = length
                 });
             }
         }
         return list;
+    }
+
+    private static void ParseByteRange(string value, ref long length, ref long offset)
+    {
+        string text = value.Trim().Trim('"');
+        int at = text.IndexOf('@');
+        string lenPart = at >= 0 ? text.Substring(0, at) : text;
+        string offPart = at >= 0 ? text.Substring(at + 1) : "";
+        if (long.TryParse(lenPart.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long len) &&
+            len > 0)
+            length = len;
+        if (offPart.Length > 0 &&
+            long.TryParse(offPart.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long off) &&
+            off >= 0)
+            offset = off;
     }
 
     private static Dictionary<string, string> ParseAttributes(string text)
@@ -324,8 +375,12 @@ public sealed partial class DownloadEngine
         {
             try
             {
-                byte[] data = await FetchBytesAsync(client, o, seg.Url, ct);
+                long from = seg.ByteOffset;
+                long to = seg.ByteLength > 0 && from >= 0 ? from + seg.ByteLength - 1 : -1;
+                byte[] data = await FetchBytesAsync(client, o, seg.Url, ct, from, to);
                 if (data.Length == 0) throw new IOException("空切片");
+                if (seg.ByteLength > 0 && data.Length != seg.ByteLength)
+                    throw new IOException("切片 Range 长度不符");
                 if (!string.IsNullOrEmpty(seg.KeyUri))
                 {
                     byte[] key = keys.GetOrAdd(seg.KeyUri, _ => new byte[0]);

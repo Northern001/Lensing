@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-12
+
+**桌面端补丁：安装/卸载清理、native host 归属与 HLS byte-range。**
+
+### Fixed
+
+- 卸载器始终删除 `com.lensing.host.json` / `com.turboget.host.json` 及 Edge/Chrome 的 native messaging 注册键，不再留下指向已删程序的启动器；静默安装/卸载遇到运行中的实例时直接退出，不再弹出阻塞对话框。
+- native host 注册优先使用 `%LOCALAPPDATA%\Programs\Lensing` 的已安装程序：便携版、开发副本或测试目录不再抢占浏览器自动拉起的目标。
+- HLS 支持 `#EXT-X-BYTERANGE` 与 `#EXT-X-MAP` 的 `BYTERANGE`（byte-range fMP4），并对 Range 响应长度做校验，避免把整文件重复拼接。
+- 设置里的限速标注为「每任务限速」，与实际按任务生效的行为一致。
+
+### Verified
+
+- 桌面 API 矩阵：Range 8 MiB、无 Range 回退、chunked、0 字节、Content-Disposition 改名、404、自动改名、`force` 覆盖、probe 404、非法 URL。
+- 16 MiB 限速任务暂停 → 杀进程 → 重启 → 继续，哈希一致；HLS master/media、AES-128 与 byte-range；双源镜像（主源全 500）回退；HTTP 代理（假域名仅经代理可达）。
+
 ## [1.1.0] - 2026-12-12
 
 **桌面端全面重写：C# / .NET 8 + WPF（Fluent），下载内核改为托管实现。** 界面、任务队列、本地 API 与浏览器扩展桥接都在新应用内完成，发布为自包含单文件，不需要另装 .NET。

@@ -33,7 +33,7 @@
                                        Margin="6,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="v1.1.0" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
+                    <TextBlock Text="v1.1.1" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
                                Margin="10,0,0,0" />
                 </StackPanel>
             </ui:TitleBar.TrailingContent>

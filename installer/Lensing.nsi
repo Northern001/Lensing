@@ -1,14 +1,14 @@
 ﻿; Lensing per-user installer (NSIS 3 / MUI2).
-; Build: dotnet publish ... -o dist\app-1.1.0; make; makensis /DAPP_VERSION=1.1.0 /DAPP_VERSION4=1.1.0.0 installer\Lensing.nsi
+; Build: dotnet publish ... -o dist\app-1.1.1; make; makensis /DAPP_VERSION=1.1.1 /DAPP_VERSION4=1.1.1.0 installer\Lensing.nsi
 
 Unicode true
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.1.0"
+  !define APP_VERSION "1.1.1"
 !endif
 !ifndef APP_VERSION4
-  !define APP_VERSION4 "1.1.0.0"
+  !define APP_VERSION4 "1.1.1.0"
 !endif
 !define APPDIR "..\dist\app-${APP_VERSION}"
 
@@ -50,17 +50,23 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 Function .onInit
   FindWindow $0 "" "Lensing 下载管理器"
   StrCmp $0 0 check_legacy
+  IfSilent busy_silent
   MessageBox MB_OK|MB_ICONEXCLAMATION "Lensing is running. Please exit it before installing (or updating)."
+busy_silent:
   Abort
 check_legacy:
   FindWindow $0 "LensingMainWnd"
   StrCmp $0 0 check_turboget
+  IfSilent legacy_silent
   MessageBox MB_OK|MB_ICONEXCLAMATION "An older Lensing is running. Please exit it before installing (or updating)."
+legacy_silent:
   Abort
 check_turboget:
   FindWindow $0 "TurboGetMainWnd"
   StrCmp $0 0 done
+  IfSilent turboget_silent
   MessageBox MB_OK|MB_ICONEXCLAMATION "An older TurboGet is running. Please exit it before installing Lensing."
+turboget_silent:
   Abort
 done:
 FunctionEnd
@@ -68,12 +74,16 @@ FunctionEnd
 Function un.onInit
   FindWindow $0 "" "Lensing 下载管理器"
   StrCmp $0 0 check_legacy
+  IfSilent busy_silent
   MessageBox MB_OK|MB_ICONEXCLAMATION "Lensing is running. Please exit it before uninstalling."
+busy_silent:
   Abort
 check_legacy:
   FindWindow $0 "LensingMainWnd"
   StrCmp $0 0 done
+  IfSilent legacy_silent
   MessageBox MB_OK|MB_ICONEXCLAMATION "Lensing is running. Please exit it before uninstalling."
+legacy_silent:
   Abort
 done:
 FunctionEnd
@@ -135,11 +145,17 @@ Section "Uninstall"
   Delete "$INSTDIR\Lensing.tasks.tmp.*"
   Delete "$INSTDIR\Lensing.tasks.json"
   Delete "$INSTDIR\Lensing.tasks.json.tmp.*"
-  Delete "$INSTDIR\gui.log"
-  Delete "$INSTDIR\app.log"
+keep_data:
+
+  ; Native messaging registration points at the program files; always remove it.
   Delete "$INSTDIR\com.lensing.host.json"
   Delete "$INSTDIR\com.turboget.host.json"
-keep_data:
+  DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\com.lensing.host"
+  DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\com.turboget.host"
+  DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\com.lensing.host"
+  DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\com.turboget.host"
+  Delete "$INSTDIR\gui.log"
+  Delete "$INSTDIR\app.log"
 
   Delete "$INSTDIR\lensing.exe"
   Delete "$INSTDIR\lensing-gui.exe"

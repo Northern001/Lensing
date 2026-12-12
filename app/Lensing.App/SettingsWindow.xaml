@@ -86,7 +86,7 @@
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Text="全局限速（KiB/s，0 表示不限速）" Style="{StaticResource Label}"
+                        <TextBlock Text="每任务限速（KiB/s，0 表示不限速）" Style="{StaticResource Label}"
                                    Margin="0,14,0,6" />
                         <ui:TextBox x:Name="LimitBox" Height="34" FontSize="12" Width="180"
                                     HorizontalAlignment="Left" />

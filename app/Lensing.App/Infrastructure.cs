@@ -646,7 +646,17 @@ public static class NativeHost
     {
         try
         {
-            string exe = Path.Combine(App.AppDir, "lensing-gui.exe");
+            // Prefer the per-user installation when it exists: a portable or
+            // development copy must not steal the browser's native host
+            // registration from the installed app.
+            string self = Path.Combine(App.AppDir, "lensing-gui.exe");
+            string installedDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "Lensing");
+            string installed = Path.Combine(installedDir, "lensing-gui.exe");
+            string exe = File.Exists(installed) ? installed : self;
+            string hostDir = Path.GetDirectoryName(exe) ?? App.AppDir;
+
             string escaped = exe.Replace("\\", "\\\\").Replace("\"", "\\\"");
             string json = "{\n" +
                           "  \"name\": \"com.lensing.host\",\n" +
@@ -659,9 +669,9 @@ public static class NativeHost
                           "    \"chrome-extension://" + StoreId + "/\"\n" +
                           "  ]\n" +
                           "}\n";
-            string manifest = Path.Combine(App.AppDir, "com.lensing.host.json");
+            string manifest = Path.Combine(hostDir, "com.lensing.host.json");
             File.WriteAllText(manifest, json, new UTF8Encoding(false));
-            File.WriteAllText(Path.Combine(App.AppDir, "com.turboget.host.json"),
+            File.WriteAllText(Path.Combine(hostDir, "com.turboget.host.json"),
                 json.Replace("com.lensing.host", "com.turboget.host"), new UTF8Encoding(false));
 
             foreach (var root in new[] { "Software\\Microsoft\\Edge\\NativeMessagingHosts\\",
