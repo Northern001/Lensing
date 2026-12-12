@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 开发版扩展 manifest 增加 `key`，扩展 ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`，不再随目录路径变化；native host 白名单同步新增该 ID；商店包构建时自动剥离 `key`。
+
 ## [1.0.1] - 2026-12-11
 
 **更名为 Lensing。** 功能与 1.0.0 相同，只改品牌和随之而来的文件名、注册键与文档；旧数据自动迁移。

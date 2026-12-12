@@ -153,6 +153,7 @@ void Register() {
             "  \"type\": \"stdio\",\n"
             "  \"allowed_origins\": [\n"
             "    \"chrome-extension://gjkcpjgebdbihimlaegegcbpekcihkic/\",\n"
+            "    \"chrome-extension://nccabneokjklhpbchcnmfofhhngipjhp/\",\n"
             "    \"chrome-extension://lagknohbkbcgegjngbnlaffckppciab/\"\n"
             "  ]\n"
             "}\n";
