@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -24,6 +25,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool _closingForReal;
     private bool _trayHintShown;
     private bool _shutdown;
+    private double _apiExpandedWidth = 86;
+    private bool _apiHover;
+    private bool _apiForceExpanded;
 
     public ICollectionView TasksView => _view;
 
@@ -159,29 +163,126 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (App.Api == null) return;
         if (ApiChip == null) return;
+
         if (App.Api.Running)
         {
+            _apiForceExpanded = false;
             ApiChip.Visibility = Visibility.Visible;
+            ApiChip.ToolTip = null;
             ApiDot.Fill = TaskItem.BrushOf("#0F7B0F");
-            ApiText.Text = "";
-            ApiText.Visibility = Visibility.Collapsed;
-            ApiChip.ToolTip = "本地 API 已开启：127.0.0.1:" + App.Api.Port +
-                              "\n仅本机可用（浏览器扩展 / 脚本）";
+            ApiText.Text = "API :" + App.Api.Port;
+            ApiText.Foreground = TaskItem.BrushOf("#0F7B0F");
+            MeasureApiText();
+            if (_apiHover) ExpandChip(false);
+            else CollapseChip(false);
         }
         else if (!App.Config.ApiEnabled)
         {
+            _apiHover = false;
+            _apiForceExpanded = false;
             ApiChip.Visibility = Visibility.Collapsed;
+            ApiChip.BeginAnimation(WidthProperty, null);
+            ApiChip.Width = 18;
+            ApiText.BeginAnimation(OpacityProperty, null);
+            ApiText.Opacity = 0;
         }
         else
         {
+            _apiForceExpanded = true;
             ApiChip.Visibility = Visibility.Visible;
             ApiDot.Fill = TaskItem.BrushOf("#C42B1C");
             ApiText.Text = "API 启动失败";
             ApiText.Foreground = TaskItem.BrushOf("#C42B1C");
-            ApiText.Visibility = Visibility.Visible;
+            MeasureApiText();
+            ExpandChip(false);
             ApiChip.ToolTip = (string.IsNullOrEmpty(App.Api.LastError)
                 ? "端口可能被占用" : App.Api.LastError) + "\n在设置里换一个端口或关闭 API";
         }
+    }
+
+    private void MeasureApiText()
+    {
+        ApiText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double textWidth = ApiText.DesiredSize.Width;
+        if (textWidth <= 1) textWidth = 64;
+        // border 2 + padding 10 + dot 8 + margin 6 + text + slack 2
+        _apiExpandedWidth = 28 + textWidth;
+    }
+
+    private void ExpandChip(bool animate)
+    {
+        ApiChip.Background = Brushes.White;
+        ApiChip.BorderBrush = TaskItem.BrushOf("#E5E5E5");
+        double from = double.IsNaN(ApiChip.Width) ? ApiChip.ActualWidth : ApiChip.Width;
+        if (animate)
+        {
+            var anim = new DoubleAnimation(from, _apiExpandedWidth, TimeSpan.FromMilliseconds(460))
+            {
+                EasingFunction = new ElasticEase
+                {
+                    EasingMode = EasingMode.EaseOut,
+                    Oscillations = 1,
+                    Springiness = 7
+                }
+            };
+            ApiChip.BeginAnimation(WidthProperty, anim);
+            ApiText.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(80)
+                });
+        }
+        else
+        {
+            ApiChip.BeginAnimation(WidthProperty, null);
+            ApiChip.Width = _apiExpandedWidth;
+            ApiText.BeginAnimation(OpacityProperty, null);
+            ApiText.Opacity = 1;
+        }
+    }
+
+    private void CollapseChip(bool animate)
+    {
+        if (_apiForceExpanded) return;
+        if (animate && ApiChip.Visibility == Visibility.Visible)
+        {
+            var anim = new DoubleAnimation(ApiChip.ActualWidth, 18, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
+            };
+            anim.Completed += (_, _) =>
+            {
+                if (!_apiHover && !_apiForceExpanded)
+                {
+                    ApiChip.Background = Brushes.Transparent;
+                    ApiChip.BorderBrush = Brushes.Transparent;
+                }
+            };
+            ApiChip.BeginAnimation(WidthProperty, anim);
+            ApiText.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(ApiText.Opacity, 0, TimeSpan.FromMilliseconds(120)));
+        }
+        else
+        {
+            ApiChip.BeginAnimation(WidthProperty, null);
+            ApiChip.Width = 18;
+            ApiText.BeginAnimation(OpacityProperty, null);
+            ApiText.Opacity = 0;
+            ApiChip.Background = Brushes.Transparent;
+            ApiChip.BorderBrush = Brushes.Transparent;
+        }
+    }
+
+    private void ApiChip_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _apiHover = true;
+        if (App.Api?.Running == true) ExpandChip(true);
+    }
+
+    private void ApiChip_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _apiHover = false;
+        if (App.Api?.Running == true) CollapseChip(true);
     }
 
     private bool FilterTask(object item)
