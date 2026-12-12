@@ -19,6 +19,9 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Hybrid-GPU / occlusion cases can lose the D3D composition surface and
+        // leave a white window. This UI is light; software rendering is stable.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         Log("start pid=" + Environment.ProcessId);
 
         DispatcherUnhandledException += (_, ex) =>
