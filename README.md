@@ -6,7 +6,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.1.7** · Windows 10/11 x64（win64） · 桌面 C# / .NET 8 + CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **1.1.8** · Windows 10/11 x64（win64） · 桌面 C# / .NET 8 + CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md)
 >
 > **1.1 桌面端全面重写**：C# / .NET 8 + WPF（Fluent UI），下载内核改为托管实现；`lensing-gui.exe` 为自包含单文件，不需要另装 .NET。旧 C++ 命令行保留，FTP/DASH/站点抓取/resolver 仍由 CLI 提供。安装包尚未代码签名，SmartScreen 说明见下文。
 
@@ -68,8 +68,8 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.1.7
-# 日常使用：直接双击 dist\app-1.1.7\lensing-gui.exe
+  -p:PublishSingleFile=true -o dist/app-1.1.8
+# 日常使用：直接双击 dist\app-1.1.8\lensing-gui.exe
 ```
 
 **命令行（CLI，C++17）：** MinGW-w64 g++，`make` 生成 `lensing.exe`；网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
@@ -142,17 +142,17 @@ make            # 生成 lensing.exe（C++ CLI）
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.1.7-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.1.7-setup.exe /S /D=D:\Tools\Lensing`。
+**安装版（推荐）**：运行 `Lensing-1.1.8-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.1.8-setup.exe /S /D=D:\Tools\Lensing`。
 
-**便携版**：`Lensing-1.1.7-win64.zip` 解压即用。
+**便携版**：`Lensing-1.1.8-win64.zip` 解压即用。
 
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.1.7-setup.exe
+Unblock-File .\Lensing-1.1.8-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.1.7-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.1.7-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.1.8-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.1.8-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -473,7 +473,7 @@ py tests/run_tests.py
 
 ## 版本与路线图
 
-版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF，`1.1.1` 是安装与 HLS 补丁，`1.1.2` 收敛标题栏 API 状态，`1.1.3` 修复压缩单文件白屏并移除置顶闪烁，`1.1.4` 修复托盘恢复白屏，`1.1.5` 把 API 状态做成悬停弹性展开，`1.1.6` 修正空闲圆点被裁成半圆，`1.1.7` 重做新建下载的高级选项并消除卡顿。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名、CLI 统一与跨平台属于 1.2。
+版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF，`1.1.1` 是安装与 HLS 补丁，`1.1.2` 收敛标题栏 API 状态，`1.1.3` 修复压缩单文件白屏并移除置顶闪烁，`1.1.4` 修复托盘恢复白屏，`1.1.5` 把 API 状态做成悬停弹性展开，`1.1.6` 修正空闲圆点被裁成半圆，`1.1.7` 重做新建下载的高级选项并消除卡顿，`1.1.8` 给高级选项加弹性展开并重做滚动条。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名、CLI 统一与跨平台属于 1.2。
 
 完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。长期产品线与「一个 Core + 多种单体」的架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -527,6 +527,7 @@ py tests/run_tests.py
 | 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
 | 0.21.0（已完成） | FTP/FTPS（系统 curl、PASV/REST/限速）与 SOCKS5 回环 CONNECT 桥；FTP 半截续传；API resume；12 语言代理提示 |
 | 0.22（已完成） | 大作业报告/演示重做到 0.21：架构/算法/基准/截图/AI 声明；docx+PDF 与 12 页 PPT |
+| 1.1.8（已完成） | 「高级选项」弹性展开：520 ms 关键帧内容弹入（+9 px 过冲、−3 px 回弹）＋380 ms 裁切展开；滚动条重做：8 px 圆角滑块、悬停显示轨道、12 px 热区 |
 | 1.1.7（已完成） | 新建下载「高级选项」改为轻量自绘展开（后台预热 + 细滚动条槽位），连续展开/收起 15–47 ms（首次约 0.2 s），不再卡顿或横向跳动 |
 | 1.1.6（已完成） | 修正空闲 API 绿点被裁成半圆（空闲宽度留足 8px 圆点） |
 | 1.1.5（已完成） | API 状态真正缩成小绿点，悬停立即弹性展开显示端口；关闭 API 隐藏，失败红字 |
@@ -597,7 +598,7 @@ Lensing/
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
 ├── app/Lensing.App/      # 1.1 桌面端（C# / .NET 8 / WPF，托管下载引擎与本地 API）
-├── VERSION               # 版本号单一来源（1.1.7）
+├── VERSION               # 版本号单一来源（1.1.8）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 构建 C++ CLI（旧 Win32 GUI 也一并生成，发布不再使用）
 ├── README.md

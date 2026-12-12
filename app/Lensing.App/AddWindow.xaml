@@ -63,21 +63,25 @@
             </Setter>
         </Style>
         <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
-            <Setter Property="Width" Value="10" />
+            <Setter Property="Width" Value="12" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
                         <Grid Background="Transparent">
-                            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,2">
+                            <Border x:Name="rail" Margin="1" Background="#EFEFEF" CornerRadius="5" Opacity="0" />
+                            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,3">
                                 <Track.Thumb>
-                                    <Thumb>
+                                    <Thumb MinHeight="30">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="tb" Width="6" Background="#C9C9C9" CornerRadius="3" />
+                                                <Border x:Name="tb" Width="8" Background="#BFBFBF" CornerRadius="4" />
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="tb" Property="Background" Value="#A8A8A8" />
+                                                        <Setter TargetName="tb" Property="Background" Value="#9E9E9E" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="tb" Property="Background" Value="#858585" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -89,6 +93,9 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="rail" Property="Opacity" Value="1" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -151,23 +158,30 @@
 
                 <ToggleButton x:Name="AdvToggle" Style="{StaticResource AdvancedHeaderStyle}"
                               Margin="0,18,0,0" Checked="AdvToggle_Changed" Unchecked="AdvToggle_Changed" />
-                <StackPanel x:Name="AdvPanel" Visibility="Collapsed" Margin="0,10,0,0">
-                    <TextBlock Text="引用页 Referer" Style="{StaticResource Label}" />
-                    <ui:TextBox x:Name="RefererBox" Height="34" FontSize="12"
-                                PlaceholderText="有些站点需要带上来源页" />
+                <Border x:Name="AdvClip" Height="0" ClipToBounds="True">
+                    <StackPanel x:Name="AdvPanel" Visibility="Collapsed" Margin="0,10,0,0"
+                                RenderTransformOrigin="0.5,0">
+                        <StackPanel.RenderTransform>
+                            <TranslateTransform x:Name="AdvSlide" Y="0" />
+                        </StackPanel.RenderTransform>
 
-                    <TextBlock Text="Cookie" Style="{StaticResource Label}" Margin="0,14,0,6" />
-                    <ui:TextBox x:Name="CookieBox" Height="34" FontSize="12"
-                                PlaceholderText="登录后才允许下载的页面" />
+                        <TextBlock Text="引用页 Referer" Style="{StaticResource Label}" />
+                        <ui:TextBox x:Name="RefererBox" Height="34" FontSize="12"
+                                    PlaceholderText="有些站点需要带上来源页" />
 
-                    <TextBlock Text="镜像地址（一行一个）" Style="{StaticResource Label}" Margin="0,14,0,6" />
-                    <ui:TextBox x:Name="MirrorBox" AcceptsReturn="True" Height="62" TextWrapping="Wrap"
-                                ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"
-                                PlaceholderText="分流失效时自动尝试其他源" />
-                    <CheckBox x:Name="ForceCheck" Content="覆盖同名文件（默认自动改名，不覆盖）"
-                              Foreground="#2B2B2B" FontSize="12" Margin="0,14,0,0" />
-                    <TextBlock Text="所有内容只在本机使用。" Style="{StaticResource Hint}" />
-            </StackPanel>
+                        <TextBlock Text="Cookie" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                        <ui:TextBox x:Name="CookieBox" Height="34" FontSize="12"
+                                    PlaceholderText="登录后才允许下载的页面" />
+
+                        <TextBlock Text="镜像地址（一行一个）" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                        <ui:TextBox x:Name="MirrorBox" AcceptsReturn="True" Height="62" TextWrapping="Wrap"
+                                    ScrollViewer.VerticalScrollBarVisibility="Auto" FontSize="12"
+                                    PlaceholderText="分流失效时自动尝试其他源" />
+                        <CheckBox x:Name="ForceCheck" Content="覆盖同名文件（默认自动改名，不覆盖）"
+                                  Foreground="#2B2B2B" FontSize="12" Margin="0,14,0,0" />
+                        <TextBlock Text="所有内容只在本机使用。" Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </Border>
 
                 <TextBlock x:Name="ErrorText" Foreground="#C42B1C" FontSize="12" Margin="0,14,0,0"
                            TextWrapping="Wrap" Visibility="Collapsed" />

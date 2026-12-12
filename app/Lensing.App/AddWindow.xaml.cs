@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media.Animation;
 using Forms = System.Windows.Forms;
 
 namespace Lensing.App;
@@ -7,6 +8,9 @@ namespace Lensing.App;
 public partial class AddWindow : Window
 {
     private List<TaskRequest> _requests = new();
+    private double _advHeight;
+    private int _advAnimGen;
+    private System.Windows.Media.RectangleGeometry? _advClipGeometry;
 
     public AddWindow()
     {
@@ -23,16 +27,108 @@ public partial class AddWindow : Window
 
     private void AdvToggle_Changed(object sender, RoutedEventArgs e)
     {
-        AdvPanel.Visibility = AdvToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (AdvToggle.IsChecked == true) ExpandAdvanced();
+        else CollapseAdvanced();
     }
 
     private void WarmAdvanced()
     {
         if (AdvToggle.IsChecked == true || !IsLoaded) return;
-        AdvPanel.Visibility = Visibility.Visible;
-        UpdateLayout();
+        EnsureAdvHeight();
+        AdvClip.Height = 0;
+        AdvClip.Clip = null;
         AdvPanel.Visibility = Visibility.Collapsed;
         UpdateLayout();
+    }
+
+    private void EnsureAdvHeight()
+    {
+        if (_advHeight > 0) return;
+        AdvPanel.Visibility = Visibility.Visible;
+        AdvClip.BeginAnimation(HeightProperty, null);
+        AdvClip.Height = double.NaN;
+        UpdateLayout();
+        _advHeight = AdvClip.ActualHeight;
+        AdvClip.Height = 0;
+        AdvClip.Clip = null;
+        _advClipGeometry = null;
+        UpdateLayout();
+    }
+
+    private void ExpandAdvanced()
+    {
+        EnsureAdvHeight();
+        int gen = ++_advAnimGen;
+        AdvPanel.Visibility = Visibility.Visible;
+        AdvClip.BeginAnimation(HeightProperty, null);
+        AdvClip.Height = _advHeight;
+        AdvClip.UpdateLayout();
+        double width = Math.Max(1, AdvClip.ActualWidth);
+        double from = _advClipGeometry?.Rect.Height ?? 0;
+        var geometry = new System.Windows.Media.RectangleGeometry(new Rect(0, 0, width, from));
+        AdvClip.Clip = geometry;
+        _advClipGeometry = geometry;
+        AdvSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        AdvSlide.Y = 0;
+        var slide = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = TimeSpan.FromMilliseconds(520)
+        };
+        slide.KeyFrames.Add(new EasingDoubleKeyFrame(-26, KeyTime.FromPercent(0)));
+        slide.KeyFrames.Add(new EasingDoubleKeyFrame(9, KeyTime.FromPercent(0.55),
+            new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+        slide.KeyFrames.Add(new EasingDoubleKeyFrame(-3, KeyTime.FromPercent(0.76),
+            new QuadraticEase { EasingMode = EasingMode.EaseInOut }));
+        slide.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1),
+            new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+        AdvSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, slide);
+        var animation = new RectAnimation(
+            new Rect(0, 0, width, from),
+            new Rect(0, 0, width, _advHeight),
+            TimeSpan.FromMilliseconds(380))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (gen != _advAnimGen || AdvToggle.IsChecked != true) return;
+            AdvClip.Clip = null;
+            _advClipGeometry = null;
+        };
+        geometry.BeginAnimation(System.Windows.Media.RectangleGeometry.RectProperty, animation);
+    }
+
+    private void CollapseAdvanced()
+    {
+        int gen = ++_advAnimGen;
+        AdvSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        AdvSlide.Y = 0;
+        AdvPanel.Visibility = Visibility.Visible;
+        AdvClip.BeginAnimation(HeightProperty, null);
+        AdvClip.Height = _advHeight;
+        AdvClip.UpdateLayout();
+        double width = Math.Max(1, AdvClip.ActualWidth);
+        double from = _advClipGeometry?.Rect.Height ?? _advHeight;
+        var geometry = new System.Windows.Media.RectangleGeometry(new Rect(0, 0, width, from));
+        AdvClip.Clip = geometry;
+        _advClipGeometry = geometry;
+        var animation = new RectAnimation(
+            new Rect(0, 0, width, from),
+            new Rect(0, 0, width, 0),
+            TimeSpan.FromMilliseconds(240))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (gen != _advAnimGen) return;
+            AdvClip.Height = 0;
+            AdvPanel.Visibility = Visibility.Collapsed;
+            AdvClip.Clip = null;
+            _advClipGeometry = null;
+            AdvClip.BeginAnimation(HeightProperty, null);
+        };
+        geometry.BeginAnimation(System.Windows.Media.RectangleGeometry.RectProperty, animation);
     }
 
     public List<TaskRequest> ToRequests() => _requests;
