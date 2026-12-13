@@ -4,7 +4,7 @@
 
 ## 快照
 
-- 版本：**1.1.15**（2026-12-13 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.16**（2026-12-13 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
@@ -16,6 +16,7 @@
 
 ## 已完成（简）
 
+- 1.1.16（2026-12-13，任务菜单字体修复）：任务行「…」按钮使用 `Segoe Fluent Icons`，代码弹出的 `ContextMenu` 继承了图标字体，所有中文菜单项变成 □；现在菜单显式指定界面字体（Segoe UI Variable Text / Microsoft YaHei UI），实测「打开下载目录 / 复制下载地址 / 复制 SHA-256 / 移除任务」正常显示。
 - 1.1.15（2026-12-13，网盘登录一次）：①`PanServices` 注册表识别十家分享域名（quark/uc/baidu/aliyun/115/123/xunlei/139/lanzou/tianyi，含 `drive.quark.cn`、`fast.uc.cn`、蓝奏备用域名），新建下载自动勾选；未接入解析的网盘明确提示。②设置 → 连接 →「管理网盘登录…」：每家 Cookie 存一次，`netdiskCookies` 用 DPAPI 加密进 ini；新建下载、403 重解析与 `/api/resolve` 都按域名自动取用（高级选项手填优先）。③私有 `resolve.py` 同步识别全部域名，实际解析仍为夸克/UC。④实测：账号库填写→保存→ini 只有 `dpapi:` 密文；不填任务 Cookie 时解析器收到登录库 Cookie（真实夸克链接从「请填 Cookie」变为「Cookie 无效」，证明取用成功）；API 同样生效；账号窗口截图目检。
 - 1.1.14（2026-12-13，网盘解析接入 GUI）：①`Resolver.cs` 在 C# 侧重实现协议 v1（JSON 输入文件、stdout 解析、120 s 超时/4 MiB/500 文件上限、自动发现 `resolvers\resolve.exe|.py`）；②新建下载新增「网盘分享链接」勾选与提取码：常见网盘域名自动勾选、`?pwd=` 自动填；开始下载时异步解析，弹出 `ResolveWindow` 文件勾选（全选/已选大小/平滑滚动），按所选文件批量建任务，每文件应用解析器给的直链/Referer/Cookie/UA；③任务新增 `ResolveUrl`/`ResolveCookie`/`Password`/`UserAgent`，Cookie 与提取码 DPAPI 持久化，403 时自动重解析并按文件名匹配新直链重试一次；④`/api/resolve`（只使用 ini/自动发现命令，请求方不能传命令）；⑤设置 → 连接新增解析器命令；⑥探测请求改用任务 UA；⑦E2E：fake resolver 两文件（含 per-file Cookie/UA）下载哈希与大小一致、API resolve ok/error/unhandled、403→重解析→完成（解析器调用 2 次）、自动勾选与提取码回填实测。
 - 1.1.13（2026-12-13，搜索框光标修复）：搜索框聚焦时 `SearchHint` 与光标重叠；改为聚焦隐藏提示、失焦且为空时恢复（`SearchBox_FocusChanged` + `UpdateSearchHint`）。

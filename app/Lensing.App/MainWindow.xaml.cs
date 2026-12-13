@@ -431,7 +431,14 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var task = TaskOf(sender);
         if (task == null) return;
 
-        var menu = new ContextMenu();
+        var menu = new ContextMenu
+        {
+            // The "..." trigger uses the Fluent icon font; without an explicit
+            // family the popup inherits it and Chinese labels turn into boxes.
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"),
+            FontSize = 12,
+            Foreground = TaskItem.BrushOf("#2B2B2B")
+        };
         if (!string.IsNullOrEmpty(task.OutputPath) && File.Exists(task.OutputPath))
         {
             menu.Items.Add(Item("打开文件", () =>

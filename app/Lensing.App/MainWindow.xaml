@@ -36,7 +36,7 @@
                                        IsHitTestVisible="False" />
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="v1.1.15" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
+                    <TextBlock Text="v1.1.16" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
                                Margin="10,0,0,0" />
                 </StackPanel>
             </ui:TitleBar.TrailingContent>

@@ -8,7 +8,7 @@ namespace Lensing.App;
 public partial class App : System.Windows.Application
 {
     public static Settings Config { get; private set; } = new();
-    public const string Version = "1.1.15";
+    public const string Version = "1.1.16";
     public static string AppDir => AppContext.BaseDirectory;
     public static DownloadManager Manager { get; private set; } = null!;
     public static ApiServer Api { get; private set; } = null!;
