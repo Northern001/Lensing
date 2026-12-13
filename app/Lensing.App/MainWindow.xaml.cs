@@ -334,9 +334,18 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (SearchHint != null)
-            SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateSearchHint();
         RefreshView();
+    }
+
+    private void SearchBox_FocusChanged(object sender, KeyboardFocusChangedEventArgs e) => UpdateSearchHint();
+
+    private void UpdateSearchHint()
+    {
+        if (SearchHint == null) return;
+        SearchHint.Visibility = string.IsNullOrEmpty(SearchBox.Text) && !SearchBox.IsKeyboardFocused
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void Filter_Checked(object sender, RoutedEventArgs e)

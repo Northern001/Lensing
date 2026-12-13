@@ -1,14 +1,14 @@
 ﻿; Lensing per-user installer (NSIS 3 / MUI2).
-; Build: dotnet publish ... -o dist\app-1.1.12; make; makensis /DAPP_VERSION=1.1.12 /DAPP_VERSION4=1.1.12.0 installer\Lensing.nsi
+; Build: dotnet publish ... -o dist\app-1.1.13; make; makensis /DAPP_VERSION=1.1.13 /DAPP_VERSION4=1.1.13.0 installer\Lensing.nsi
 
 Unicode true
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.1.12"
+  !define APP_VERSION "1.1.13"
 !endif
 !ifndef APP_VERSION4
-  !define APP_VERSION4 "1.1.12.0"
+  !define APP_VERSION4 "1.1.13.0"
 !endif
 !define APPDIR "..\dist\app-${APP_VERSION}"
 

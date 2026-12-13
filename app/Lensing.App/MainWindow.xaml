@@ -36,7 +36,7 @@
                                        IsHitTestVisible="False" />
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="v1.1.12" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
+                    <TextBlock Text="v1.1.13" FontSize="11" Foreground="#9A9A9A" VerticalAlignment="Center"
                                Margin="10,0,0,0" />
                 </StackPanel>
             </ui:TitleBar.TrailingContent>
@@ -86,7 +86,9 @@
                     <Grid Grid.Column="1" Margin="8,0,10,0">
                         <TextBox x:Name="SearchBox" BorderThickness="0" Background="Transparent" FontSize="12"
                                  Foreground="{StaticResource InkBrush}" VerticalContentAlignment="Center"
-                                 FocusVisualStyle="{x:Null}" TextChanged="SearchBox_TextChanged" />
+                                 FocusVisualStyle="{x:Null}" TextChanged="SearchBox_TextChanged"
+                                 GotKeyboardFocus="SearchBox_FocusChanged"
+                                 LostKeyboardFocus="SearchBox_FocusChanged" />
                         <TextBlock x:Name="SearchHint" Text="搜索任务" FontSize="12" Foreground="#9A9A9A"
                                    VerticalAlignment="Center" IsHitTestVisible="False" />
                     </Grid>
