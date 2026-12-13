@@ -319,7 +319,7 @@ public sealed class ApiServer : IDisposable
             if (command.Length == 0)
                 return (200, Error("extractor not configured: install yt-dlp or set 'extractor' in Lensing.ini"));
             using var extractCts = new CancellationTokenSource(TimeSpan.FromSeconds(125));
-            var extracted = await Resolver.RunAsync(url, cookie, password, command, extractCts.Token);
+            var extracted = await Resolver.RunAsync(url, cookie, password, command, extractCts.Token, true);
             if (!extracted.Handled)
             {
                 if (extracted.Error.Length > 0) return (200, Error(extracted.Error));
@@ -354,6 +354,28 @@ public sealed class ApiServer : IDisposable
             return (200, FilesJson(extracted));
         }
 
+
+        if (path == "/api/netdisk-login")
+        {
+            // The browser extension syncs the user's own login state (cookies
+            // or an Aliyun access token) to the per-service vault. Localhost,
+            // extension-origin and token checks already ran above.
+            string service = GetParam(q, "service").Trim().ToLowerInvariant();
+            string value = NetdiskAccountsWindow.SanitizeCookie(GetParam(q, "value"));
+            if (value.Length == 0) return (400, Error("missing value"));
+            if (!PanServices.All.Any(s => s.Key == service))
+                return (400, Error("unknown service"));
+            App.Config.NetdiskCookies[service] = value;
+            try
+            {
+                App.Config.Save();
+            }
+            catch (Exception ex)
+            {
+                return (200, Error("save failed: " + ex.Message));
+            }
+            return (200, JsonSerializer.Serialize(new { ok = true, service }));
+        }
 
         if (path == "/api/download")
         {
@@ -494,7 +516,9 @@ public sealed class ApiServer : IDisposable
                 referer = f.Referer,
                 cookie = f.Cookie,
                 userAgent = f.UserAgent,
-                audio = f.AudioUrl
+                audio = f.AudioUrl,
+                pending = f.Pending,
+                cleanup = f.Cleanup
             }));
         }
         sb.Append("]}");

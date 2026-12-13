@@ -16,6 +16,8 @@ public sealed class TaskRequest
     public string ResolveUrl { get; set; } = "";
     public string ResolveCookie { get; set; } = "";
     public string Password { get; set; } = "";
+    public string Pending { get; set; } = "";
+    public string Cleanup { get; set; } = "";
     public string UserAgent { get; set; } = "";
     public List<string> Headers { get; set; } = new();
     public List<string> Mirrors { get; set; } = new();
@@ -127,6 +129,8 @@ public sealed class DownloadManager
             ResolveUrl = r.ResolveUrl,
             ResolveCookie = r.ResolveCookie,
             Password = r.Password,
+            Pending = r.Pending,
+            Cleanup = r.Cleanup,
             UserAgent = r.UserAgent,
             AudioUrl = r.AudioUrl,
             Force = r.Force,
@@ -271,6 +275,43 @@ public sealed class DownloadManager
         });
     }
 
+    private void ScheduleCleanup(TaskItem task)
+    {
+        string cleanup = task.Cleanup;
+        if (string.IsNullOrWhiteSpace(cleanup)) return;
+        string cookie = task.ResolveCookie;
+        if (string.IsNullOrWhiteSpace(cookie))
+        {
+            var pan = PanServices.Of(task.ResolveUrl);
+            if (pan != null && App.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
+                cookie = stored;
+        }
+        if (string.IsNullOrWhiteSpace(cookie)) return;
+        string command = Resolver.Command();
+        _ = Task.Run(async () =>
+        {
+            bool ok = false;
+            try
+            {
+                var done = await Resolver.RunCleanupAsync(command, cleanup, cookie);
+                ok = done.Handled;
+            }
+            catch (Exception ex)
+            {
+                App.Log("cleanup: " + ex.Message);
+            }
+            if (!ok) return;
+            Ui(() =>
+            {
+                if (task.Cleanup == cleanup)
+                {
+                    task.Cleanup = "";
+                    SaveNow();
+                }
+            });
+        });
+    }
+
     private void CleanupTemps(TaskItem task)
     {
         if (string.IsNullOrWhiteSpace(task.OutputPath)) return;
@@ -370,9 +411,32 @@ public sealed class DownloadManager
                             resolveCookie = stored;
                     }
                     string command = task.ViaExtractor ? Extractor.Command() : Resolver.Command();
-                    var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
-                        resolveCookie, task.Password, command, CancellationToken.None));
-                    match = MatchResolved(task, fresh);
+                    if (!task.ViaExtractor && !string.IsNullOrWhiteSpace(task.Pending))
+                    {
+                        // 阿里云盘的直链过期：同一份转存副本换新直链，不重复转存。
+                        var fresh = await Task.Run(() => Resolver.RunDirectAsync(command,
+                            task.Pending, task.Cleanup, task.Name, (long)task.Total,
+                            resolveCookie, CancellationToken.None));
+                        if (fresh.Files.Count > 0)
+                        {
+                            var d = fresh.Files[0];
+                            match = new ResolvedFile
+                            {
+                                Url = d.Url,
+                                Referer = d.Referer,
+                                Cookie = d.Cookie,
+                                UserAgent = d.UserAgent,
+                                Pending = task.Pending,
+                                Cleanup = d.Cleanup
+                            };
+                        }
+                    }
+                    else
+                    {
+                        var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
+                            resolveCookie, task.Password, command, CancellationToken.None, task.ViaExtractor));
+                        match = MatchResolved(task, fresh);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -385,6 +449,7 @@ public sealed class DownloadManager
                     if (!string.IsNullOrWhiteSpace(match.Cookie)) task.Cookie = match.Cookie;
                     if (!string.IsNullOrWhiteSpace(match.UserAgent)) task.UserAgent = match.UserAgent;
                     task.AudioUrl = match.AudioUrl;
+                    if (!string.IsNullOrWhiteSpace(match.Cleanup)) task.Cleanup = match.Cleanup;
                     task.Message = "直链已刷新，重新下载…";
                     Changed?.Invoke();
                     result = await RunEngineAsync(task, cfg, progress, cts.Token);
@@ -411,6 +476,7 @@ public sealed class DownloadManager
             task.Fraction = 1;
             task.Message = result.Note;
             TaskCompleted?.Invoke(task);
+            ScheduleCleanup(task);
         }
         else if (result.Cancelled)
         {

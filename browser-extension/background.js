@@ -606,6 +606,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return true;
   }
+  if (msg && msg.type === "tg-login-sync") {
+    (async () => {
+      try {
+        let value = String(msg.token || "").trim();
+        if (!value && msg.url) value = await cookieHeaderFor(msg.url);
+        if (!value) {
+          sendResponse({ ok: false, error: "no login state" });
+          return;
+        }
+        const res = await fetch(await apiUrl("/api/netdisk-login", [
+          ["service", msg.service],
+          ["value", value],
+        ]));
+        const data = await res.json().catch(() => ({}));
+        sendResponse({ ok: !!(data && data.ok), error: data && data.error });
+      } catch (e) {
+        // App not running: sync quietly next time.
+        sendResponse({ ok: false, error: e.message });
+      }
+    })();
+    return true;
+  }
   if (msg && msg.type === "tg-extract") {
     const url = msg.url || (sender.tab && sender.tab.url);
     if (!url) {
@@ -654,7 +676,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           });
           sendResponse({ ok: true, id: data.id });
         } catch (e) {
-          sendResponse({ ok: false, error: `提交失败：${e.message}（serve 是否在运行？）` });
+          sendResponse({ ok: false, error: `提交失败：${e.message}（Lensing 桌面程序是否在运行？）` });
         }
       })
       .catch((e) => sendResponse({ ok: false, error: e.message }));

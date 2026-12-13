@@ -5,6 +5,67 @@
   if (window.__tgPillLoaded) return;
   window.__tgPillLoaded = true;
 
+  // Hand the user's own login state to the desktop vault once per visit.
+  // Cookies (including HttpOnly) are read by the background script; Aliyun
+  // keeps an access_token in localStorage instead of a plain cookie.
+  const LOGIN_SERVICES = [
+    ["alipan.com", "aliyun"],
+    ["aliyundrive.com", "aliyun"],
+    ["pan.quark.cn", "quark"],
+    ["drive.quark.cn", "quark"],
+    ["drive.uc.cn", "uc"],
+    ["fast.uc.cn", "uc"],
+    ["123pan.com", "123pan"],
+    ["123684.com", "123pan"],
+    ["123865.com", "123pan"],
+    ["123912.com", "123pan"],
+    ["115.com", "115"],
+    ["pan.baidu.com", "baidu"],
+    ["pan.xunlei.com", "xunlei"],
+    ["yun.139.com", "139"],
+    ["cloud.189.cn", "tianyi"],
+  ];
+
+  function syncLogin() {
+    const host = location.hostname.toLowerCase();
+    const entry = LOGIN_SERVICES.find(
+      ([suffix]) => host === suffix || host.endsWith("." + suffix)
+    );
+    if (!entry) return;
+    const service = entry[1];
+    let token = "";
+    if (service === "aliyun") {
+      try {
+        const raw = localStorage.getItem("token");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          token = parsed.access_token ||
+            (parsed.token && parsed.token.access_token) || "";
+        }
+      } catch (e) {
+        token = "";
+      }
+    }
+    const key = "tg-login-" + service;
+    const marker = token || "cookie";
+    try {
+      if (sessionStorage.getItem(key) === marker) return;
+      sessionStorage.setItem(key, marker);
+      const pending = chrome.runtime.sendMessage({
+        type: "tg-login-sync",
+        service,
+        url: location.href,
+        token,
+      });
+      if (pending && pending.catch) pending.catch(() => {});
+    } catch (e) {
+      // Extension was reloaded and this old content script is orphaned.
+    }
+  }
+
+  setTimeout(syncLogin, 1800);
+  setTimeout(syncLogin, 7000);
+
   const MIN_W = 200;
   const MIN_H = 100;
   let host = null;
@@ -132,7 +193,10 @@
       if (r && r.ok) showNotice(`已交给 Lensing · 任务 #${r.id}`);
       else showNotice((r && r.error) || "提交失败：请确认 Lensing 已安装并可运行");
     } catch (e) {
-      showNotice("Lensing 未连接，请先运行 lensing serve");
+      const alive = !!(chrome && chrome.runtime && chrome.runtime.id);
+      showNotice(alive
+        ? "扩展未响应：到 edge://extensions 重新加载 Lensing，并确认桌面程序已启动"
+        : "扩展刚更新过：刷新本页后再点 Lensing");
     } finally {
       busy = false;
       btn.classList.remove("busy");

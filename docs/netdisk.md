@@ -58,7 +58,7 @@ GET /api/resolve?url=<分享链接>&cookie=...&password=...
 - Cookie 三种给法：GUI 高级选项（推荐，随任务 DPAPI 保存）、CLI `--cookie`、`resolvers/cookies.json` 或 `LENSING_RESOLVER_COOKIES` 指向的 JSON（`{"pan.quark.cn": "...", "drive.uc.cn": "..."}`，也认 `"quark"`/`"uc"` 两个键）。
 - Cookie 等同账号密码：不要提交仓库、不要贴聊天/截图；接口和签名会变，解析器坏了就更新 `resolve.py`。
 
-当前解析器接入状态（1.1.15）：**夸克 / UC 可用**（列表匿名、下载直链需登录 Cookie）；百度 / 阿里 / 115 / 123 / 迅雷 / 移动 / 天翼 / 蓝奏的域名识别、提取码、登录库和批量下载链路都已就绪，解析器逐家接入中，未接入时会明确提示「X 的解析器还没接入」。
+当前解析器接入状态（1.1.19）：**夸克 / UC / 123 云盘 / 阿里云盘可用**（列表匿名、下载需要你自己的登录态；登录库可由扩展自动同步）。阿里云盘网页已经不再直接返回分享文件的下载直链：Lensing 会在你勾选文件后把它转存到你的云盘、换出 CDN 直链再下载，下载完成自动删除转存副本。百度 / 115 / 迅雷 / 移动 / 天翼 / 蓝奏的域名识别、提取码、登录库和批量下载链路都已就绪，解析器逐家接入中，未接入时会明确提示「X 的解析器还没接入」。
 
 ## 插件协议 v1
 
@@ -69,7 +69,7 @@ Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作�
   "url": "https://pan.quark.cn/s/xxxx",
   "cookie": "SESS=...; ...",
   "password": "abcd",
-  "userAgent": "Lensing/1.1.14"
+  "userAgent": "Lensing/1.1.19"
 }
 ```
 
@@ -77,12 +77,14 @@ Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作�
 
 ```text
 OK
-FILE	<直链>	<文件名>	<字节数>	<Referer>	<Cookie>	<User-Agent>
-FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.1.14
+FILE	<直链>	<文件名>	<字节数>	<Referer>	<Cookie>	<User-Agent>	<音频直链>	<pending>	<cleanup>
+FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.1.19
 NOTE	可选说明
 ```
 
-- 只接受 `http(s)://` / `ftp(s)://` 直链；每行最多 7 个字段，字段里不能有 TAB/换行。
+- 只接受 `http(s)://` / `ftp(s)://` 直链；每行最多 10 个字段，字段里不能有 TAB/换行。
+- 第 8 字段是可选音频直链（视频/音频分离的站点），引擎会分别下载后合并。
+- 第 9 字段 `pending` 是“待换直链”标记（当前用于阿里云盘转存）；第 10 字段 `cleanup` 是下载完成后要清理的副本。带 `pending` 的文件由 App 在勾选后用 `op=direct` 请求解析器换出真实直链。
 - 文件名可为空（按 URL 推导）；大小未知填 0。
 - FILE 行里的 Referer/Cookie/User-Agent 会覆盖命令行传入的同名头（按文件生效）。
 - 不认识这个链接：只打印 `UNHANDLED`。
@@ -113,10 +115,9 @@ NOTE	可选说明
 
 ## 接下来还缺的（按优先级）
 
-1. **逐家接入剩余解析器**：123、蓝奏、阿里、115、百度、迅雷、移动、天翼；登录库与 GUI 已就绪，每家补一个 `resolve.py` 里的服务函数并实测。
-2. **登录态自动导入**：从浏览器直接导入 Cookie（而不是手贴），过期提示与一键刷新。
-3. **文件夹层级**：协议 v1 只有文件名，没有目录字段；要保留网盘文件夹结构需要给协议加字段。
-4. **扩展侧解析**：扩展目前只投递直链；可以在网页媒体旁边识别网盘分享页，转给 `/api/resolve`。
+1. **逐家接入剩余解析器**：115、百度、迅雷、移动、天翼、蓝奏；登录库与 GUI 已就绪，每家补一个 `resolve.py` 里的服务函数并实测。
+2. **文件夹层级**：协议 v1 只有文件名，没有目录字段；要保留网盘文件夹结构需要给协议加字段。
+3. **扩展侧解析**：扩展目前只投递直链；可以在网页媒体旁边识别网盘分享页，转给 `/api/resolve`。
 
 这些都可以在 resolver 协议不变的前提下逐步加。
 

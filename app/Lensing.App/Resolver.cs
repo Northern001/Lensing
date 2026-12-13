@@ -16,6 +16,10 @@ public sealed class ResolvedFile
     public string Cookie { get; set; } = "";
     public string UserAgent { get; set; } = "";
     public string AudioUrl { get; set; } = "";
+    /// <summary>服务商内部标记（如阿里云盘待转存文件），下载前再换直链。</summary>
+    public string Pending { get; set; } = "";
+    /// <summary>下载完成后要清理的转存副本（如 aliyun|drive|file）。</summary>
+    public string Cleanup { get; set; } = "";
 }
 
 public sealed class ResolveResult
@@ -82,8 +86,48 @@ public static class Resolver
         }
     }
 
-    public static async Task<ResolveResult> RunAsync(string url, string cookie, string password,
-        string command, CancellationToken ct)
+    public static Task<ResolveResult> RunAsync(string url, string cookie, string password,
+        string command, CancellationToken ct, bool useProxy = false)
+    {
+        return RunCoreAsync(command, new Dictionary<string, object?>
+        {
+            ["url"] = url,
+            ["cookie"] = cookie,
+            ["password"] = password,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, ct, useProxy);
+    }
+
+    /// <summary>网盘为“待转存”文件换出真正的下载直链（目前用于阿里云盘）。</summary>
+    public static Task<ResolveResult> RunDirectAsync(string command, string pending, string cleanup,
+        string fileName, long size, string cookie, CancellationToken ct)
+    {
+        return RunCoreAsync(command, new Dictionary<string, object?>
+        {
+            ["op"] = "direct",
+            ["pending"] = pending,
+            ["cleanup"] = cleanup,
+            ["name"] = fileName,
+            ["size"] = size,
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, ct, false);
+    }
+
+    /// <summary>删除下载完成后不再需要的转存副本；失败不影响任务状态。</summary>
+    public static Task<ResolveResult> RunCleanupAsync(string command, string cleanup, string cookie)
+    {
+        return RunCoreAsync(command, new Dictionary<string, object?>
+        {
+            ["op"] = "cleanup",
+            ["cleanup"] = cleanup,
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, CancellationToken.None, false);
+    }
+
+    private static async Task<ResolveResult> RunCoreAsync(string command, object request,
+        CancellationToken ct, bool useProxy)
     {
         var result = new ResolveResult();
         string cmd = (command ?? "").Trim();
@@ -105,13 +149,8 @@ public static class Resolver
             DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".json");
         try
         {
-            string payload = JsonSerializer.Serialize(new
-            {
-                url,
-                cookie,
-                password,
-                userAgent = "Lensing/" + App.Version
-            }, new JsonSerializerOptions { WriteIndented = true });
+            string payload = JsonSerializer.Serialize(request,
+                new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(input, payload, new UTF8Encoding(false));
         }
         catch (Exception ex)
@@ -123,7 +162,7 @@ public static class Resolver
         string output;
         try
         {
-            output = await ExecuteAsync(argv, input, ct);
+            output = await ExecuteAsync(argv, input, ct, useProxy);
         }
         catch (ResolverException ex)
         {
@@ -139,7 +178,7 @@ public static class Resolver
         return result;
     }
 
-    private static async Task<string> ExecuteAsync(List<string> argv, string input, CancellationToken ct)
+    private static async Task<string> ExecuteAsync(List<string> argv, string input, CancellationToken ct, bool useProxy)
     {
         var psi = new ProcessStartInfo
         {
@@ -156,7 +195,7 @@ public static class Resolver
         for (int i = 1; i < argv.Count; i++) psi.ArgumentList.Add(argv[i]);
         psi.ArgumentList.Add(input);
 
-        string proxy = (App.Config.Proxy ?? "").Trim();
+        string proxy = useProxy ? (App.Config.Proxy ?? "").Trim() : "";
         if (proxy.Length > 0)
         {
             psi.Environment["HTTP_PROXY"] = proxy;
@@ -259,12 +298,6 @@ public static class Resolver
             }
             if (fields[0] != "FILE") continue;
 
-            if (fields.Length < 2 || fields[1].Length == 0)
-            {
-                result.Error = "FILE 行缺少 URL";
-                result.Files.Clear();
-                return;
-            }
             if (result.Files.Count >= MaxFiles)
             {
                 result.Error = "解析器返回文件过多（>500）";
@@ -272,17 +305,26 @@ public static class Resolver
                 return;
             }
 
-            string fileUrl = fields[1];
+            string fileUrl = fields.Length > 1 ? fields[1] : "";
+            string pending = fields.Length > 8 ? fields[8] : "";
+            if (fileUrl.Length == 0 && pending.Length == 0)
+            {
+                result.Error = "FILE 行缺少 URL";
+                result.Files.Clear();
+                return;
+            }
             // The managed engine only handles http(s); an FTP direct link from
             // a resolver is a plugin/engine mismatch we should surface clearly.
-            if (!DownloadEngine.IsHttp(fileUrl))
+            // Pending files carry their real URL later and may use a share page
+            // as a placeholder.
+            if (fileUrl.Length > 0 && pending.Length == 0 && !DownloadEngine.IsHttp(fileUrl))
             {
                 result.Error = "解析器返回了不支持的 URL（GUI 仅支持 http/https）：" + fileUrl;
                 result.Files.Clear();
                 return;
             }
 
-            var file = new ResolvedFile { Url = fileUrl };
+            var file = new ResolvedFile { Url = fileUrl, Pending = pending };
             if (fields.Length > 2) file.FileName = fields[2];
             if (fields.Length > 3 && fields[3].Length > 0 &&
                 long.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out var size))
@@ -291,6 +333,7 @@ public static class Resolver
             if (fields.Length > 5) file.Cookie = fields[5];
             if (fields.Length > 6) file.UserAgent = fields[6];
             if (fields.Length > 7) file.AudioUrl = fields[7];
+            if (fields.Length > 9) file.Cleanup = fields[9];
             result.Files.Add(file);
         }
 

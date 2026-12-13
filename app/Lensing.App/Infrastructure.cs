@@ -309,6 +309,8 @@ public class TaskItem : INotifyPropertyChanged
     public string ResolveUrl { get; set; } = "";
     public string ResolveCookie { get; set; } = "";
     public string Password { get; set; } = "";
+    public string Pending { get; set; } = "";
+    public string Cleanup { get; set; } = "";
     public string UserAgent { get; set; } = "";
     public bool Force { get; set; }
     public int Threads { get; set; } = 8;
@@ -530,6 +532,7 @@ public static class TaskStore
                     Cookie = Secret.Unprotect(d.CookieSecret), AudioUrl = d.AudioUrl ?? "",
                     ResolveUrl = d.ResolveUrl ?? "", ResolveCookie = Secret.Unprotect(d.ResolveCookieSecret),
                     Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
+                    Pending = d.Pending ?? "", Cleanup = d.Cleanup ?? "",
                     Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
                     Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
                     ViaExtractor = d.ViaExtractor,
@@ -639,6 +642,7 @@ public static class TaskStore
             CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
             ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
             PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
+            Pending = t.Pending, Cleanup = t.Cleanup,
             Threads = t.Threads, ChunkKiB = t.ChunkKiB,
             Mirrors = t.Mirrors, Posts = t.Posts, State = t.State, Done = t.Done, Total = t.Total,
             OutputPath = t.OutputPath, Message = t.Message, Sha256 = t.Sha256
@@ -663,6 +667,8 @@ public static class TaskStore
         public string? ResolveCookieSecret { get; set; }
         public string? PasswordSecret { get; set; }
         public string? UserAgent { get; set; }
+        public string? Pending { get; set; }
+        public string? Cleanup { get; set; }
         public bool Force { get; set; }
         public bool ViaExtractor { get; set; }
         public int Threads { get; set; }

@@ -387,7 +387,7 @@ public partial class AddWindow : Window
         try
         {
             _resolveCts = new CancellationTokenSource();
-            result = await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token);
+            result = await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token, viaExtractor);
         }
         catch (Exception ex)
         {
@@ -439,6 +439,35 @@ public partial class AddWindow : Window
             return;
         }
 
+        // 阿里云盘的分享不再提供直接下载：勾选后逐个转存到自己云盘并换直链。
+        if (chosen.Any(f => f.Pending.Length > 0))
+        {
+            SetBusy(true);
+            try
+            {
+                foreach (var file in chosen.Where(f => f.Pending.Length > 0))
+                {
+                    var direct = await Resolver.RunDirectAsync(command, file.Pending, "",
+                        file.FileName, file.Size, serviceCookie, CancellationToken.None);
+                    if (!direct.Handled || direct.Files.Count == 0)
+                    {
+                        ShowError("转存失败：" + (string.IsNullOrWhiteSpace(direct.Error)
+                            ? "解析器没有返回下载直链" : direct.Error));
+                        return;
+                    }
+                    var resolved = direct.Files[0];
+                    file.Url = resolved.Url;
+                    if (!string.IsNullOrWhiteSpace(resolved.Referer)) file.Referer = resolved.Referer;
+                    file.Cleanup = resolved.Cleanup;
+                    file.Cookie = resolved.Cookie;
+                }
+            }
+            finally
+            {
+                if (IsLoaded) SetBusy(false);
+            }
+        }
+
         _requests = new List<TaskRequest>();
         foreach (var file in chosen)
         {
@@ -458,7 +487,9 @@ public partial class AddWindow : Window
                 ViaExtractor = viaExtractor,
                 ResolveUrl = share,
                 ResolveCookie = serviceCookie,
-                Password = password
+                Password = password,
+                Pending = file.Pending,
+                Cleanup = file.Cleanup
             });
         }
         DialogResult = true;
