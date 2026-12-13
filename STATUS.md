@@ -4,7 +4,7 @@
 
 ## 快照
 
-- 版本：**1.1.19**（2026-12-13 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.20**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
@@ -16,6 +16,7 @@
 
 ## 已完成（简）
 
+- 1.1.20（2026-12-14，UI 细节）：①图标按钮（更多操作/打开所在文件夹/设置）的 ToolTip 继承了 `Segoe Fluent Icons`，中文提示全变 □；新增全局 ToolTip 样式（界面字体、12px、白底浅边框圆角卡片）。②搜索框用主题 TextBox 模板，聚焦时出现粗蓝色下划线并与圆角外框错位；改为无边框文本宿主 + 外层圆角卡片，悬停/聚焦仅改变 1px 边框色（浅灰/浅蓝），光标与选区用主题色。实测：聚焦搜索框为干净浅蓝圆角边框，无粗下划线；任务列表搜索过滤正常。
 - 1.1.19（2026-12-13，登录同步 + 阿里云盘）：①扩展浮动条在 alipan.com / 夸克 / UC / 123 等站点自动把阿里云 `localStorage.token` 或当前站点 Cookie 交给 `/api/netdisk-login`，DPAPI 存入登录库；②阿里云盘分享改为勾选后逐个转存到用户云盘、换 CDN 直链下载，完成后自动删除转存副本，403 复用同一副本刷新直链；access_token 过期会自动用 refresh_token 续期（无需重新登录）；协议新增 `pending`/`cleanup` 字段与 `op=direct|cleanup`；③解析器不再继承全局代理（仅提取器/yt-dlp 使用代理）；④扩展浮条过期提示改为重新加载扩展并刷新本页。实测：Wonder3D 官方分享 `T4rLUNAVq6V` 的 `model_index.json` 524 B 经 GUI 转存→下载→哈希 `be5d4974…` 一致→云盘根目录清理为 0 项；开发构建与安装版各跑一遍，安装版 `/api/ping` 报 1.1.19、登录库同步后 `/api/resolve` 返回 6 个 pending 文件。
 - 1.1.18（2026-12-13，扩展外部提取）：①`/api/extract` 新增 `add=1`，解析后直接批量建任务并返回 ids，任务带 `ViaExtractor`（403 重提取）；②扩展浮动条在 YouTube/youtu.be/X/Twitter/Instagram/TikTok/Vimeo/Facebook/Twitch 页面无普通媒体时自动调用外部提取器建任务；新增 `tg-extract` 消息、自动带 Cookie、失败拉起桌面程序。实测 API add=1 在 YouTube「Me at the zoo」建任务并完成 744,412 B（自动改名）。
 - 1.1.17（2026-12-13，通用外部提取器）：①新建下载新增「外部提取器」勾选，YouTube/youtu.be/X/Twitter/Instagram/TikTok/Vimeo/Facebook/Twitch 自动勾选；设置→连接新增提取器命令（留空自动查找 `extractors\ytdlp.py|extract.exe`）。②内置 `extractors\ytdlp.py`：`yt-dlp -J` 选最佳组合或视频+音频，FILE 第 8 字段带音频直链；引擎下载双轨后 ffmpeg 合并。③`/api/extract`（只认本机配置）；403 自动重提取；配置代理传给提取器/yt-dlp。④修复解析任务不用文件列表名落盘（YouTube 曾存成 videoplayback.mp4）。实测：YouTube「Me at the zoo」19s 下载 744,412 B，ffprobe 显示 h264+aac，文件名正确；GUI 自动勾选/选择器/合并通过。
