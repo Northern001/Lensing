@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [1.1.18] - 2026-12-13
+
+**浏览器扩展里点 Lensing 也能直接下 YouTube。**
+
+### Added
+
+- `/api/extract` 新增 `add=1`：解析后直接按文件批量建任务，返回 `ids`；任务标记 `ViaExtractor`，403 时会重新提取。
+- 扩展浮动条：在 YouTube、youtu.be、X/Twitter、Instagram、TikTok、Vimeo、Facebook、Twitch 页面没有嗅探到普通媒体时，点 Lensing 会自动调用本机外部提取器并建任务，不再只提示“还没抓到媒体”。
+- 扩展新增 `tg-extract` 消息（页面 URL → `/api/extract?add=1`），自动带当前站点 Cookie 并在失败时拉起桌面程序。
+
 ## [1.1.17] - 2026-12-13
 
 **通用外部提取器：YouTube / X 等签名站点交给 yt-dlp。**

@@ -213,6 +213,57 @@ async function sendDownload(url, options = {}) {
 // headers/cookies the browser has. The takeover path probes first so that a
 // private page answering 404 to anonymous requests (GitHub settings routes do
 // this) keeps the browser download instead of losing it.
+const EXTRACTOR_HOSTS = [
+  "youtube.com", "youtu.be", "x.com", "twitter.com", "instagram.com",
+  "tiktok.com", "vimeo.com", "facebook.com", "twitch.tv",
+];
+
+function isExtractorPage(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return EXTRACTOR_HOSTS.some(
+      (suffix) => host === suffix || host.endsWith("." + suffix)
+    );
+  } catch (e) {
+    return false;
+  }
+}
+
+// Hands the page URL to the local external extractor (yt-dlp wrapper) and
+// lets the desktop app create the task directly. Used by the floating pill on
+// YouTube/X and by the popup when no plain media was sniffed.
+async function extractPage(url) {
+  const params = [["url", url], ["add", "1"]];
+  const cookie = await cookieHeaderFor(url);
+  if (cookie) params.push(["cookie", cookie]);
+  let res;
+  try {
+    res = await fetch(await apiUrl("/api/extract", params));
+  } catch (e) {
+    const up = await ensureApp();
+    if (!(up && up.ok)) {
+      throw new Error(up && up.error ? `Lensing 未运行（${up.error}）` : "Lensing 未运行");
+    }
+    try {
+      res = await fetch(await apiUrl("/api/extract", params));
+    } catch (e2) {
+      throw new Error("Lensing 已启动但连接失败（检查端口与令牌设置）");
+    }
+  }
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("API 令牌不匹配（扩展与桌面程序要填一样的令牌）");
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || "外部提取失败");
+  if (!Array.isArray(data.ids) || data.ids.length === 0) {
+    throw new Error("外部提取器没有创建任务");
+  }
+  updateBadge();
+  notify("已交给 Lensing", `外部提取任务 #${data.ids[0]} · 进度见工具栏角标`);
+  return data;
+}
+
 async function probeRemote(url, options = {}) {
   const params = [["url", url]];
   if (options.referer) params.push(["header", "Referer: " + options.referer]);
@@ -555,6 +606,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return true;
   }
+  if (msg && msg.type === "tg-extract") {
+    const url = msg.url || (sender.tab && sender.tab.url);
+    if (!url) {
+      sendResponse({ ok: false, error: "没有页面地址" });
+      return false;
+    }
+    extractPage(url)
+      .then((data) => sendResponse({ ok: true, id: data.ids[0] }))
+      .catch((e) => sendResponse({ ok: false, error: e.message }));
+    return true;
+  }
   if (msg && msg.type === "tg-panel") {
     const tabId = sender && sender.tab ? sender.tab.id : -1;
     mediaReady
@@ -562,6 +624,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const m = tabMedia.get(tabId);
         const best = m ? pickBestMedia([...m.values()]) : null;
         if (!best) {
+          const pageUrl = sender.tab && sender.tab.url;
+          if (pageUrl && isExtractorPage(pageUrl)) {
+            try {
+              const data = await extractPage(pageUrl);
+              sendResponse({ ok: true, id: data.ids[0] });
+            } catch (e) {
+              sendResponse({ ok: false, error: `外部提取失败：${e.message}` });
+            }
+            return;
+          }
           sendResponse({ ok: false, error: "还没抓到可下载的媒体，先播放一下视频再点" });
           return;
         }

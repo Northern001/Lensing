@@ -325,6 +325,32 @@ public sealed class ApiServer : IDisposable
                 if (extracted.Error.Length > 0) return (200, Error(extracted.Error));
                 return (200, "{\"ok\":false,\"unhandled\":true}");
             }
+            if (Truthy(GetParam(q, "add")))
+            {
+                var ids = new List<int>();
+                foreach (var f in extracted.Files)
+                {
+                    var task = _manager.Add(new TaskRequest
+                    {
+                        Url = f.Url,
+                        Dir = cfg.Dir,
+                        Name = DownloadEngine.CleanFileName(f.FileName),
+                        Referer = f.Referer,
+                        Cookie = string.IsNullOrWhiteSpace(f.Cookie) ? cookie : f.Cookie,
+                        UserAgent = f.UserAgent,
+                        AudioUrl = f.AudioUrl,
+                        Threads = cfg.Threads,
+                        IsApi = true,
+                        ViaExtractor = true,
+                        Start = true,
+                        ResolveUrl = url,
+                        ResolveCookie = cookie,
+                        Password = password
+                    });
+                    if (task != null) ids.Add(task.Id);
+                }
+                return (200, JsonSerializer.Serialize(new { ok = true, ids }));
+            }
             return (200, FilesJson(extracted));
         }
 

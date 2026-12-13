@@ -9,9 +9,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>lensing-gui</AssemblyName>
     <RootNamespace>Lensing.App</RootNamespace>
-    <Version>1.1.17</Version>
-    <FileVersion>1.1.17.0</FileVersion>
-    <AssemblyVersion>1.1.17.0</AssemblyVersion>
+    <Version>1.1.18</Version>
+    <FileVersion>1.1.18.0</FileVersion>
+    <AssemblyVersion>1.1.18.0</AssemblyVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <InvariantGlobalization>false</InvariantGlobalization>
