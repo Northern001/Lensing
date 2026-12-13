@@ -207,9 +207,9 @@
 
 - [x] 外部解析器协议 v1（JSON 输入；`OK`/`UNHANDLED`/`ERROR` + `FILE` 行）；CLI `resolve` 子命令与 `--resolve`/`--resolve-only`/`--resolver`/`--password`；测试 53→54
 - [x] 文档 `docs/netdisk.md`、模板 `resolvers/example.py`（云析方法抽象与 AGPL 边界）
-- [ ] GUI 新建下载：Cookie/提取码输入；Cookie 随任务 DPAPI 加密持久化
-- [ ] API `/api/resolve`（只使用 ini 配置的解析器，禁止请求方传命令）
-- [ ] 解析结果的文件夹勾选与批量建任务；下载中 403 自动重解析
+- [x] GUI 新建下载：Cookie/提取码输入；Cookie、分享来源与提取码随任务 DPAPI 加密持久化（1.1.14）
+- [x] API `/api/resolve`（只使用 ini/自动发现的解析器，禁止请求方传命令；1.1.14）
+- [x] 解析结果文件勾选与批量建任务；下载中 403 自动重解析一次（1.1.14）
 - [ ] 至少一个真实网盘的独立 resolver（夸克/UC 优先；百度账号风控风险，最后做）
 
 ## 1.1（已完成：桌面端 C# / WPF 重写）
@@ -227,6 +227,7 @@
 - [ ] `TransferService` 与命名管道 JSON-RPC；GUI/CLI 都变成客户端；每任务限速/优先级与速度曲线
 - [ ] SQLite 任务库（JSON/`.tasks` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
 - [ ] GUI 新建下载的 Cookie/提取码与 resolver（禁止请求方传命令）、解析结果批量建任务
+  - 1.1.14 已完成 GUI 侧（提取码、文件勾选、403 重解析、`/api/resolve`）
 - [ ] 安装包代码签名路径（SignPath/Certum）、SBOM、winget 清单
 - [ ] 验收：GUI 与独立 serve 共享任务、崩溃注入可恢复、54 个 CLI E2E + 新 C# 单测全绿
 

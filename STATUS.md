@@ -1,10 +1,10 @@
 # Lensing 当前状态与交接（STATUS）
 
-> 更新：2026-12-12。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
+> 更新：2026-12-13。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
 ## 快照
 
-- 版本：**1.1.13**（2026-12-13 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.14**（2026-12-13 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
@@ -16,6 +16,7 @@
 
 ## 已完成（简）
 
+- 1.1.14（2026-12-13，网盘解析接入 GUI）：①`Resolver.cs` 在 C# 侧重实现协议 v1（JSON 输入文件、stdout 解析、120 s 超时/4 MiB/500 文件上限、自动发现 `resolvers\resolve.exe|.py`）；②新建下载新增「网盘分享链接」勾选与提取码：常见网盘域名自动勾选、`?pwd=` 自动填；开始下载时异步解析，弹出 `ResolveWindow` 文件勾选（全选/已选大小/平滑滚动），按所选文件批量建任务，每文件应用解析器给的直链/Referer/Cookie/UA；③任务新增 `ResolveUrl`/`ResolveCookie`/`Password`/`UserAgent`，Cookie 与提取码 DPAPI 持久化，403 时自动重解析并按文件名匹配新直链重试一次；④`/api/resolve`（只使用 ini/自动发现命令，请求方不能传命令）；⑤设置 → 连接新增解析器命令；⑥探测请求改用任务 UA；⑦E2E：fake resolver 两文件（含 per-file Cookie/UA）下载哈希与大小一致、API resolve ok/error/unhandled、403→重解析→完成（解析器调用 2 次）、自动勾选与提取码回填实测。
 - 1.1.13（2026-12-13，搜索框光标修复）：搜索框聚焦时 `SearchHint` 与光标重叠；改为聚焦隐藏提示、失焦且为空时恢复（`SearchBox_FocusChanged` + `UpdateSearchHint`）。
 - 1.1.12（2026-12-13，滚动条统一）：①细滚动条样式移到 App.xaml 并作为全局隐式 ScrollBar 样式，设置/新建下载/主列表一致；②新增 `ScrollSmoother` 共享类（滚轮约 200 ms 缓出、点轨道平滑翻屏、拖滑块不变），设置与新建下载都接入；③新建下载收起时的滚动回卷改用共享器；④两个对话框实测滚动都有中间帧。
 - 1.1.11（2026-12-13，折叠缓存）：①收起时长 240→160 ms；②展开/收起期间给 `AdvPanel` 加 `BitmapCache`，折叠按缓存位图裁切，减少逐帧重绘，结束清除保持原生文字；③滚动状态下收起仍平滑回卷；④实测 120→0 约 200 ms，折叠有明显中间帧。

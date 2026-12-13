@@ -244,7 +244,7 @@ public sealed class ApiServer : IDisposable
             {
                 ok = true,
                 name = "Lensing",
-                version = "1.1.13",
+                version = App.Version,
                 tasks = _manager.Snapshot().Count
             }));
         }
@@ -271,6 +271,51 @@ public sealed class ApiServer : IDisposable
             {
                 ok = true, status = probe.Status, size = probe.Size, range = probe.Range
             }));
+        }
+
+        if (path == "/api/resolve")
+        {
+            // The resolver command is only ever taken from Lensing.ini (or
+            // auto-discovery next to the executable); requesters cannot supply
+            // a program, so the API cannot be turned into a command launcher.
+            string url = GetParam(q, "url");
+            if (!DownloadEngine.IsHttp(url))
+                return (400, Error("missing or invalid url"));
+            if (url.Length > 8192 || url.Contains('\0'))
+                return (400, Error("invalid url"));
+            string cookie = SanitizeHeaderValue(GetParam(q, "cookie"));
+            string password = SanitizeHeaderValue(GetParam(q, "password"));
+            string command = Resolver.Command();
+            if (command.Length == 0)
+                return (200, Error("resolver not configured: set 'resolver' in Lensing.ini"));
+            using var resolveCts = new CancellationTokenSource(TimeSpan.FromSeconds(125));
+            var resolved = await Resolver.RunAsync(url, cookie, password, command, resolveCts.Token);
+            if (!resolved.Handled)
+            {
+                if (resolved.Error.Length > 0) return (200, Error(resolved.Error));
+                return (200, "{\"ok\":false,\"unhandled\":true}");
+            }
+
+            var sb = new StringBuilder("{\"ok\":true");
+            if (!string.IsNullOrEmpty(resolved.Note))
+                sb.Append(",\"note\":").Append(JsonSerializer.Serialize(resolved.Note));
+            sb.Append(",\"files\":[");
+            for (int i = 0; i < resolved.Files.Count; i++)
+            {
+                if (i > 0) sb.Append(',');
+                var f = resolved.Files[i];
+                sb.Append(JsonSerializer.Serialize(new
+                {
+                    url = f.Url,
+                    name = f.FileName,
+                    size = f.Size,
+                    referer = f.Referer,
+                    cookie = f.Cookie,
+                    userAgent = f.UserAgent
+                }));
+            }
+            sb.Append("]}");
+            return (200, sb.ToString());
         }
 
         if (path == "/api/download")

@@ -13,6 +13,10 @@ public sealed class TaskRequest
     public string Name { get; set; } = "";
     public string Referer { get; set; } = "";
     public string Cookie { get; set; } = "";
+    public string ResolveUrl { get; set; } = "";
+    public string ResolveCookie { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string UserAgent { get; set; } = "";
     public List<string> Headers { get; set; } = new();
     public List<string> Mirrors { get; set; } = new();
     public string AudioUrl { get; set; } = "";
@@ -119,6 +123,10 @@ public sealed class DownloadManager
             Dir = string.IsNullOrWhiteSpace(r.Dir) ? cfg.Dir : r.Dir,
             Referer = r.Referer,
             Cookie = r.Cookie,
+            ResolveUrl = r.ResolveUrl,
+            ResolveCookie = r.ResolveCookie,
+            Password = r.Password,
+            UserAgent = r.UserAgent,
             AudioUrl = r.AudioUrl,
             Force = r.Force,
             Threads = r.Threads > 0 ? Math.Clamp(r.Threads, 1, 32) : Math.Clamp(cfg.Threads, 1, 32),
@@ -337,36 +345,39 @@ public sealed class DownloadManager
                 task.Message = p.Note;
         });
 
-        var options = new DownloadOptions
-        {
-            Url = task.Url,
-            OutputPath = task.OutputPath,
-            Dir = task.Dir,
-            Threads = task.Threads,
-            ChunkKiB = task.ChunkKiB,
-            Retries = 5,
-            LimitBytesPerSec = Math.Max(0, cfg.LimitKiB) * 1024,
-            Proxy = cfg.Proxy,
-            Force = task.Force,
-            Headers = new List<string>(task.Headers),
-            Cookie = task.Cookie,
-            Referer = task.Referer,
-            Mirrors = new List<string>(task.Mirrors),
-            AudioUrl = task.AudioUrl
-        };
-
         DownloadResult result;
         try
         {
-            result = await Task.Run(() => _engine.DownloadAsync(options, progress, cts.Token));
-        }
-        catch (OperationCanceledException)
-        {
-            result = new DownloadResult { Cancelled = true, ExitCode = 6, Error = "已取消" };
-        }
-        catch (Exception ex)
-        {
-            result = new DownloadResult { Ok = false, ExitCode = 1, Error = ex.Message };
+            result = await RunEngineAsync(task, cfg, progress, cts.Token);
+            if (!result.Ok && !result.Cancelled && !cts.IsCancellationRequested &&
+                result.Error.Contains("403", StringComparison.Ordinal) &&
+                !string.IsNullOrWhiteSpace(task.ResolveUrl) &&
+                !string.Equals(task.ResolveUrl, task.Url, StringComparison.OrdinalIgnoreCase))
+            {
+                task.Message = "直链已失效，正在重新解析…";
+                Changed?.Invoke();
+                ResolvedFile? match = null;
+                try
+                {
+                    var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
+                        task.ResolveCookie, task.Password, Resolver.Command(), CancellationToken.None));
+                    match = MatchResolved(task, fresh);
+                }
+                catch (Exception ex)
+                {
+                    App.Log("re-resolve: " + ex.Message);
+                }
+                if (match != null && !cts.IsCancellationRequested)
+                {
+                    task.Url = match.Url;
+                    if (!string.IsNullOrWhiteSpace(match.Referer)) task.Referer = match.Referer;
+                    if (!string.IsNullOrWhiteSpace(match.Cookie)) task.Cookie = match.Cookie;
+                    if (!string.IsNullOrWhiteSpace(match.UserAgent)) task.UserAgent = match.UserAgent;
+                    task.Message = "直链已刷新，重新下载…";
+                    Changed?.Invoke();
+                    result = await RunEngineAsync(task, cfg, progress, cts.Token);
+                }
+            }
         }
         finally
         {
@@ -412,6 +423,75 @@ public sealed class DownloadManager
         SaveNow();
         Changed?.Invoke();
         Pump();
+    }
+
+    private async Task<DownloadResult> RunEngineAsync(TaskItem task, Settings cfg,
+        IProgress<DownloadProgress> progress, CancellationToken ct)
+    {
+        var options = new DownloadOptions
+        {
+            Url = task.Url,
+            OutputPath = task.OutputPath,
+            Dir = task.Dir,
+            Threads = task.Threads,
+            ChunkKiB = task.ChunkKiB,
+            Retries = 5,
+            LimitBytesPerSec = Math.Max(0, cfg.LimitKiB) * 1024,
+            Proxy = cfg.Proxy,
+            Force = task.Force,
+            Headers = new List<string>(task.Headers),
+            Cookie = task.Cookie,
+            Referer = task.Referer,
+            Mirrors = new List<string>(task.Mirrors),
+            AudioUrl = task.AudioUrl,
+            UserAgent = string.IsNullOrWhiteSpace(task.UserAgent)
+                ? DownloadOptions.DefaultUserAgent : task.UserAgent
+        };
+        try
+        {
+            return await Task.Run(() => _engine.DownloadAsync(options, progress, ct));
+        }
+        catch (OperationCanceledException)
+        {
+            return new DownloadResult { Cancelled = true, ExitCode = 6, Error = "已取消" };
+        }
+        catch (Exception ex)
+        {
+            return new DownloadResult { Ok = false, ExitCode = 1, Error = ex.Message };
+        }
+    }
+
+    private static ResolvedFile? MatchResolved(TaskItem task, ResolveResult fresh)
+    {
+        if (!fresh.Handled || fresh.Files.Count == 0) return null;
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(task.Name)) candidates.Add(task.Name);
+        if (!string.IsNullOrWhiteSpace(task.OutputPath)) candidates.Add(Path.GetFileName(task.OutputPath));
+        foreach (var candidate in candidates)
+        {
+            string key = MatchKey(candidate);
+            if (key.Length == 0) continue;
+            foreach (var file in fresh.Files)
+            {
+                if (MatchKey(file.FileName) == key) return file;
+            }
+        }
+        return fresh.Files.Count == 1 ? fresh.Files[0] : null;
+    }
+
+    private static string MatchKey(string name)
+    {
+        string clean = DownloadEngine.CleanFileName(name ?? "");
+        if (clean.Length == 0) return "";
+        string stem = Path.GetFileNameWithoutExtension(clean);
+        string ext = Path.GetExtension(clean);
+        int open = stem.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open > 0 && stem.EndsWith(")", StringComparison.Ordinal))
+        {
+            string inner = stem.Substring(open + 2, stem.Length - open - 3);
+            if (inner.Length > 0 && inner.All(char.IsDigit)) stem = stem.Substring(0, open);
+        }
+        return stem + ext;
     }
 
     private void SaveSoon()

@@ -21,6 +21,7 @@ public partial class SettingsWindow : Window
         ConcurrentBox.Text = Math.Clamp(settings.MaxConcurrent, 1, 8).ToString();
         LimitBox.Text = Math.Max(0, settings.LimitKiB).ToString();
         ProxyBox.Text = settings.Proxy;
+        ResolverBox.Text = settings.Resolver;
         ApiCheck.IsChecked = settings.ApiEnabled;
         PortBox.Text = settings.Port.ToString();
         TokenBox.Text = settings.ApiToken;
@@ -101,6 +102,7 @@ public partial class SettingsWindow : Window
         Settings.MaxConcurrent = concurrent;
         Settings.LimitKiB = limit;
         Settings.Proxy = proxy;
+        Settings.Resolver = ResolverBox.Text.Trim();
         Settings.ApiEnabled = ApiCheck.IsChecked == true;
         Settings.Port = port;
         Settings.ApiToken = TokenBox.Text.Trim();

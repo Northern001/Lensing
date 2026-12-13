@@ -6,7 +6,7 @@ Lensing 的核心是“拿到直链后多连接切片下载”。网盘分享链
 - 你可以在 Python 里研究、修改、替换解析逻辑，不用重编 Lensing；
 - 云析（YunX）是 **AGPL-3.0**，可以读它的公开行为来学习，但**不要抄它的源码**进这个 MIT 项目；要么自己独立实现，要么把你的解析器作为单独程序放在 `resolvers/` 里由 Lensing 调用。
 
-当前状态（2026-12-12）：CLI 已有 `--resolve` / `--resolve-only` / `--resolver` / `--password` 和 `resolve` 子命令；GUI/API/扩展还没接入解析器，先把 CLI 当实验台。
+当前状态（2026-12-13，1.1.14）：CLI 有 `--resolve` / `--resolve-only` / `--resolver` / `--password` 和 `resolve` 子命令；桌面 GUI 已接入——粘贴分享链接会自动勾选「网盘分享链接」，解析后弹出文件勾选列表再批量建任务，提取码从 `?pwd=` 自动填；本地 API 有 `/api/resolve`（只使用本机配置的解析器）。下载中 403 会自动重解析一次。
 
 ## 用法
 
@@ -27,6 +27,28 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve ^
 
 `--cookie` 会原样传给解析器；解析器也可以自己从环境变量 `LENSING_RESOLVER_COOKIES` 指向的私有 JSON 读取多站点 Cookie，避免把 Cookie 写进命令历史。
 
+### 桌面 GUI（1.1.14+）
+
+1. 把解析器放到程序目录的 `resolvers\resolve.py`（或 `resolve.exe`），也可以在 设置 → 连接 → 网盘解析器命令 里填 `py -3 D:\path\resolve.py`。
+2. 新建下载里粘贴分享链接；识别到常见网盘域名会自动勾选「网盘分享链接」，并尝试从 `?pwd=` 填提取码。
+3. 需要登录态的站点，在「高级选项 → Cookie」填浏览器里的 Cookie（只存本机，任务持久化时用 DPAPI 加密）。
+4. 点「开始下载」，解析完成后在文件列表里勾选需要的文件，再「添加 N 个任务」。
+5. 直链过期导致 403 时，GUI 会自动重跑解析器、按文件名匹配新直链并重试一次。
+
+### 本地 API
+
+```text
+GET /api/resolve?url=<分享链接>&cookie=...&password=...
+```
+
+只使用 `Lensing.ini` 的 `resolver=`（或程序目录 `resolvers` 的自动发现），不接受请求方传命令。返回：
+
+```json
+{"ok":true,"note":"...","files":[{"url":"https://...","name":"a.mp4","size":123,"referer":"...","cookie":"...","userAgent":"..."}]}
+```
+
+不认识的链接返回 `{"ok":false,"unhandled":true}`；失败返回 `{"ok":false,"error":"..."}`。Host/Origin/token 校验与其它接口相同。
+
 ## 插件协议 v1
 
 Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作为唯一参数：
@@ -36,7 +58,7 @@ Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作�
   "url": "https://pan.quark.cn/s/xxxx",
   "cookie": "SESS=...; ...",
   "password": "abcd",
-  "userAgent": "Lensing/1.1.13"
+  "userAgent": "Lensing/1.1.14"
 }
 ```
 
@@ -45,7 +67,7 @@ Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作�
 ```text
 OK
 FILE	<直链>	<文件名>	<字节数>	<Referer>	<Cookie>	<User-Agent>
-FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.1.13
+FILE	https://cdn.example.com/a.mp4	a.mp4	104857600	https://pan.quark.cn/	SESS=...	Lensing/1.1.14
 NOTE	可选说明
 ```
 
@@ -80,11 +102,10 @@ NOTE	可选说明
 
 ## 接下来还缺的（按优先级）
 
-1. **GUI 的 Cookie/提取码输入**：现在新建下载对话框只有 Referer，没有 Cookie；网盘任务在 GUI 里还没法直接带登录态。
-2. **API `/api/resolve`**：让扩展/未来的 GUI 把分享链接交给本机解析器；出于安全，只能使用 ini 里配置好的解析器，不能让请求方传任意命令。
-3. **文件夹选择**：解析结果可能几十个文件，需要一个勾选列表再批量建任务。
-4. **登录态管理**：扫码/浏览器 Cookie 导入，按站点保存（DPAPI 加密），过期提示。
-5. **失败重解析**：下载中途 403 时自动重新调用解析器换新直链。
+1. **至少一个真实网盘的独立 resolver**（夸克/UC 优先）：协议和 GUI/API 都已就位，缺真正的服务调用实现；网盘接口常变，解析器是消耗品。
+2. **登录态管理**：扫码/浏览器 Cookie 导入，按站点保存（DPAPI 加密），过期提示；现在要在高级选项里手动贴 Cookie。
+3. **文件夹层级**：协议 v1 只有文件名，没有目录字段；要保留网盘文件夹结构需要给协议加字段。
+4. **扩展侧解析**：扩展目前只投递直链；可以在网页媒体旁边识别网盘分享页，转给 `/api/resolve`。
 
 这些都可以在 resolver 协议不变的前提下逐步加。
 

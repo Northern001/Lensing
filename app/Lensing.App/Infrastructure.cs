@@ -130,6 +130,7 @@ public class Settings
     public string OnComplete { get; set; } = "";
     public string Lang { get; set; } = "auto";
     public int UiScale { get; set; }
+    public string Resolver { get; set; } = "";
     public double WinX { get; set; }
     public double WinY { get; set; }
     public double WinW { get; set; }
@@ -175,6 +176,7 @@ public class Settings
         s.OnComplete = Get("onComplete", "");
         s.Lang = Get("lang", "auto");
         s.UiScale = GetInt("uiScale", 0);
+        s.Resolver = Get("resolver", "");
         s.WinX = GetDouble("winX", 0);
         s.WinY = GetDouble("winY", 0);
         s.WinW = GetDouble("winW", 0);
@@ -201,6 +203,7 @@ public class Settings
             ["onComplete"] = OnComplete,
             ["lang"] = Lang,
             ["uiScale"] = UiScale.ToString(),
+            ["resolver"] = Resolver,
             ["winX"] = WinX.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["winY"] = WinY.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["winW"] = WinW.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -273,6 +276,10 @@ public class TaskItem : INotifyPropertyChanged
     public string Referer { get; set; } = "";
     public string Cookie { get; set; } = "";
     public string AudioUrl { get; set; } = "";
+    public string ResolveUrl { get; set; } = "";
+    public string ResolveCookie { get; set; } = "";
+    public string Password { get; set; } = "";
+    public string UserAgent { get; set; } = "";
     public bool Force { get; set; }
     public int Threads { get; set; } = 8;
     public int ChunkKiB { get; set; }
@@ -490,6 +497,8 @@ public static class TaskStore
                 {
                     Id = d.Id, Url = d.Url, Name = d.Name, Dir = d.Dir, Referer = d.Referer,
                     Cookie = Secret.Unprotect(d.CookieSecret), AudioUrl = d.AudioUrl ?? "",
+                    ResolveUrl = d.ResolveUrl ?? "", ResolveCookie = Secret.Unprotect(d.ResolveCookieSecret),
+                    Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
                     Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
                     Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
                     State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
@@ -595,6 +604,8 @@ public static class TaskStore
         {
             Id = t.Id, Url = t.Url, Name = t.Name, Dir = t.Dir, Referer = t.Referer,
             CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
+            ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
+            PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
             Threads = t.Threads, ChunkKiB = t.ChunkKiB,
             Mirrors = t.Mirrors, Posts = t.Posts, State = t.State, Done = t.Done, Total = t.Total,
             OutputPath = t.OutputPath, Message = t.Message, Sha256 = t.Sha256
@@ -615,6 +626,10 @@ public static class TaskStore
         public string Referer { get; set; } = "";
         public string CookieSecret { get; set; } = "";
         public string? AudioUrl { get; set; }
+        public string? ResolveUrl { get; set; }
+        public string? ResolveCookieSecret { get; set; }
+        public string? PasswordSecret { get; set; }
+        public string? UserAgent { get; set; }
         public bool Force { get; set; }
         public int Threads { get; set; }
         public int ChunkKiB { get; set; }

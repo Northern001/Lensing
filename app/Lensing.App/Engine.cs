@@ -28,7 +28,8 @@ public sealed class DownloadOptions
     public string Referer { get; set; } = "";
     public List<string> Mirrors { get; set; } = new();
     public string AudioUrl { get; set; } = "";
-    public string UserAgent { get; set; } = "Lensing/1.1.13 (Windows)";
+    public static string DefaultUserAgent => "Lensing/" + App.Version + " (Windows)";
+    public string UserAgent { get; set; } = DefaultUserAgent;
 }
 
 public sealed class DownloadProgress
@@ -184,7 +185,7 @@ public sealed partial class DownloadEngine
     }
 
     public async Task<ProbeInfo> ProbeAsync(string url, string proxy, IEnumerable<string> headers,
-        string cookie, string referer, CancellationToken ct)
+        string cookie, string referer, CancellationToken ct, string defaultUserAgent = "")
     {
         if (!IsHttp(url))
             return new ProbeInfo(false, 0, 0, false, url, "", "", "", "只支持 http/https 链接");
@@ -192,7 +193,9 @@ public sealed partial class DownloadEngine
         var o = new DownloadOptions
         {
             Url = url, Proxy = proxy, Cookie = cookie, Referer = referer,
-            Headers = headers.ToList(), Threads = 2, Retries = 0
+            Headers = headers.ToList(), Threads = 2, Retries = 0,
+            UserAgent = string.IsNullOrWhiteSpace(defaultUserAgent)
+                ? DownloadOptions.DefaultUserAgent : defaultUserAgent
         };
 
         using var client = CreateClient(o, 4);
@@ -276,7 +279,8 @@ public sealed partial class DownloadEngine
             using (var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 probeCts.CancelAfter(TimeSpan.FromSeconds(25));
-                probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer, probeCts.Token);
+                probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer,
+                    probeCts.Token, o.UserAgent);
             }
             if (!probe.Ok)
                 return Fail("无法获取链接（" + probe.Error + "）");

@@ -74,7 +74,7 @@
 
         <StackPanel>
             <TextBlock Text="新建下载" FontSize="22" FontWeight="SemiBold" Foreground="#1B1B1B" />
-            <TextBlock Text="支持 HTTP/HTTPS 与 m3u8；一行一个链接可以批量添加。"
+            <TextBlock Text="支持 HTTP/HTTPS、m3u8 与网盘分享链接；一行一个链接可批量添加。"
                        FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" />
         </StackPanel>
 
@@ -84,7 +84,20 @@
                 <TextBlock Text="下载链接" Style="{StaticResource Label}" />
                 <ui:TextBox x:Name="UrlBox" AcceptsReturn="True" Height="96" TextWrapping="Wrap"
                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                            PlaceholderText="https://example.com/file.zip" FontSize="13" />
+                            PlaceholderText="https://example.com/file.zip" FontSize="13"
+                            TextChanged="UrlBox_TextChanged" />
+
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ResolveCheck" Content="网盘分享链接（先解析成直链）" FontSize="12"
+                              Foreground="#2B2B2B" VerticalAlignment="Center"
+                              Checked="ResolveCheck_Changed" Unchecked="ResolveCheck_Changed" />
+                    <ui:TextBox x:Name="PasswordBox" Grid.Column="1" Width="170" Height="32" FontSize="12"
+                                PlaceholderText="提取码（可选）" IsEnabled="False" Margin="10,0,0,0" />
+                </Grid>
 
                 <TextBlock Text="保存到" Style="{StaticResource Label}" Margin="0,16,0,6" />
                 <Grid>

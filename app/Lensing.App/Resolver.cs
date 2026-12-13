@@ -1,0 +1,317 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+
+namespace Lensing.App;
+
+public sealed class ResolvedFile
+{
+    public string Url { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public long Size { get; set; }
+    public string Referer { get; set; } = "";
+    public string Cookie { get; set; } = "";
+    public string UserAgent { get; set; } = "";
+}
+
+public sealed class ResolveResult
+{
+    public bool Handled { get; set; }
+    public string Error { get; set; } = "";
+    public string Note { get; set; } = "";
+    public List<ResolvedFile> Files { get; } = new();
+}
+
+/// <summary>
+/// Runs an external netdisk resolver plugin (protocol v1): the plugin gets a
+/// JSON input file path as its only argument and prints OK / UNHANDLED / ERROR
+/// plus TAB-separated FILE lines on stdout. The same protocol the CLI uses.
+/// </summary>
+public static class Resolver
+{
+    private const int MaxFiles = 500;
+    private const int MaxOutputBytes = 4 * 1024 * 1024;
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint SearchPathW(string? path, string fileName, string? extension,
+        uint bufferLength, StringBuilder buffer, IntPtr filePart);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CommandLineToArgvW(string commandLine, out int numArgs);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr handle);
+
+    public static string Quote(string path) => "\"" + path.Replace("\"", "\\\"") + "\"";
+
+    public static string DefaultCommand()
+    {
+        string dir = App.AppDir;
+        string exe = Path.Combine(dir, "resolvers", "resolve.exe");
+        if (File.Exists(exe)) return Quote(exe);
+        string py = Path.Combine(dir, "resolvers", "resolve.py");
+        if (!File.Exists(py)) return "";
+        if (OnPath("py.exe")) return "py -3 " + Quote(py);
+        if (OnPath("python.exe")) return "python " + Quote(py);
+        return "";
+    }
+
+    /// <summary>ini 里配置的命令，否则自动查找程序目录下的 resolvers。</summary>
+    public static string Command()
+    {
+        string configured = (App.Config.Resolver ?? "").Trim();
+        return configured.Length > 0 ? configured : DefaultCommand();
+    }
+
+    private static bool OnPath(string exe)
+    {
+        try
+        {
+            var buffer = new StringBuilder(1024);
+            uint n = SearchPathW(null, exe, null, (uint)buffer.Capacity, buffer, IntPtr.Zero);
+            return n > 0 && n < buffer.Capacity;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static async Task<ResolveResult> RunAsync(string url, string cookie, string password,
+        string command, CancellationToken ct)
+    {
+        var result = new ResolveResult();
+        string cmd = (command ?? "").Trim();
+        if (cmd.Length == 0)
+        {
+            result.Error = "未配置网盘解析器";
+            return result;
+        }
+
+        var argv = SplitCommandLine(cmd);
+        if (argv.Count == 0 || string.IsNullOrWhiteSpace(argv[0]))
+        {
+            result.Error = "解析器命令为空";
+            return result;
+        }
+
+        string input = Path.Combine(Path.GetTempPath(),
+            "Lensing-resolve-" + Environment.ProcessId + "-" +
+            DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".json");
+        try
+        {
+            string payload = JsonSerializer.Serialize(new
+            {
+                url,
+                cookie,
+                password,
+                userAgent = "Lensing/" + App.Version
+            }, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(input, payload, new UTF8Encoding(false));
+        }
+        catch (Exception ex)
+        {
+            result.Error = "无法写入解析器输入文件：" + ex.Message;
+            return result;
+        }
+
+        string output;
+        try
+        {
+            output = await ExecuteAsync(argv, input, ct);
+        }
+        catch (ResolverException ex)
+        {
+            result.Error = ex.Message;
+            return result;
+        }
+        finally
+        {
+            try { File.Delete(input); } catch { }
+        }
+
+        Parse(output, result);
+        return result;
+    }
+
+    private static async Task<string> ExecuteAsync(List<string> argv, string input, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = argv[0],
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+            WorkingDirectory = App.AppDir
+        };
+        for (int i = 1; i < argv.Count; i++) psi.ArgumentList.Add(argv[i]);
+        psi.ArgumentList.Add(input);
+
+        Process process;
+        try
+        {
+            process = Process.Start(psi) ?? throw new ResolverException("解析器启动失败");
+        }
+        catch (Exception ex) when (ex is not ResolverException)
+        {
+            throw new ResolverException("解析器启动失败：" + ex.Message);
+        }
+
+        using (process)
+        {
+            try { process.StandardInput.Close(); } catch { }
+            // stderr is diagnostic noise; drain it so the child never blocks.
+            _ = DrainAsync(process);
+
+            var sb = new StringBuilder();
+            var buffer = new char[8192];
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(Timeout);
+            try
+            {
+                while (true)
+                {
+                    int n = await process.StandardOutput.ReadAsync(buffer.AsMemory(0, buffer.Length), cts.Token);
+                    if (n <= 0) break;
+                    sb.Append(buffer, 0, n);
+                    if (sb.Length > MaxOutputBytes)
+                    {
+                        try { process.Kill(true); } catch { }
+                        throw new ResolverException("解析器输出过大（>4 MiB）");
+                    }
+                }
+                await process.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(true); } catch { }
+                if (ct.IsCancellationRequested) throw new ResolverException("已取消");
+                throw new ResolverException("解析器超时（120 秒）");
+            }
+            return sb.ToString();
+        }
+    }
+
+    private static async Task DrainAsync(Process process)
+    {
+        try { await process.StandardError.BaseStream.CopyToAsync(Stream.Null); }
+        catch { }
+    }
+
+    private static void Parse(string output, ResolveResult result)
+    {
+        var lines = output.Split('\n');
+        int first = 0;
+        while (first < lines.Length && TrimLine(lines[first]).Length == 0) first++;
+        if (first >= lines.Length)
+        {
+            result.Error = "解析器没有输出";
+            return;
+        }
+
+        string head = TrimLine(lines[first]).TrimStart('\uFEFF');
+        if (head == "UNHANDLED")
+        {
+            result.Handled = false;
+            return;
+        }
+        if (head.StartsWith("ERROR", StringComparison.Ordinal))
+        {
+            string message = TrimLine(head.Substring(5));
+            result.Error = message.Length > 0 ? message : "解析器返回错误";
+            return;
+        }
+        if (head != "OK")
+        {
+            result.Error = "解析器协议错误：" + head;
+            return;
+        }
+
+        result.Handled = true;
+        for (int i = first + 1; i < lines.Length; i++)
+        {
+            string line = TrimLine(lines[i]);
+            if (line.Length == 0) continue;
+            var fields = line.Split('\t');
+            if (fields.Length == 0) continue;
+
+            if (fields[0] == "NOTE")
+            {
+                if (fields.Length >= 2) result.Note = fields[1];
+                continue;
+            }
+            if (fields[0] != "FILE") continue;
+
+            if (fields.Length < 2 || fields[1].Length == 0)
+            {
+                result.Error = "FILE 行缺少 URL";
+                result.Files.Clear();
+                return;
+            }
+            if (result.Files.Count >= MaxFiles)
+            {
+                result.Error = "解析器返回文件过多（>500）";
+                result.Files.Clear();
+                return;
+            }
+
+            string fileUrl = fields[1];
+            // The managed engine only handles http(s); an FTP direct link from
+            // a resolver is a plugin/engine mismatch we should surface clearly.
+            if (!DownloadEngine.IsHttp(fileUrl))
+            {
+                result.Error = "解析器返回了不支持的 URL（GUI 仅支持 http/https）：" + fileUrl;
+                result.Files.Clear();
+                return;
+            }
+
+            var file = new ResolvedFile { Url = fileUrl };
+            if (fields.Length > 2) file.FileName = fields[2];
+            if (fields.Length > 3 && fields[3].Length > 0 &&
+                long.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out var size))
+                file.Size = size;
+            if (fields.Length > 4) file.Referer = fields[4];
+            if (fields.Length > 5) file.Cookie = fields[5];
+            if (fields.Length > 6) file.UserAgent = fields[6];
+            result.Files.Add(file);
+        }
+
+        if (result.Files.Count == 0)
+            result.Error = "解析器没有返回文件";
+    }
+
+    private static string TrimLine(string s) => s.Trim('\r', ' ', '\t');
+
+    private static List<string> SplitCommandLine(string command)
+    {
+        var list = new List<string>();
+        IntPtr ptr = CommandLineToArgvW(command, out int count);
+        if (ptr == IntPtr.Zero) return list;
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr item = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                list.Add(Marshal.PtrToStringUni(item) ?? "");
+            }
+        }
+        finally
+        {
+            LocalFree(ptr);
+        }
+        return list;
+    }
+
+    private sealed class ResolverException : Exception
+    {
+        public ResolverException(string message) : base(message) { }
+    }
+}

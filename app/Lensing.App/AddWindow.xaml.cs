@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Animation;
 using Forms = System.Windows.Forms;
 
@@ -12,6 +13,16 @@ public partial class AddWindow : Window
     private int _advAnimGen;
     private System.Windows.Media.RectangleGeometry? _advClipGeometry;
     private readonly ScrollSmoother _smoother;
+    private CancellationTokenSource? _resolveCts;
+    private bool _resolveTouched;
+    private bool _autoSettingResolve;
+
+    private static readonly string[] PanHosts =
+    {
+        "pan.quark.cn", "drive.uc.cn", "fast.uc.cn", "pan.baidu.com", "yun.baidu.com",
+        "alipan.com", "aliyundrive.com", "115.com", "123pan.com", "pan.xunlei.com",
+        "yun.139.com", "caiyun.139.com", "cloud.189.cn", "pan.wo.cn"
+    };
 
     public AddWindow()
     {
@@ -19,6 +30,10 @@ public partial class AddWindow : Window
         _smoother = new ScrollSmoother(Scroll);
         DirBox.Text = App.Config.Dir;
         ThreadsBox.Text = Math.Clamp(App.Config.Threads, 1, 32).ToString();
+        Closed += (_, _) =>
+        {
+            try { _resolveCts?.Cancel(); } catch { }
+        };
         Loaded += (_, _) =>
         {
             UrlBox.Focus();
@@ -151,7 +166,63 @@ public partial class AddWindow : Window
             DirBox.Text = dialog.SelectedPath;
     }
 
-    private void Start_Click(object sender, RoutedEventArgs e)
+    private void UrlBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_resolveTouched) return;
+        var urls = ParseUrls();
+        bool pan = urls.Count > 0 && LooksLikeShare(urls[0]);
+        if (pan != (ResolveCheck.IsChecked == true))
+        {
+            _autoSettingResolve = true;
+            ResolveCheck.IsChecked = pan;
+            _autoSettingResolve = false;
+            PasswordBox.IsEnabled = pan;
+        }
+        if (pan && PasswordBox.Text.Trim().Length == 0) TryFillPassword(urls[0]);
+    }
+
+    private void ResolveCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_autoSettingResolve) _resolveTouched = true;
+        PasswordBox.IsEnabled = ResolveCheck.IsChecked == true;
+    }
+
+    private static bool LooksLikeShare(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
+        string host = u.Host.ToLowerInvariant();
+        foreach (var suffix in PanHosts)
+        {
+            if (host == suffix || host.EndsWith("." + suffix, StringComparison.Ordinal)) return true;
+        }
+        return host.Contains("lanzou", StringComparison.Ordinal);
+    }
+
+    private void TryFillPassword(string url)
+    {
+        try
+        {
+            string query = new Uri(url).Query.TrimStart('?');
+            foreach (var part in query.Split('&'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!Uri.UnescapeDataString(part.Substring(0, eq))
+                        .Equals("pwd", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string value = Uri.UnescapeDataString(part.Substring(eq + 1)).Trim();
+                if (value.Length > 0 && !value.Contains('\n') && !value.Contains('\r'))
+                    PasswordBox.Text = value;
+                return;
+            }
+        }
+        catch
+        {
+            // a malformed query simply means no auto-fill
+        }
+    }
+
+    private async void Start_Click(object sender, RoutedEventArgs e)
     {
         ErrorText.Visibility = Visibility.Collapsed;
         var urls = ParseUrls();
@@ -215,10 +286,22 @@ public partial class AddWindow : Window
         }
 
         string name = DownloadEngine.CleanFileName(NameBox.Text.Trim());
-        _requests = new List<TaskRequest>();
+        if (ResolveCheck.IsChecked == true)
+        {
+            await StartResolveAsync(urls, dir, threads, name, referer, cookie, mirrors);
+            return;
+        }
+        _requests = BuildRequests(urls, dir, threads, name, referer, cookie, mirrors);
+        DialogResult = true;
+    }
+
+    private List<TaskRequest> BuildRequests(List<string> urls, string dir, int threads, string name,
+        string referer, string cookie, List<string> mirrors)
+    {
+        var list = new List<TaskRequest>();
         foreach (var url in urls)
         {
-            _requests.Add(new TaskRequest
+            list.Add(new TaskRequest
             {
                 Url = url,
                 Dir = dir,
@@ -231,7 +314,108 @@ public partial class AddWindow : Window
                 Start = true
             });
         }
+        return list;
+    }
+
+    private async Task StartResolveAsync(List<string> urls, string dir, int threads, string name,
+        string referer, string cookie, List<string> mirrors)
+    {
+        if (urls.Count != 1)
+        {
+            ShowError("网盘解析一次只处理一个分享链接。");
+            return;
+        }
+        string share = urls[0];
+        string password = Sanitize(PasswordBox.Text);
+        string command = Resolver.Command();
+        if (command.Length == 0)
+        {
+            ShowError("还没有配置网盘解析器：把 resolve.py 放进程序目录的 resolvers 文件夹，" +
+                      "或在 设置 → 连接 里填写解析器命令。");
+            return;
+        }
+
+        SetBusy(true);
+        ResolveResult result;
+        try
+        {
+            _resolveCts = new CancellationTokenSource();
+            result = await Resolver.RunAsync(share, cookie, password, command, _resolveCts.Token);
+        }
+        catch (Exception ex)
+        {
+            result = new ResolveResult { Error = ex.Message };
+        }
+        finally
+        {
+            try { _resolveCts?.Dispose(); } catch { }
+            _resolveCts = null;
+            if (IsLoaded) SetBusy(false);
+        }
+        if (!IsLoaded) return;
+
+        if (!result.Handled)
+        {
+            if (result.Error.Length > 0)
+            {
+                ShowError("解析失败：" + result.Error);
+                return;
+            }
+            if (LooksLikeShare(share))
+            {
+                ShowError("解析器不认识这个网盘链接，检查解析器是否支持该站点。");
+                return;
+            }
+            // A normal direct link that the resolver does not handle: just download it.
+            _requests = BuildRequests(urls, dir, threads, name, referer, cookie, mirrors);
+            DialogResult = true;
+            return;
+        }
+        if (result.Files.Count == 0)
+        {
+            ShowError(string.IsNullOrEmpty(result.Error)
+                ? "解析器没有返回文件。" : "解析失败：" + result.Error);
+            return;
+        }
+
+        var picker = new ResolveWindow(result.Files, result.Note) { Owner = this };
+        if (picker.ShowDialog() != true) return;
+        var chosen = picker.SelectedFiles;
+        if (chosen.Count == 0)
+        {
+            ShowError("至少选择一个文件。");
+            return;
+        }
+
+        _requests = new List<TaskRequest>();
+        foreach (var file in chosen)
+        {
+            _requests.Add(new TaskRequest
+            {
+                Url = file.Url,
+                Dir = dir,
+                Name = DownloadEngine.CleanFileName(file.FileName),
+                Referer = string.IsNullOrWhiteSpace(file.Referer) ? referer : file.Referer.Trim(),
+                Cookie = string.IsNullOrWhiteSpace(file.Cookie) ? cookie : file.Cookie.Trim(),
+                UserAgent = file.UserAgent.Trim(),
+                Threads = threads,
+                Mirrors = mirrors,
+                Force = ForceCheck.IsChecked == true,
+                Start = true,
+                ResolveUrl = share,
+                ResolveCookie = cookie,
+                Password = password
+            });
+        }
         DialogResult = true;
+    }
+
+    private void SetBusy(bool busy)
+    {
+        StartButton.IsEnabled = !busy;
+        StartButton.Content = busy ? "解析中…" : "开始下载";
+        ResolveCheck.IsEnabled = !busy;
+        PasswordBox.IsEnabled = !busy && ResolveCheck.IsChecked == true;
     }
 
     private List<string> ParseUrls()

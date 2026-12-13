@@ -101,6 +101,12 @@
                                     PlaceholderText="http://127.0.0.1:7897 或 socks5://127.0.0.1:7890" />
                         <TextBlock Text="留空表示直连。带账号时写成 http://user:pass@host:port，密码会用 DPAPI 加密保存。"
                                    Style="{StaticResource Hint}" />
+
+                        <TextBlock Text="网盘解析器命令（可选）" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                        <ui:TextBox x:Name="ResolverBox" Height="34" FontSize="12"
+                                    PlaceholderText="py -3 D:\resolvers\resolve.py（留空则自动查找程序目录的 resolvers）" />
+                        <TextBlock Text="解析器是你本机的程序，只放信任的脚本；分享链接与登录态只在本机使用。"
+                                   Style="{StaticResource Hint}" />
                     </StackPanel>
                 </Border>
 
