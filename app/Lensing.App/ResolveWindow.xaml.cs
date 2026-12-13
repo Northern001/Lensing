@@ -42,6 +42,7 @@ public partial class ResolveWindow : Window
     private readonly ObservableCollection<Item> _items = new();
     private bool _sync;
     private ScrollSmoother? _listSmoother;
+    private ScrollBarFeel? _listFeel;
 
     public List<ResolvedFile> SelectedFiles { get; private set; } = new();
 
@@ -61,7 +62,11 @@ public partial class ResolveWindow : Window
     {
         if (_listSmoother != null) return;
         var viewer = FindChild<ScrollViewer>(List);
-        if (viewer != null) _listSmoother = new ScrollSmoother(viewer);
+        if (viewer != null)
+        {
+            _listSmoother = new ScrollSmoother(viewer);
+            _listFeel = new ScrollBarFeel(viewer);
+        }
     }
 
     private static T? FindChild<T>(DependencyObject root) where T : DependencyObject

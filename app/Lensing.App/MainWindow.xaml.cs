@@ -25,6 +25,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private bool _closingForReal;
     private bool _trayHintShown;
     private bool _shutdown;
+    private ScrollSmoother? _taskSmoother;
+    private ScrollBarFeel? _taskFeel;
+    private int _taskMotionTries;
     private const double ApiChipIdleWidth = 24;
     private double _apiExpandedWidth = 86;
     private bool _apiHover;
@@ -61,11 +64,38 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Closing += OnClosing;
         Closed += OnClosed;
         PreviewKeyDown += OnPreviewKeyDown;
+        Loaded += (_, _) => SetupTaskListMotion();
         SourceInitialized += (_, _) =>
         {
             var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
             source?.AddHook(ShowWindowHook);
         };
+    }
+
+    private void SetupTaskListMotion()
+    {
+        var viewer = FindDescendant<ScrollViewer>(TaskList);
+        if (viewer == null)
+        {
+            if (++_taskMotionTries <= 6)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SetupTaskListMotion));
+            return;
+        }
+        _taskSmoother ??= new ScrollSmoother(viewer, 68);
+        _taskFeel ??= new ScrollBarFeel(viewer);
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) return match;
+            var nested = FindDescendant<T>(child);
+            if (nested != null) return nested;
+        }
+        return null;
     }
 
     private IntPtr ShowWindowHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

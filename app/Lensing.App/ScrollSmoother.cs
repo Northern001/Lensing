@@ -14,11 +14,13 @@ internal sealed class ScrollSmoother
 {
     private readonly ScrollViewer _viewer;
     private readonly DispatcherTimer _timer;
+    private readonly double _step;
     private double _target;
 
-    public ScrollSmoother(ScrollViewer viewer)
+    public ScrollSmoother(ScrollViewer viewer, double step = 52)
     {
         _viewer = viewer;
+        _step = step;
         _timer = new DispatcherTimer(DispatcherPriority.Input)
         {
             Interval = TimeSpan.FromMilliseconds(15)
@@ -42,7 +44,7 @@ internal sealed class ScrollSmoother
         if (inner != null && inner != _viewer && inner.ScrollableHeight > 0) return;
         e.Handled = true;
         if (!_timer.IsEnabled) _target = _viewer.VerticalOffset;
-        _target = Math.Clamp(_target - e.Delta / 120.0 * 52.0, 0, _viewer.ScrollableHeight);
+        _target = Math.Clamp(_target - e.Delta / 120.0 * _step, 0, _viewer.ScrollableHeight);
         _timer.Start();
     }
 

@@ -190,7 +190,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
-                        <Grid Background="Transparent">
+                        <Grid Background="Transparent" ClipToBounds="True">
                             <Border x:Name="rail" Margin="1" Background="#EFEFEF" CornerRadius="5" Opacity="0" />
                             <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,3">
                                 <Track.Thumb>
