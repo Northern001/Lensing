@@ -77,6 +77,7 @@ public partial class AddWindow : Window
         var geometry = new System.Windows.Media.RectangleGeometry(new Rect(0, 0, width, from));
         AdvClip.Clip = geometry;
         _advClipGeometry = geometry;
+        AdvPanel.CacheMode = new System.Windows.Media.BitmapCache();
         AdvSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
         AdvSlide.Y = 0;
         var slide = new DoubleAnimationUsingKeyFrames
@@ -103,6 +104,7 @@ public partial class AddWindow : Window
             if (gen != _advAnimGen || AdvToggle.IsChecked != true) return;
             AdvClip.Clip = null;
             _advClipGeometry = null;
+            AdvPanel.CacheMode = null;
         };
         geometry.BeginAnimation(System.Windows.Media.RectangleGeometry.RectProperty, animation);
     }
@@ -128,10 +130,11 @@ public partial class AddWindow : Window
         var geometry = new System.Windows.Media.RectangleGeometry(new Rect(0, 0, width, from));
         AdvClip.Clip = geometry;
         _advClipGeometry = geometry;
+        AdvPanel.CacheMode = new System.Windows.Media.BitmapCache();
         var animation = new RectAnimation(
             new Rect(0, 0, width, from),
             new Rect(0, 0, width, 0),
-            TimeSpan.FromMilliseconds(240))
+            TimeSpan.FromMilliseconds(160))
         {
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
         };
@@ -142,6 +145,7 @@ public partial class AddWindow : Window
             AdvPanel.Visibility = Visibility.Collapsed;
             AdvClip.Clip = null;
             _advClipGeometry = null;
+            AdvPanel.CacheMode = null;
             AdvClip.BeginAnimation(HeightProperty, null);
         };
         geometry.BeginAnimation(System.Windows.Media.RectangleGeometry.RectProperty, animation);
