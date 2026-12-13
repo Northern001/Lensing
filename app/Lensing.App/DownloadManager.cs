@@ -359,8 +359,16 @@ public sealed class DownloadManager
                 ResolvedFile? match = null;
                 try
                 {
+                    string resolveCookie = task.ResolveCookie;
+                    if (string.IsNullOrWhiteSpace(resolveCookie))
+                    {
+                        var pan = PanServices.Of(task.ResolveUrl);
+                        if (pan != null &&
+                            App.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
+                            resolveCookie = stored;
+                    }
                     var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
-                        task.ResolveCookie, task.Password, Resolver.Command(), CancellationToken.None));
+                        resolveCookie, task.Password, Resolver.Command(), CancellationToken.None));
                     match = MatchResolved(task, fresh);
                 }
                 catch (Exception ex)

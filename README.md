@@ -6,7 +6,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.1.14** · Windows 10/11 x64（win64） · 桌面 C# / .NET 8 + CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **1.1.15** · Windows 10/11 x64（win64） · 桌面 C# / .NET 8 + CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md)
 >
 > **1.1 桌面端全面重写**：C# / .NET 8 + WPF（Fluent UI），下载内核改为托管实现；`lensing-gui.exe` 为自包含单文件，不需要另装 .NET。旧 C++ 命令行保留，FTP/DASH/站点抓取仍由 CLI 提供；网盘解析 GUI 已接入。安装包尚未代码签名，SmartScreen 说明见下文。
 
@@ -45,7 +45,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
 | FTP/FTPS（0.21.0）：`ftp://` 与隐式 TLS 的 `ftps://`，PASV、REST 断点续传、`--user` 或 URL 内嵌凭据、限速/进度/哈希；走系统 `curl.exe`（Schannel），单流下载 | ✅ |
 | SOCKS5（0.21.0）：`--proxy socks5://[user:pass@]host:port`；内置回环 CONNECT 桥让 WinHTTP 的 HTTP/HTTPS 走 SOCKS5，主机名由代理解析；FTP 由 curl 直连 SOCKS5 | ✅ |
-| 网盘分享链接（1.1.14 GUI/API，CLI 1.0.x）：粘贴分享链接自动识别并解析成直链，弹出文件勾选列表批量建任务；提取码从 `?pwd=` 自动填，任务持久化时 Cookie/提取码走 DPAPI；403 自动重解析一次；CLI `lensing resolve` / `--resolve`，API `/api/resolve`；协议见 docs/netdisk.md | ✅ |
+| 网盘分享链接（1.1.14 GUI/API，1.1.15 登录一次，CLI 1.0.x）：粘贴分享链接自动识别夸克/UC/百度/阿里/115/123/迅雷/移动/蓝奏/天翼；提取码从 `?pwd=` 自动填；设置里的「网盘登录」每家存一次 Cookie（DPAPI），解析时按域名自动取用；解析后文件勾选批量建任务；403 自动重解析；CLI `lensing resolve` / `--resolve`，API `/api/resolve`；协议见 docs/netdisk.md | ✅ 夸克/UC |
 | 1.0 稳定性：每用户 NSIS 安装包/卸载项；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
@@ -68,7 +68,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.1.14
+  -p:PublishSingleFile=true -o dist/app-1.1.15
 # 日常使用：直接双击 dist\app-1.1.8\lensing-gui.exe
 ```
 
@@ -142,17 +142,17 @@ make            # 生成 lensing.exe（C++ CLI）
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.1.14-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.1.14-setup.exe /S /D=D:\Tools\Lensing`。
+**安装版（推荐）**：运行 `Lensing-1.1.15-setup.exe`，默认安装到 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限；开始菜单有快捷方式，设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.1.15-setup.exe /S /D=D:\Tools\Lensing`。
 
-**便携版**：`Lensing-1.1.14-win64.zip` 解压即用。
+**便携版**：`Lensing-1.1.15-win64.zip` 解压即用。
 
 发布包未使用商业代码签名证书，从浏览器下载后 Windows 可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.1.14-setup.exe
+Unblock-File .\Lensing-1.1.15-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.1.14-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.1.14-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.1.15-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.1.15-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。
@@ -308,8 +308,9 @@ lensing.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:10
 
 ## 网盘分享链接（resolver 插件，2026-12 新增）
 
-核心只下载直链；网盘分享链接由外部解析器换成直链，再交给现成的多连接切片引擎。1.1.14 起桌面 GUI 直接可用：
+核心只下载直链；网盘分享链接由外部解析器换成直链，再交给现成的多连接切片引擎。1.1.15 起桌面 GUI 直接可用：
 
+0. 设置 → 连接 → 管理网盘登录…：把你的网盘 Cookie 每家填一次（夸克/UC 实测直链必须登录；其余网盘也会按域名自动取用）。
 1. 把解析器放到程序目录 `resolvers\resolve.py`（或 `resolve.exe`），或在 设置 → 连接 → 网盘解析器命令 里指定。
 2. 新建下载里粘贴分享链接——常见网盘域名会自动勾选「网盘分享链接」，`?pwd=` 自动填提取码；需要登录态的在高级选项填 Cookie。
 3. 点「开始下载」→ 勾选文件列表 → 批量加入队列；直链 403 过期时自动重解析一次。
@@ -481,7 +482,7 @@ py tests/run_tests.py
 
 ## 版本与路线图
 
-版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF，`1.1.1` 是安装与 HLS 补丁，`1.1.2` 收敛标题栏 API 状态，`1.1.3` 修复压缩单文件白屏并移除置顶闪烁，`1.1.4` 修复托盘恢复白屏，`1.1.5` 把 API 状态做成悬停弹性展开，`1.1.6` 修正空闲圆点被裁成半圆，`1.1.7` 重做新建下载的高级选项并消除卡顿，`1.1.8` 给高级选项加弹性展开并重做滚动条，`1.1.9` 把对话框滚动改成平滑滚动，`1.1.10` 修复滚到底后收起高级选项的跳动，`1.1.11` 用缓存和更短的收起动画让折叠更跟手，`1.1.12` 统一设置与新建下载的滚动条并让两者都平滑滚动，`1.1.13` 修复搜索框光标与占位文字重叠，`1.1.14` 把网盘分享链接解析接入 GUI（自动识别/提取码/文件勾选/403 重解析）并新增 `/api/resolve`。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名、CLI 统一与跨平台属于 1.2。
+版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF，`1.1.1` 是安装与 HLS 补丁，`1.1.2` 收敛标题栏 API 状态，`1.1.3` 修复压缩单文件白屏并移除置顶闪烁，`1.1.4` 修复托盘恢复白屏，`1.1.5` 把 API 状态做成悬停弹性展开，`1.1.6` 修正空闲圆点被裁成半圆，`1.1.7` 重做新建下载的高级选项并消除卡顿，`1.1.8` 给高级选项加弹性展开并重做滚动条，`1.1.9` 把对话框滚动改成平滑滚动，`1.1.10` 修复滚到底后收起高级选项的跳动，`1.1.11` 用缓存和更短的收起动画让折叠更跟手，`1.1.12` 统一设置与新建下载的滚动条并让两者都平滑滚动，`1.1.13` 修复搜索框光标与占位文字重叠，`1.1.14` 把网盘分享链接解析接入 GUI（自动识别/提取码/文件勾选/403 重解析）并新增 `/api/resolve`；`1.1.15` 新增网盘登录库（每家 Cookie 存一次、按域名自动取用）与十家网盘识别。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、签名、CLI 统一与跨平台属于 1.2。
 
 完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。长期产品线与「一个 Core + 多种单体」的架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -535,6 +536,7 @@ py tests/run_tests.py
 | 0.20.0（已完成） | 多源镜像分段下载：最少在途选源、失败冷却换源、镜像校验与源统计；CLI/API/GUI 接入并持久化 |
 | 0.21.0（已完成） | FTP/FTPS（系统 curl、PASV/REST/限速）与 SOCKS5 回环 CONNECT 桥；FTP 半截续传；API resume；12 语言代理提示 |
 | 0.22（已完成） | 大作业报告/演示重做到 0.21：架构/算法/基准/截图/AI 声明；docx+PDF 与 12 页 PPT |
+| 1.1.15（已完成） | 网盘登录一次：设置 → 管理网盘登录，十家网盘各存一份 Cookie（DPAPI），按分享链接域名自动取用；服务识别注册表覆盖 quark/uc/baidu/aliyun/115/123/xunlei/139/lanzou/tianyi；未接入的解析器给出明确提示 |
 | 1.1.14（已完成） | 网盘分享链接接入 GUI：粘贴常见网盘链接自动勾选、`?pwd=` 自动填提取码、解析后文件勾选批量建任务；解析来源/Cookie/提取码 DPAPI 持久化；403 自动重解析一次；新增 `/api/resolve` 与设置里的解析器命令 |
 | 1.1.13（已完成） | 搜索框聚焦时隐藏占位提示，光标不再与“搜索任务”文字重叠；失焦且为空时恢复提示 |
 | 1.1.12（已完成） | 设置与新建下载共用 App 级细滚动条（12 px 热区、8 px 圆角滑块、悬停轨道）；两个对话框接入同一个平滑滚动器，滚轮约 200 ms 缓出、点轨道平滑翻屏 |
@@ -612,7 +614,7 @@ Lensing/
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
 ├── app/Lensing.App/      # 1.1 桌面端（C# / .NET 8 / WPF，托管下载引擎与本地 API）
-├── VERSION               # 版本号单一来源（1.1.14）
+├── VERSION               # 版本号单一来源（1.1.15）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 构建 C++ CLI（旧 Win32 GUI 也一并生成，发布不再使用）
 ├── README.md

@@ -107,6 +107,9 @@
                                     PlaceholderText="py -3 D:\resolvers\resolve.py（留空则自动查找程序目录的 resolvers）" />
                         <TextBlock Text="解析器是你本机的程序，只放信任的脚本；分享链接与登录态只在本机使用。"
                                    Style="{StaticResource Hint}" />
+                        <Button x:Name="AccountsButton" Content="管理网盘登录…"
+                                Style="{StaticResource ToolButtonStyle}" Height="32"
+                                HorizontalAlignment="Left" Margin="0,10,0,0" Click="Accounts_Click" />
                     </StackPanel>
                 </Border>
 

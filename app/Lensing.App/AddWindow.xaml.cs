@@ -17,13 +17,6 @@ public partial class AddWindow : Window
     private bool _resolveTouched;
     private bool _autoSettingResolve;
 
-    private static readonly string[] PanHosts =
-    {
-        "pan.quark.cn", "drive.uc.cn", "fast.uc.cn", "pan.baidu.com", "yun.baidu.com",
-        "alipan.com", "aliyundrive.com", "115.com", "123pan.com", "pan.xunlei.com",
-        "yun.139.com", "caiyun.139.com", "cloud.189.cn", "pan.wo.cn"
-    };
-
     public AddWindow()
     {
         InitializeComponent();
@@ -187,16 +180,7 @@ public partial class AddWindow : Window
         PasswordBox.IsEnabled = ResolveCheck.IsChecked == true;
     }
 
-    private static bool LooksLikeShare(string url)
-    {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
-        string host = u.Host.ToLowerInvariant();
-        foreach (var suffix in PanHosts)
-        {
-            if (host == suffix || host.EndsWith("." + suffix, StringComparison.Ordinal)) return true;
-        }
-        return host.Contains("lanzou", StringComparison.Ordinal);
-    }
+    private static bool LooksLikeShare(string url) => PanServices.Of(url) != null;
 
     private void TryFillPassword(string url)
     {
@@ -327,6 +311,14 @@ public partial class AddWindow : Window
         }
         string share = urls[0];
         string password = Sanitize(PasswordBox.Text);
+        string serviceCookie = cookie;
+        var pan = PanServices.Of(share);
+        if (pan != null && serviceCookie.Length == 0 &&
+            App.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored) &&
+            !string.IsNullOrWhiteSpace(stored))
+        {
+            serviceCookie = NetdiskAccountsWindow.SanitizeCookie(stored);
+        }
         string command = Resolver.Command();
         if (command.Length == 0)
         {
@@ -340,7 +332,7 @@ public partial class AddWindow : Window
         try
         {
             _resolveCts = new CancellationTokenSource();
-            result = await Resolver.RunAsync(share, cookie, password, command, _resolveCts.Token);
+            result = await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token);
         }
         catch (Exception ex)
         {
@@ -396,14 +388,14 @@ public partial class AddWindow : Window
                 Dir = dir,
                 Name = DownloadEngine.CleanFileName(file.FileName),
                 Referer = string.IsNullOrWhiteSpace(file.Referer) ? referer : file.Referer.Trim(),
-                Cookie = string.IsNullOrWhiteSpace(file.Cookie) ? cookie : file.Cookie.Trim(),
+                Cookie = string.IsNullOrWhiteSpace(file.Cookie) ? serviceCookie : file.Cookie.Trim(),
                 UserAgent = file.UserAgent.Trim(),
                 Threads = threads,
                 Mirrors = mirrors,
                 Force = ForceCheck.IsChecked == true,
                 Start = true,
                 ResolveUrl = share,
-                ResolveCookie = cookie,
+                ResolveCookie = serviceCookie,
                 Password = password
             });
         }

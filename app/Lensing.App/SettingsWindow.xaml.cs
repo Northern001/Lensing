@@ -45,6 +45,12 @@ public partial class SettingsWindow : Window
         TokenBox.Text = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     }
 
+    private void Accounts_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new NetdiskAccountsWindow(Settings.NetdiskCookies) { Owner = this };
+        if (dialog.ShowDialog() == true) Settings.NetdiskCookies = dialog.Cookies;
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         ErrorText.Visibility = Visibility.Collapsed;

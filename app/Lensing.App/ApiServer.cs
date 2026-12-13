@@ -284,6 +284,13 @@ public sealed class ApiServer : IDisposable
             if (url.Length > 8192 || url.Contains('\0'))
                 return (400, Error("invalid url"));
             string cookie = SanitizeHeaderValue(GetParam(q, "cookie"));
+            if (cookie.Length == 0)
+            {
+                var pan = PanServices.Of(url);
+                if (pan != null &&
+                    App.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
+                    cookie = SanitizeHeaderValue(stored);
+            }
             string password = SanitizeHeaderValue(GetParam(q, "password"));
             string command = Resolver.Command();
             if (command.Length == 0)

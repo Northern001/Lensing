@@ -1,0 +1,109 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using WpfTextBox = Wpf.Ui.Controls.TextBox;
+
+namespace Lensing.App;
+
+public partial class NetdiskAccountsWindow : Window
+{
+    private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ScrollSmoother _smoother;
+
+    public Dictionary<string, string> Cookies { get; private set; }
+
+    public NetdiskAccountsWindow(Dictionary<string, string> cookies)
+    {
+        InitializeComponent();
+        System.Windows.Automation.AutomationProperties.SetAutomationId(this, "NetdiskAccountsWindow");
+        _smoother = new ScrollSmoother(Scroll);
+        Cookies = new Dictionary<string, string>(cookies, StringComparer.OrdinalIgnoreCase);
+        foreach (var service in PanServices.All)
+            Rows.Children.Add(BuildRow(service));
+    }
+
+    private UIElement BuildRow(PanService service)
+    {
+        var card = new Border
+        {
+            Background = Brushes.White,
+            BorderBrush = TaskItem.BrushOf("#E8E8E8"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14, 12, 14, 12),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+
+        var stack = new StackPanel();
+
+        var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titles = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        titles.Children.Add(new TextBlock
+        {
+            Text = service.Name,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TaskItem.BrushOf("#2B2B2B"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        titles.Children.Add(new TextBlock
+        {
+            Text = "  " + service.LoginHint,
+            FontSize = 11,
+            Foreground = TaskItem.BrushOf("#9A9A9A"),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        head.Children.Add(titles);
+
+        var clear = new Button
+        {
+            Content = "清除",
+            Style = (Style)FindResource("ToolButtonStyle"),
+            Height = 28,
+            Padding = new Thickness(8, 0, 8, 0),
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        Grid.SetColumn(clear, 1);
+        head.Children.Add(clear);
+
+        var box = new WpfTextBox
+        {
+            Height = 34,
+            FontSize = 11,
+            Margin = new Thickness(0, 10, 0, 0),
+            PlaceholderText = "粘贴浏览器 Cookie（可留空）",
+            Text = Cookies.TryGetValue(service.Key, out var saved) ? saved : ""
+        };
+        _boxes[service.Key] = box;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(box, "Account_" + service.Key);
+        clear.Click += (_, _) => box.Text = "";
+
+        stack.Children.Add(head);
+        stack.Children.Add(box);
+        card.Child = stack;
+        return card;
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        Cookies.Clear();
+        foreach (var (key, box) in _boxes)
+        {
+            string value = SanitizeCookie(box.Text);
+            if (value.Length > 0) Cookies[key] = value;
+        }
+        DialogResult = true;
+    }
+
+    internal static string SanitizeCookie(string value)
+    {
+        string text = (value ?? "").Replace("\r", "").Replace("\n", "").Trim();
+        if (text.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase))
+            text = text.Substring(7).Trim();
+        return text;
+    }
+}

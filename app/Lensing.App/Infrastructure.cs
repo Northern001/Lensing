@@ -131,6 +131,8 @@ public class Settings
     public string Lang { get; set; } = "auto";
     public int UiScale { get; set; }
     public string Resolver { get; set; } = "";
+    public Dictionary<string, string> NetdiskCookies { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
     public double WinX { get; set; }
     public double WinY { get; set; }
     public double WinW { get; set; }
@@ -138,7 +140,13 @@ public class Settings
 
     public static string IniPath => Path.Combine(App.AppDir, "Lensing.ini");
 
-    public Settings Clone() => (Settings)MemberwiseClone();
+    public Settings Clone()
+    {
+        var copy = (Settings)MemberwiseClone();
+        copy.NetdiskCookies = new Dictionary<string, string>(NetdiskCookies,
+            StringComparer.OrdinalIgnoreCase);
+        return copy;
+    }
 
     public static Settings Load()
     {
@@ -177,6 +185,23 @@ public class Settings
         s.Lang = Get("lang", "auto");
         s.UiScale = GetInt("uiScale", 0);
         s.Resolver = Get("resolver", "");
+        string cookieJson = Secret.Unprotect(Get("netdiskCookies", ""));
+        if (cookieJson.Length > 0)
+        {
+            try
+            {
+                var cookieMap = JsonSerializer.Deserialize<Dictionary<string, string>>(cookieJson);
+                if (cookieMap != null)
+                {
+                    s.NetdiskCookies = new Dictionary<string, string>(cookieMap,
+                        StringComparer.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                // a corrupt cookie blob just means no saved logins
+            }
+        }
         s.WinX = GetDouble("winX", 0);
         s.WinY = GetDouble("winY", 0);
         s.WinW = GetDouble("winW", 0);
@@ -204,6 +229,8 @@ public class Settings
             ["lang"] = Lang,
             ["uiScale"] = UiScale.ToString(),
             ["resolver"] = Resolver,
+            ["netdiskCookies"] = NetdiskCookies.Count > 0
+                ? Secret.Protect(JsonSerializer.Serialize(NetdiskCookies)) : "",
             ["winX"] = WinX.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["winY"] = WinY.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["winW"] = WinW.ToString(System.Globalization.CultureInfo.InvariantCulture),
