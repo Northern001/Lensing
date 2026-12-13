@@ -1,0 +1,97 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Lensing.App;
+
+/// <summary>
+/// Smooth wheel scrolling and track paging for a ScrollViewer.
+/// </summary>
+internal sealed class ScrollSmoother
+{
+    private readonly ScrollViewer _viewer;
+    private readonly DispatcherTimer _timer;
+    private double _target;
+
+    public ScrollSmoother(ScrollViewer viewer)
+    {
+        _viewer = viewer;
+        _timer = new DispatcherTimer(DispatcherPriority.Input)
+        {
+            Interval = TimeSpan.FromMilliseconds(15)
+        };
+        _timer.Tick += OnTick;
+        viewer.PreviewMouseWheel += OnWheel;
+        viewer.PreviewMouseLeftButtonDown += OnMouseDown;
+        viewer.Unloaded += (_, _) => _timer.Stop();
+    }
+
+    public void ScrollTo(double offset)
+    {
+        _target = Math.Clamp(offset, 0, _viewer.ScrollableHeight);
+        _timer.Start();
+    }
+
+    private void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled || _viewer.ScrollableHeight <= 0) return;
+        var inner = FindAncestor<ScrollViewer>(e.OriginalSource as DependencyObject);
+        if (inner != null && inner != _viewer && inner.ScrollableHeight > 0) return;
+        e.Handled = true;
+        if (!_timer.IsEnabled) _target = _viewer.VerticalOffset;
+        _target = Math.Clamp(_target - e.Delta / 120.0 * 52.0, 0, _viewer.ScrollableHeight);
+        _timer.Start();
+    }
+
+    private void OnMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_timer.IsEnabled)
+        {
+            _timer.Stop();
+            _target = _viewer.VerticalOffset;
+        }
+        if (e.Handled || e.OriginalSource is not DependencyObject source) return;
+        var bar = FindAncestor<ScrollBar>(source);
+        if (bar == null || FindAncestor<ScrollViewer>(bar) != _viewer) return;
+        if (bar.Template.FindName("PART_Track", bar) is not Track track) return;
+        var thumb = track.Thumb;
+        if (thumb == null || thumb.ActualHeight <= 0) return;
+        var p = e.GetPosition(bar);
+        double top = thumb.TranslatePoint(new Point(0, 0), bar).Y;
+        if (p.Y >= top && p.Y <= top + thumb.ActualHeight) return;
+        e.Handled = true;
+        if (!_timer.IsEnabled) _target = _viewer.VerticalOffset;
+        double page = Math.Max(80, _viewer.ViewportHeight * 0.8);
+        _target = Math.Clamp(_target + (p.Y < top ? -page : page), 0, _viewer.ScrollableHeight);
+        _timer.Start();
+    }
+
+    private void OnTick(object? sender, EventArgs e)
+    {
+        double goal = Math.Clamp(_target, 0, _viewer.ScrollableHeight);
+        double current = _viewer.VerticalOffset;
+        double diff = goal - current;
+        if (Math.Abs(diff) < 0.4)
+        {
+            _viewer.ScrollToVerticalOffset(goal);
+            _timer.Stop();
+            return;
+        }
+        _viewer.ScrollToVerticalOffset(current + diff * 0.32);
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null)
+        {
+            if (d is T match) return match;
+            d = d is Visual || d is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(d)
+                : LogicalTreeHelper.GetParent(d);
+        }
+        return null;
+    }
+}

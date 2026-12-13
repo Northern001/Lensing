@@ -7,11 +7,14 @@ namespace Lensing.App;
 
 public partial class SettingsWindow : Window
 {
+    private readonly ScrollSmoother _smoother;
+
     public Settings Settings { get; }
 
     public SettingsWindow(Settings settings)
     {
         InitializeComponent();
+        _smoother = new ScrollSmoother(Scroll);
         Settings = settings;
         DirBox.Text = settings.Dir;
         ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();

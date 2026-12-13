@@ -62,47 +62,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
-            <Setter Property="Width" Value="12" />
-            <Setter Property="Background" Value="Transparent" />
-            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="SlimScrollBar_PreviewMouseDown" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ScrollBar">
-                        <Grid Background="Transparent">
-                            <Border x:Name="rail" Margin="1" Background="#EFEFEF" CornerRadius="5" Opacity="0" />
-                            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,3">
-                                <Track.Thumb>
-                                    <Thumb MinHeight="30">
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="tb" Width="8" Background="#BFBFBF" CornerRadius="4" />
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="tb" Property="Background" Value="#9E9E9E" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="tb" Property="Background" Value="#858585" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="rail" Property="Opacity" Value="1" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+
     </Window.Resources>
 
     <Grid Margin="28,22,28,20">
@@ -119,12 +79,7 @@
         </StackPanel>
 
         <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Visible"
-                      HorizontalScrollBarVisibility="Disabled"
-                      PreviewMouseWheel="Scroll_PreviewMouseWheel"
-                      PreviewMouseLeftButtonDown="Scroll_PreviewMouseDown">
-            <ScrollViewer.Resources>
-                <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}" />
-            </ScrollViewer.Resources>
+                      HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="下载链接" Style="{StaticResource Label}" />
                 <ui:TextBox x:Name="UrlBox" AcceptsReturn="True" Height="96" TextWrapping="Wrap"

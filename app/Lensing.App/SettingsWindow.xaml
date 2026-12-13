@@ -53,9 +53,9 @@
                        FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" />
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,8,0,0" VerticalScrollBarVisibility="Visible"
                       HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
+            <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="下载" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>

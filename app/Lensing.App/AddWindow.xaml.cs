@@ -1,11 +1,6 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 namespace Lensing.App;
@@ -16,13 +11,12 @@ public partial class AddWindow : Window
     private double _advHeight;
     private int _advAnimGen;
     private System.Windows.Media.RectangleGeometry? _advClipGeometry;
-    private ScrollViewer? _scrollAnimTarget;
-    private double _scrollTarget;
-    private DispatcherTimer? _scrollTimer;
+    private readonly ScrollSmoother _smoother;
 
     public AddWindow()
     {
         InitializeComponent();
+        _smoother = new ScrollSmoother(Scroll);
         DirBox.Text = App.Config.Dir;
         ThreadsBox.Text = Math.Clamp(App.Config.Threads, 1, 32).ToString();
         Loaded += (_, _) =>
@@ -31,7 +25,6 @@ public partial class AddWindow : Window
             Dispatcher.BeginInvoke(new Action(WarmAdvanced),
                 System.Windows.Threading.DispatcherPriority.Background);
         };
-        Closed += (_, _) => _scrollTimer?.Stop();
     }
 
     private void AdvToggle_Changed(object sender, RoutedEventArgs e)
@@ -115,12 +108,7 @@ public partial class AddWindow : Window
         AdvSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
         AdvSlide.Y = 0;
         double newMax = Math.Max(0, Scroll.ScrollableHeight - _advHeight);
-        if (Scroll.VerticalOffset > newMax + 1)
-        {
-            _scrollAnimTarget = Scroll;
-            _scrollTarget = newMax;
-            StartScroll(Scroll);
-        }
+        if (Scroll.VerticalOffset > newMax + 1) _smoother.ScrollTo(newMax);
         AdvPanel.Visibility = Visibility.Visible;
         AdvClip.BeginAnimation(HeightProperty, null);
         AdvClip.Height = _advHeight;
@@ -149,92 +137,6 @@ public partial class AddWindow : Window
             AdvClip.BeginAnimation(HeightProperty, null);
         };
         geometry.BeginAnimation(System.Windows.Media.RectangleGeometry.RectProperty, animation);
-    }
-
-    private void Scroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        if (e.Handled || Scroll.ScrollableHeight <= 0) return;
-        var inner = FindAncestor<ScrollViewer>(e.OriginalSource as DependencyObject);
-        if (inner != null && inner != Scroll && inner.ScrollableHeight > 0) return;
-        e.Handled = true;
-        if (_scrollTimer == null || !_scrollTimer.IsEnabled || _scrollAnimTarget != Scroll)
-            _scrollTarget = Scroll.VerticalOffset;
-        _scrollTarget = Math.Clamp(
-            _scrollTarget - e.Delta / 120.0 * 52.0, 0, Scroll.ScrollableHeight);
-        StartScroll(Scroll);
-    }
-
-    private void Scroll_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (_scrollTimer != null && _scrollTimer.IsEnabled)
-        {
-            _scrollTimer.Stop();
-            if (_scrollAnimTarget != null) _scrollTarget = _scrollAnimTarget.VerticalOffset;
-        }
-    }
-
-    private void SlimScrollBar_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is not ScrollBar bar) return;
-        if (bar.Template.FindName("PART_Track", bar) is not Track track) return;
-        var thumb = track.Thumb;
-        if (thumb == null || thumb.ActualHeight <= 0) return;
-        var viewer = FindAncestor<ScrollViewer>(bar);
-        if (viewer == null || viewer != Scroll) return;
-        var p = e.GetPosition(bar);
-        double top = thumb.TranslatePoint(new Point(0, 0), bar).Y;
-        if (p.Y >= top && p.Y <= top + thumb.ActualHeight) return;
-        e.Handled = true;
-        if (_scrollTimer == null || !_scrollTimer.IsEnabled || _scrollAnimTarget != viewer)
-            _scrollTarget = viewer.VerticalOffset;
-        double page = Math.Max(80, viewer.ViewportHeight * 0.8);
-        _scrollTarget = Math.Clamp(
-            _scrollTarget + (p.Y < top ? -page : page), 0, viewer.ScrollableHeight);
-        StartScroll(viewer);
-    }
-
-    private void StartScroll(ScrollViewer viewer)
-    {
-        _scrollAnimTarget = viewer;
-        if (_scrollTimer == null)
-        {
-            _scrollTimer = new DispatcherTimer(DispatcherPriority.Input)
-            {
-                Interval = TimeSpan.FromMilliseconds(15)
-            };
-            _scrollTimer.Tick += (_, _) =>
-            {
-                var target = _scrollAnimTarget;
-                if (target == null)
-                {
-                    _scrollTimer!.Stop();
-                    return;
-                }
-                double goal = Math.Clamp(_scrollTarget, 0, target.ScrollableHeight);
-                double current = target.VerticalOffset;
-                double diff = goal - current;
-                if (Math.Abs(diff) < 0.4)
-                {
-                    target.ScrollToVerticalOffset(goal);
-                    _scrollTimer!.Stop();
-                    return;
-                }
-                target.ScrollToVerticalOffset(current + diff * 0.32);
-            };
-        }
-        if (!_scrollTimer.IsEnabled) _scrollTimer.Start();
-    }
-
-    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
-    {
-        while (d != null)
-        {
-            if (d is T match) return match;
-            d = d is Visual || d is System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(d)
-                : LogicalTreeHelper.GetParent(d);
-        }
-        return null;
     }
 
     public List<TaskRequest> ToRequests() => _requests;
