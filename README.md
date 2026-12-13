@@ -325,6 +325,8 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 
 解析器协议（JSON 输入、`OK`/`UNHANDLED`/`ERROR` + `FILE` 行）、GUI/API 用法、云析（YunX）方法的五步抽象、风控/法律边界和模板在 [docs/netdisk.md](docs/netdisk.md)。核心保持 MIT；YunX 是 AGPL-3.0，请独立实现其公开行为，不要抄源码。
 
+注意：分享文件列表通常可以匿名读取，但直链是否允许匿名下载由网盘决定；夸克/UC 实测需要把你自己浏览器里的登录 Cookie 填到 新建下载 → 高级选项 → Cookie。Lensing 不内置账号，也不做绕过登录、提取码爆破或付费内容绕过。
+
 ## 文件名解析（0.3 新增）
 
 下载器按以下优先级确定本地文件名，显式 `-o` 永远最高：

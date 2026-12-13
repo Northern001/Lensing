@@ -49,6 +49,14 @@ GET /api/resolve?url=<分享链接>&cookie=...&password=...
 
 不认识的链接返回 `{"ok":false,"unhandled":true}`；失败返回 `{"ok":false,"error":"..."}`。Host/Origin/token 校验与其它接口相同。
 
+## 夸克 / UC（2026-12 实测）
+
+- **文件列表可以匿名读取**：分享令牌和目录接口不需要登录（公开分享、提取码正确即可）。
+- **下载直链需要你自己的登录态**：不带 Cookie 时服务端返回"游客只允许单张图片"一类的错误；Lensing 会直接提示去 新建下载 → 高级选项 → Cookie 填浏览器里的登录 Cookie。这是网盘自己的限制，不是 Lensing 能"绕过"的。
+- 本机私有解析器 `resolvers/resolve.py`（`.gitignore` 里，不进公开仓库）实现了夸克/UC：识别 `pan.quark.cn`、`drive.quark.cn`、`drive.uc.cn`、`fast.uc.cn` 的 `/s/<id>` 链接，递归列文件夹（最多 500 个文件），带 Cookie 时批量换直链并返回每个文件的 Referer/Cookie/UA；直链任务是异步的会自动轮询。
+- Cookie 三种给法：GUI 高级选项（推荐，随任务 DPAPI 保存）、CLI `--cookie`、`resolvers/cookies.json` 或 `LENSING_RESOLVER_COOKIES` 指向的 JSON（`{"pan.quark.cn": "...", "drive.uc.cn": "..."}`，也认 `"quark"`/`"uc"` 两个键）。
+- Cookie 等同账号密码：不要提交仓库、不要贴聊天/截图；接口和签名会变，解析器坏了就更新 `resolve.py`。
+
 ## 插件协议 v1
 
 Lensing 用 `CreateProcess` 启动解析器，并把一个 JSON 文件路径作为唯一参数：

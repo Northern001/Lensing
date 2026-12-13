@@ -26,3 +26,4 @@ app/**/Lensing.tasks.json
 app/**/app.log
 app/**/com.lensing.host.json
 app/**/com.turboget.host.json
+resolvers/resolve.log
