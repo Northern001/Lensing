@@ -303,27 +303,31 @@ public sealed class ApiServer : IDisposable
                 return (200, "{\"ok\":false,\"unhandled\":true}");
             }
 
-            var sb = new StringBuilder("{\"ok\":true");
-            if (!string.IsNullOrEmpty(resolved.Note))
-                sb.Append(",\"note\":").Append(JsonSerializer.Serialize(resolved.Note));
-            sb.Append(",\"files\":[");
-            for (int i = 0; i < resolved.Files.Count; i++)
-            {
-                if (i > 0) sb.Append(',');
-                var f = resolved.Files[i];
-                sb.Append(JsonSerializer.Serialize(new
-                {
-                    url = f.Url,
-                    name = f.FileName,
-                    size = f.Size,
-                    referer = f.Referer,
-                    cookie = f.Cookie,
-                    userAgent = f.UserAgent
-                }));
-            }
-            sb.Append("]}");
-            return (200, sb.ToString());
+            return (200, FilesJson(resolved));
         }
+
+        if (path == "/api/extract")
+        {
+            string url = GetParam(q, "url");
+            if (!DownloadEngine.IsHttp(url))
+                return (400, Error("missing or invalid url"));
+            if (url.Length > 8192 || url.Contains('\0'))
+                return (400, Error("invalid url"));
+            string cookie = SanitizeHeaderValue(GetParam(q, "cookie"));
+            string password = SanitizeHeaderValue(GetParam(q, "password"));
+            string command = Extractor.Command();
+            if (command.Length == 0)
+                return (200, Error("extractor not configured: install yt-dlp or set 'extractor' in Lensing.ini"));
+            using var extractCts = new CancellationTokenSource(TimeSpan.FromSeconds(125));
+            var extracted = await Resolver.RunAsync(url, cookie, password, command, extractCts.Token);
+            if (!extracted.Handled)
+            {
+                if (extracted.Error.Length > 0) return (200, Error(extracted.Error));
+                return (200, "{\"ok\":false,\"unhandled\":true}");
+            }
+            return (200, FilesJson(extracted));
+        }
+
 
         if (path == "/api/download")
         {
@@ -444,6 +448,33 @@ public sealed class ApiServer : IDisposable
 
         return (404, Error("not found"));
     }
+
+
+    private static string FilesJson(ResolveResult resolved)
+    {
+        var sb = new StringBuilder("{\"ok\":true");
+        if (!string.IsNullOrEmpty(resolved.Note))
+            sb.Append(",\"note\":").Append(JsonSerializer.Serialize(resolved.Note));
+        sb.Append(",\"files\":[");
+        for (int i = 0; i < resolved.Files.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            var f = resolved.Files[i];
+            sb.Append(JsonSerializer.Serialize(new
+            {
+                url = f.Url,
+                name = f.FileName,
+                size = f.Size,
+                referer = f.Referer,
+                cookie = f.Cookie,
+                userAgent = f.UserAgent,
+                audio = f.AudioUrl
+            }));
+        }
+        sb.Append("]}");
+        return sb.ToString();
+    }
+
 
     private static string TaskJson(TaskItem t)
     {

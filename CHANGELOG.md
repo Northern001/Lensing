@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [1.1.17] - 2026-12-13
+
+**通用外部提取器：YouTube / X 等签名站点交给 yt-dlp。**
+
+### Added
+
+- 新建下载新增「外部提取器（YouTube / X 等签名站点）」勾选；YouTube、youtu.be、X/Twitter、Instagram、TikTok、Vimeo、Facebook、Twitch 页面链接会自动勾选。
+- 设置 → 连接新增「外部提取器命令」，留空自动查找程序目录的 `extractors\ytdlp.py` / `extract.exe`。
+- 内置 `extractors\ytdlp.py`：调用 `yt-dlp -J`，选最佳组合格式；没有时选最佳视频 + 最佳音频（优先 http(s) 直链、MP4/M4A），按协议输出 FILE 行，第 8 个字段携带音频直链。
+- 存在音频轨时，引擎分别下载视频与音频并用 ffmpeg 合并为 MP4，进度按两条轨道显示。
+- 本地 API 新增 `/api/extract`（只使用本机配置的提取器，请求方不能传命令），返回文件带 `audio` 字段；配置的代理会传给提取器与 yt-dlp。
+- 外部提取器任务遇到 403 会重新提取一次。
+
+### Fixed
+
+- 解析器/提取器创建的任务现在按文件列表里的文件名落盘；此前 YouTube 任务会被存成 `videoplayback.mp4`。
+
 ## [1.1.16] - 2026-12-13
 
 **修复任务「更多」菜单中文变成方块。**

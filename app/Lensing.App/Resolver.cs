@@ -15,6 +15,7 @@ public sealed class ResolvedFile
     public string Referer { get; set; } = "";
     public string Cookie { get; set; } = "";
     public string UserAgent { get; set; } = "";
+    public string AudioUrl { get; set; } = "";
 }
 
 public sealed class ResolveResult
@@ -67,7 +68,7 @@ public static class Resolver
         return configured.Length > 0 ? configured : DefaultCommand();
     }
 
-    private static bool OnPath(string exe)
+    internal static bool OnPath(string exe)
     {
         try
         {
@@ -154,6 +155,14 @@ public static class Resolver
         };
         for (int i = 1; i < argv.Count; i++) psi.ArgumentList.Add(argv[i]);
         psi.ArgumentList.Add(input);
+
+        string proxy = (App.Config.Proxy ?? "").Trim();
+        if (proxy.Length > 0)
+        {
+            psi.Environment["HTTP_PROXY"] = proxy;
+            psi.Environment["HTTPS_PROXY"] = proxy;
+            psi.Environment["LENSING_PROXY"] = proxy;
+        }
 
         Process process;
         try
@@ -281,6 +290,7 @@ public static class Resolver
             if (fields.Length > 4) file.Referer = fields[4];
             if (fields.Length > 5) file.Cookie = fields[5];
             if (fields.Length > 6) file.UserAgent = fields[6];
+            if (fields.Length > 7) file.AudioUrl = fields[7];
             result.Files.Add(file);
         }
 

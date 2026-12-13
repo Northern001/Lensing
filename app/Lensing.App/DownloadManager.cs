@@ -24,6 +24,7 @@ public sealed class TaskRequest
     public int ChunkKiB { get; set; }
     public bool Force { get; set; }
     public bool IsApi { get; set; }
+    public bool ViaExtractor { get; set; }
     public bool Start { get; set; } = true;
 }
 
@@ -133,6 +134,7 @@ public sealed class DownloadManager
             ChunkKiB = Math.Max(0, r.ChunkKiB),
             Mirrors = new List<string>(r.Mirrors),
             IsApi = r.IsApi,
+            ViaExtractor = r.ViaExtractor,
             State = r.Start ? TaskState.Queued : TaskState.Paused,
             Message = ""
         };
@@ -367,8 +369,9 @@ public sealed class DownloadManager
                             App.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
                             resolveCookie = stored;
                     }
+                    string command = task.ViaExtractor ? Extractor.Command() : Resolver.Command();
                     var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
-                        resolveCookie, task.Password, Resolver.Command(), CancellationToken.None));
+                        resolveCookie, task.Password, command, CancellationToken.None));
                     match = MatchResolved(task, fresh);
                 }
                 catch (Exception ex)
@@ -381,6 +384,7 @@ public sealed class DownloadManager
                     if (!string.IsNullOrWhiteSpace(match.Referer)) task.Referer = match.Referer;
                     if (!string.IsNullOrWhiteSpace(match.Cookie)) task.Cookie = match.Cookie;
                     if (!string.IsNullOrWhiteSpace(match.UserAgent)) task.UserAgent = match.UserAgent;
+                    task.AudioUrl = match.AudioUrl;
                     task.Message = "直链已刷新，重新下载…";
                     Changed?.Invoke();
                     result = await RunEngineAsync(task, cfg, progress, cts.Token);
@@ -436,10 +440,18 @@ public sealed class DownloadManager
     private async Task<DownloadResult> RunEngineAsync(TaskItem task, Settings cfg,
         IProgress<DownloadProgress> progress, CancellationToken ct)
     {
+        string outputPath = task.OutputPath;
+        if (string.IsNullOrWhiteSpace(outputPath) &&
+            (task.ViaExtractor || !string.IsNullOrWhiteSpace(task.ResolveUrl)) &&
+            !string.IsNullOrWhiteSpace(task.Name))
+        {
+            string dir = string.IsNullOrWhiteSpace(task.Dir) ? Settings.DefaultDownloadDir() : task.Dir;
+            outputPath = Path.Combine(dir, DownloadEngine.CleanFileName(task.Name));
+        }
         var options = new DownloadOptions
         {
             Url = task.Url,
-            OutputPath = task.OutputPath,
+            OutputPath = outputPath,
             Dir = task.Dir,
             Threads = task.Threads,
             ChunkKiB = task.ChunkKiB,

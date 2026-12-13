@@ -131,6 +131,7 @@ public class Settings
     public string Lang { get; set; } = "auto";
     public int UiScale { get; set; }
     public string Resolver { get; set; } = "";
+    public string Extractor { get; set; } = "";
     public Dictionary<string, string> NetdiskCookies { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
     public double WinX { get; set; }
@@ -185,6 +186,7 @@ public class Settings
         s.Lang = Get("lang", "auto");
         s.UiScale = GetInt("uiScale", 0);
         s.Resolver = Get("resolver", "");
+        s.Extractor = Get("extractor", "");
         string cookieJson = Secret.Unprotect(Get("netdiskCookies", ""));
         if (cookieJson.Length > 0)
         {
@@ -229,6 +231,7 @@ public class Settings
             ["lang"] = Lang,
             ["uiScale"] = UiScale.ToString(),
             ["resolver"] = Resolver,
+            ["extractor"] = Extractor,
             ["netdiskCookies"] = NetdiskCookies.Count > 0
                 ? Secret.Protect(JsonSerializer.Serialize(NetdiskCookies)) : "",
             ["winX"] = WinX.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -314,6 +317,7 @@ public class TaskItem : INotifyPropertyChanged
     public List<string> Posts { get; set; } = new();
     public List<string> Headers { get; set; } = new();
     public bool IsApi { get; set; }
+    public bool ViaExtractor { get; set; }
     public int ApiId { get; set; }
     public int Pid { get; set; }
     public bool PauseRequested { get; set; }
@@ -528,6 +532,7 @@ public static class TaskStore
                     Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
                     Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
                     Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
+                    ViaExtractor = d.ViaExtractor,
                     State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
                     Done = d.Done, Total = d.Total, OutputPath = d.OutputPath,
                     Message = d.Message, Sha256 = d.Sha256
@@ -630,6 +635,7 @@ public static class TaskStore
         var dtos = tasks.Where(t => !t.IsApi).Select(t => new TaskDto
         {
             Id = t.Id, Url = t.Url, Name = t.Name, Dir = t.Dir, Referer = t.Referer,
+            ViaExtractor = t.ViaExtractor,
             CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
             ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
             PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
@@ -658,6 +664,7 @@ public static class TaskStore
         public string? PasswordSecret { get; set; }
         public string? UserAgent { get; set; }
         public bool Force { get; set; }
+        public bool ViaExtractor { get; set; }
         public int Threads { get; set; }
         public int ChunkKiB { get; set; }
         public List<string>? Mirrors { get; set; }

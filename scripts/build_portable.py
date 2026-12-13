@@ -44,6 +44,7 @@ def main() -> None:
     shutil.copy2(ROOT / "README.md", stage)
     shutil.copy2(ROOT / "LICENSE", stage)
     shutil.copytree(ROOT / "browser-extension", stage / "browser-extension")
+    shutil.copytree(ROOT / "extractors", stage / "extractors")
 
     quick = (ROOT / "docs" / "portable-quickstart.txt").read_text(encoding="utf-8")
     quick = quick.replace("{{VERSION}}", version)

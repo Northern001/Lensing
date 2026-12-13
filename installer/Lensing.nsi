@@ -1,14 +1,14 @@
 ﻿; Lensing per-user installer (NSIS 3 / MUI2).
-; Build: dotnet publish ... -o dist\app-1.1.16; make; makensis /DAPP_VERSION=1.1.16 /DAPP_VERSION4=1.1.16.0 installer\Lensing.nsi
+; Build: dotnet publish ... -o dist\app-1.1.17; make; makensis /DAPP_VERSION=1.1.17 /DAPP_VERSION4=1.1.17.0 installer\Lensing.nsi
 
 Unicode true
 !include "MUI2.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "1.1.16"
+  !define APP_VERSION "1.1.17"
 !endif
 !ifndef APP_VERSION4
-  !define APP_VERSION4 "1.1.16.0"
+  !define APP_VERSION4 "1.1.17.0"
 !endif
 !define APPDIR "..\dist\app-${APP_VERSION}"
 
@@ -98,6 +98,9 @@ Section "Lensing (required)" SEC_CORE
   File "..\CHANGELOG.md"
   File "..\start-server.bat"
   File "..\docs\portable-quickstart.txt"
+  SetOutPath "$INSTDIR\extractors"
+  File "..\extractors\ytdlp.py"
+  SetOutPath "$INSTDIR"
 
   ; One-time migration from a 1.0.0 TurboGet per-user install (if present).
   IfFileExists "$INSTDIR\Lensing.ini" done_ini
@@ -164,6 +167,8 @@ keep_data:
   Delete "$INSTDIR\CHANGELOG.md"
   Delete "$INSTDIR\start-server.bat"
   Delete "$INSTDIR\portable-quickstart.txt"
+  Delete "$INSTDIR\extractors\ytdlp.py"
+  RMDir "$INSTDIR\extractors"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

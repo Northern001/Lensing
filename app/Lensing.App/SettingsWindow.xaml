@@ -107,6 +107,13 @@
                                     PlaceholderText="py -3 D:\resolvers\resolve.py（留空则自动查找程序目录的 resolvers）" />
                         <TextBlock Text="解析器是你本机的程序，只放信任的脚本；分享链接与登录态只在本机使用。"
                                    Style="{StaticResource Hint}" />
+
+                        <TextBlock Text="外部提取器命令（可选）" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                        <ui:TextBox x:Name="ExtractorBox" Height="34" FontSize="12"
+                                    PlaceholderText="py -3 ...\extractors\ytdlp.py（留空自动查找）" />
+                        <TextBlock Text="用于 YouTube / X 等签名站点；包装器把 yt-dlp 的输出转成 Lensing 的 FILE 协议。"
+                                   Style="{StaticResource Hint}" />
+
                         <Button x:Name="AccountsButton" Content="管理网盘登录…"
                                 Style="{StaticResource ToolButtonStyle}" Height="32"
                                 HorizontalAlignment="Left" Margin="0,10,0,0" Click="Accounts_Click" />

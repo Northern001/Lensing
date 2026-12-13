@@ -22,6 +22,7 @@ public partial class SettingsWindow : Window
         LimitBox.Text = Math.Max(0, settings.LimitKiB).ToString();
         ProxyBox.Text = settings.Proxy;
         ResolverBox.Text = settings.Resolver;
+        ExtractorBox.Text = settings.Extractor;
         ApiCheck.IsChecked = settings.ApiEnabled;
         PortBox.Text = settings.Port.ToString();
         TokenBox.Text = settings.ApiToken;
@@ -109,6 +110,7 @@ public partial class SettingsWindow : Window
         Settings.LimitKiB = limit;
         Settings.Proxy = proxy;
         Settings.Resolver = ResolverBox.Text.Trim();
+        Settings.Extractor = ExtractorBox.Text.Trim();
         Settings.ApiEnabled = ApiCheck.IsChecked == true;
         Settings.Port = port;
         Settings.ApiToken = TokenBox.Text.Trim();

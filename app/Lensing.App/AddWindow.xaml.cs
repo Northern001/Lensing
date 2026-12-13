@@ -16,6 +16,14 @@ public partial class AddWindow : Window
     private CancellationTokenSource? _resolveCts;
     private bool _resolveTouched;
     private bool _autoSettingResolve;
+    private bool _extractorTouched;
+    private bool _autoSettingExtractor;
+
+    private static readonly string[] ExtractorHosts =
+    {
+        "youtube.com", "youtu.be", "x.com", "twitter.com", "instagram.com",
+        "tiktok.com", "vimeo.com", "facebook.com", "twitch.tv"
+    };
 
     public AddWindow()
     {
@@ -161,10 +169,9 @@ public partial class AddWindow : Window
 
     private void UrlBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_resolveTouched) return;
         var urls = ParseUrls();
         bool pan = urls.Count > 0 && LooksLikeShare(urls[0]);
-        if (pan != (ResolveCheck.IsChecked == true))
+        if (!_resolveTouched && pan != (ResolveCheck.IsChecked == true))
         {
             _autoSettingResolve = true;
             ResolveCheck.IsChecked = pan;
@@ -172,12 +179,50 @@ public partial class AddWindow : Window
             PasswordBox.IsEnabled = pan;
         }
         if (pan && PasswordBox.Text.Trim().Length == 0) TryFillPassword(urls[0]);
+
+        bool extractor = urls.Count > 0 && LooksLikeExtractor(urls[0]);
+        if (!_extractorTouched && extractor != (ExtractorCheck.IsChecked == true))
+        {
+            _autoSettingExtractor = true;
+            ExtractorCheck.IsChecked = extractor;
+            _autoSettingExtractor = false;
+        }
     }
 
     private void ResolveCheck_Changed(object sender, RoutedEventArgs e)
     {
         if (!_autoSettingResolve) _resolveTouched = true;
         PasswordBox.IsEnabled = ResolveCheck.IsChecked == true;
+        if (ResolveCheck.IsChecked == true && ExtractorCheck.IsChecked == true)
+        {
+            _autoSettingExtractor = true;
+            ExtractorCheck.IsChecked = false;
+            _autoSettingExtractor = false;
+        }
+    }
+
+    private void ExtractorCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_autoSettingExtractor) _extractorTouched = true;
+        if (ExtractorCheck.IsChecked == true && ResolveCheck.IsChecked == true)
+        {
+            _autoSettingResolve = true;
+            ResolveCheck.IsChecked = false;
+            _autoSettingResolve = false;
+            PasswordBox.IsEnabled = false;
+        }
+    }
+
+    private static bool LooksLikeExtractor(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        string host = uri.Host.ToLowerInvariant();
+        foreach (var suffix in ExtractorHosts)
+        {
+            if (host == suffix || host.EndsWith("." + suffix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private static bool LooksLikeShare(string url) => PanServices.Of(url) != null;
@@ -270,9 +315,14 @@ public partial class AddWindow : Window
         }
 
         string name = DownloadEngine.CleanFileName(NameBox.Text.Trim());
+        if (ExtractorCheck.IsChecked == true)
+        {
+            await StartResolveAsync(urls, dir, threads, name, referer, cookie, mirrors, true);
+            return;
+        }
         if (ResolveCheck.IsChecked == true)
         {
-            await StartResolveAsync(urls, dir, threads, name, referer, cookie, mirrors);
+            await StartResolveAsync(urls, dir, threads, name, referer, cookie, mirrors, false);
             return;
         }
         _requests = BuildRequests(urls, dir, threads, name, referer, cookie, mirrors);
@@ -302,11 +352,13 @@ public partial class AddWindow : Window
     }
 
     private async Task StartResolveAsync(List<string> urls, string dir, int threads, string name,
-        string referer, string cookie, List<string> mirrors)
+        string referer, string cookie, List<string> mirrors, bool viaExtractor)
     {
         if (urls.Count != 1)
         {
-            ShowError("网盘解析一次只处理一个分享链接。");
+            ShowError(viaExtractor
+                ? "外部提取器一次只处理一个链接。"
+                : "网盘解析一次只处理一个分享链接。");
             return;
         }
         string share = urls[0];
@@ -319,11 +371,14 @@ public partial class AddWindow : Window
         {
             serviceCookie = NetdiskAccountsWindow.SanitizeCookie(stored);
         }
-        string command = Resolver.Command();
+        string command = viaExtractor ? Extractor.Command() : Resolver.Command();
         if (command.Length == 0)
         {
-            ShowError("还没有配置网盘解析器：把 resolve.py 放进程序目录的 resolvers 文件夹，" +
-                      "或在 设置 → 连接 里填写解析器命令。");
+            ShowError(viaExtractor
+                ? "还没有配置外部提取器：安装 yt-dlp 后会自动使用程序目录的 extractors\\ytdlp.py，" +
+                  "或在 设置 → 连接 里填写提取器命令。"
+                : "还没有配置网盘解析器：把 resolve.py 放进程序目录的 resolvers 文件夹，" +
+                  "或在 设置 → 连接 里填写解析器命令。");
             return;
         }
 
@@ -351,6 +406,11 @@ public partial class AddWindow : Window
             if (result.Error.Length > 0)
             {
                 ShowError("解析失败：" + result.Error);
+                return;
+            }
+            if (viaExtractor)
+            {
+                ShowError("外部提取器不认识这个链接（yt-dlp 也不支持该站点）。");
                 return;
             }
             if (LooksLikeShare(share))
@@ -390,10 +450,12 @@ public partial class AddWindow : Window
                 Referer = string.IsNullOrWhiteSpace(file.Referer) ? referer : file.Referer.Trim(),
                 Cookie = string.IsNullOrWhiteSpace(file.Cookie) ? serviceCookie : file.Cookie.Trim(),
                 UserAgent = file.UserAgent.Trim(),
+                AudioUrl = file.AudioUrl.Trim(),
                 Threads = threads,
                 Mirrors = mirrors,
                 Force = ForceCheck.IsChecked == true,
                 Start = true,
+                ViaExtractor = viaExtractor,
                 ResolveUrl = share,
                 ResolveCookie = serviceCookie,
                 Password = password
@@ -407,6 +469,7 @@ public partial class AddWindow : Window
         StartButton.IsEnabled = !busy;
         StartButton.Content = busy ? "解析中…" : "开始下载";
         ResolveCheck.IsEnabled = !busy;
+        ExtractorCheck.IsEnabled = !busy;
         PasswordBox.IsEnabled = !busy && ResolveCheck.IsChecked == true;
     }
 
