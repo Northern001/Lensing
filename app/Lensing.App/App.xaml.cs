@@ -8,7 +8,10 @@ namespace Lensing.App;
 public partial class App : System.Windows.Application
 {
     public static Settings Config { get; private set; } = new();
-    public const string Version = "1.1.18";
+    // Single source: <Version> in Lensing.App.csproj (VERSION is synced by hand).
+    public static string Version { get; } =
+        typeof(App).Assembly.GetName().Version is { } v ? v.ToString(3) : "0.0.0";
+    public static string VersionLabel { get; } = "v" + Version;
     public static string AppDir => AppContext.BaseDirectory;
     public static DownloadManager Manager { get; private set; } = null!;
     public static ApiServer Api { get; private set; } = null!;
