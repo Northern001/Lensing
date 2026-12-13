@@ -65,6 +65,7 @@
         <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
             <Setter Property="Width" Value="12" />
             <Setter Property="Background" Value="Transparent" />
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="SlimScrollBar_PreviewMouseDown" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
@@ -117,8 +118,10 @@
                        FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" />
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Visible"
-                      HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,18,0,0" VerticalScrollBarVisibility="Visible"
+                      HorizontalScrollBarVisibility="Disabled"
+                      PreviewMouseWheel="Scroll_PreviewMouseWheel"
+                      PreviewMouseLeftButtonDown="Scroll_PreviewMouseDown">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}" />
             </ScrollViewer.Resources>
