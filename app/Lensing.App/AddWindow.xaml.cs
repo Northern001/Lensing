@@ -112,6 +112,13 @@ public partial class AddWindow : Window
         int gen = ++_advAnimGen;
         AdvSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
         AdvSlide.Y = 0;
+        double newMax = Math.Max(0, Scroll.ScrollableHeight - _advHeight);
+        if (Scroll.VerticalOffset > newMax + 1)
+        {
+            _scrollAnimTarget = Scroll;
+            _scrollTarget = newMax;
+            StartScroll(Scroll);
+        }
         AdvPanel.Visibility = Visibility.Visible;
         AdvClip.BeginAnimation(HeightProperty, null);
         AdvClip.Height = _advHeight;
