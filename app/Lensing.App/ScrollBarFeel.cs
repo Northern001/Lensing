@@ -36,10 +36,9 @@ internal sealed class ScrollBarFeel
         };
         _timer.Tick += OnTick;
         viewer.ScrollChanged += OnScrollChanged;
-        // ScrollSmoother marks wheel events handled; listen anyway so the
-        // boundary squash also triggers when the list is already at the edge.
-        viewer.AddHandler(UIElement.PreviewMouseWheelEvent,
-            new MouseWheelEventHandler(OnWheel), true);
+        // Registered before the ScrollSmoother, so it still sees the wheel
+        // unhandled even when the list is already parked at an edge.
+        viewer.PreviewMouseWheel += OnWheel;
         viewer.Loaded += (_, _) => Attach();
         viewer.Unloaded += (_, _) => _timer.Stop();
         if (viewer.IsLoaded) Attach();
@@ -95,16 +94,16 @@ internal sealed class ScrollBarFeel
     private void OnTick(object? sender, EventArgs e)
     {
         const double step = 0.016;
-        _squash *= 0.90;
-        double target = 1 - 0.20 * _squash;
+        _squash *= 0.93;
+        double target = 1 - 0.12 * _squash;
 
-        _velocity += (target - _scaleY) * 700.0 * step - _velocity * 22.0 * step;
+        _velocity += (target - _scaleY) * 420.0 * step - _velocity * 36.0 * step;
         _scaleY += _velocity * step;
         if (_scaleY < 0.72) { _scaleY = 0.72; _velocity = 0; }
         if (_scaleY > 1.04) { _scaleY = 1.04; _velocity = 0; }
 
         _scale.ScaleY = _scaleY;
-        _scale.ScaleX = 1 + (1 - _scaleY) * 0.5;
+        _scale.ScaleX = 1 + (1 - _scaleY) * 0.35;
 
         if (_squash < 0.003 && Math.Abs(_scaleY - 1) < 0.002 && Math.Abs(_velocity) < 0.01)
         {

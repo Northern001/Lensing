@@ -64,8 +64,8 @@ public partial class ResolveWindow : Window
         var viewer = FindChild<ScrollViewer>(List);
         if (viewer != null)
         {
-            _listSmoother = new ScrollSmoother(viewer);
             _listFeel = new ScrollBarFeel(viewer);
+            _listSmoother = new ScrollSmoother(viewer, 48);
         }
     }
 

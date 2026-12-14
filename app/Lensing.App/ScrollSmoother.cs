@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -15,7 +16,9 @@ internal sealed class ScrollSmoother
     private readonly ScrollViewer _viewer;
     private readonly DispatcherTimer _timer;
     private readonly double _step;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private double _target;
+    private long _lastStamp;
 
     public ScrollSmoother(ScrollViewer viewer, double step = 52)
     {
@@ -34,6 +37,7 @@ internal sealed class ScrollSmoother
     public void ScrollTo(double offset)
     {
         _target = Math.Clamp(offset, 0, _viewer.ScrollableHeight);
+        _lastStamp = _clock.ElapsedTicks;
         _timer.Start();
     }
 
@@ -44,7 +48,9 @@ internal sealed class ScrollSmoother
         if (inner != null && inner != _viewer && inner.ScrollableHeight > 0) return;
         e.Handled = true;
         if (!_timer.IsEnabled) _target = _viewer.VerticalOffset;
-        _target = Math.Clamp(_target - e.Delta / 120.0 * _step, 0, _viewer.ScrollableHeight);
+        double raw = _target - e.Delta / 120.0 * _step;
+        _target = Math.Clamp(raw, 0, _viewer.ScrollableHeight);
+        if (!_timer.IsEnabled) _lastStamp = _clock.ElapsedTicks;
         _timer.Start();
     }
 
@@ -82,7 +88,15 @@ internal sealed class ScrollSmoother
             _timer.Stop();
             return;
         }
-        _viewer.ScrollToVerticalOffset(current + diff * 0.32);
+
+        // Time-based easing: same feel regardless of timer jitter. ~60ms
+        // time constant, so a wheel notch glides for roughly 200ms.
+        long now = _clock.ElapsedTicks;
+        double dt = (now - _lastStamp) / (double)Stopwatch.Frequency;
+        _lastStamp = now;
+        if (dt <= 0 || dt > 0.5) dt = 0.016;
+        double factor = Math.Clamp(1 - Math.Exp(-dt / 0.06), 0.05, 0.9);
+        _viewer.ScrollToVerticalOffset(current + diff * factor);
     }
 
     private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
