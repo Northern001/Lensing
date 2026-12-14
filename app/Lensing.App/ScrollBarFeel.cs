@@ -20,7 +20,6 @@ internal sealed class ScrollBarFeel
     private readonly DispatcherTimer _timer;
     private ScrollBar? _bar;
     private Thumb? _thumb;
-    private double _squash;
     private double _scaleY = 1;
     private double _velocity;
     private bool _bottom;
@@ -90,7 +89,11 @@ internal sealed class ScrollBarFeel
     {
         if (!Attached || _thumb == null) return;
         _bottom = bottom;
-        _squash = 1;
+        // Snap to the squash on impact, then let the spring carry the rebound.
+        _scaleY = 0.84;
+        _velocity = 0;
+        _scale.ScaleY = _scaleY;
+        _scale.ScaleX = 1 + (1 - _scaleY) * 0.45;
         // Compress towards the edge we just hit instead of around the middle.
         _thumb.RenderTransformOrigin = new Point(0.5, bottom ? 1 : 0);
         if (!_timer.IsEnabled) _timer.Start();
@@ -99,20 +102,16 @@ internal sealed class ScrollBarFeel
     private void OnTick(object? sender, EventArgs e)
     {
         const double step = 0.016;
-        _squash *= 0.94;
-        double target = 1 - 0.10 * _squash;
-
-        _velocity += (target - _scaleY) * 380.0 * step - _velocity * 38.0 * step;
+        _velocity += (1 - _scaleY) * 800.0 * step - _velocity * 18.0 * step;
         _scaleY += _velocity * step;
-        if (_scaleY < 0.72) { _scaleY = 0.72; _velocity = 0; }
-        if (_scaleY > 1.04) { _scaleY = 1.04; _velocity = 0; }
+        if (_scaleY < 0.78) { _scaleY = 0.78; _velocity = 0; }
+        if (_scaleY > 1.07) { _scaleY = 1.07; _velocity = 0; }
 
         _scale.ScaleY = _scaleY;
-        _scale.ScaleX = 1 + (1 - _scaleY) * 0.35;
+        _scale.ScaleX = 1 + (1 - _scaleY) * 0.45;
 
-        if (_squash < 0.003 && Math.Abs(_scaleY - 1) < 0.002 && Math.Abs(_velocity) < 0.01)
+        if (Math.Abs(_scaleY - 1) < 0.0015 && Math.Abs(_velocity) < 0.01)
         {
-            _squash = 0;
             _scaleY = 1;
             _velocity = 0;
             _scale.ScaleY = 1;

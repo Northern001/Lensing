@@ -4,7 +4,7 @@
 
 ## 快照
 
-- 版本：**1.1.28**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做 + 任务列表像素级平滑滚动 + 设置/新建下载弹性滚动条 + 边界压缩（越界即触发）+ 搜索框点外清焦点；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.29**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做 + 任务列表像素级平滑滚动 + 设置/新建下载弹性滚动条 + 边界压缩（越界即触发）+ 搜索框点外清焦点；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
@@ -16,6 +16,7 @@
 
 ## 已完成（简）
 
+- 1.1.29（2026-12-14，回弹增强）：按用户反馈把边界压缩从 10% 提到 16%（撞边直接压到 0.84，再交给 k=800/c=18 低阻尼弹簧回弹），ScaleX 反向 0.45。实测 UIA 滚到底：基准 389px → 25ms 340 → 140ms 403（过冲约 3.6%）→ 260ms 383 → 稳定 389。
 - 1.1.28（2026-12-14，任务鼠标手势）：TaskList.PreviewMouseDown 处理中键/右键：中键移除任务（`Remove(task,false)`，保留文件），右键选中行并在鼠标位置打开原任务菜单（`ShowTaskMenu(task,null)` 用 PlacementMode.MousePoint）。实测开发版：右键第一行菜单正常展开；中键点另一行，API 任务数 9→8。
 - 1.1.27（2026-12-14，非客户区焦点）：1.1.26 只处理 PreviewMouseDown，点上边框/标题栏不触发；HwndSource 钩子补 WM_NCLBUTTONDOWN / WM_NCLBUTTONDBLCLK / WM_NCRBUTTONDOWN，清除搜索焦点。实测聚焦后点上边框、点标题行，HasKeyboardFocus 都 true→false。
 - 1.1.26（2026-12-14，搜索框聚焦）：用户截图点击别处后搜索框仍亮蓝边。WPF 点击背景/任务行等非可聚焦区域不会移走键盘焦点；窗口 `PreviewMouseDown` 在焦点位于搜索框且点击不在 `SearchCard` 内时 `Keyboard.ClearFocus()`，占位文字恢复。实测 UIA：聚焦 true→点击列表后 false，边框回灰。
