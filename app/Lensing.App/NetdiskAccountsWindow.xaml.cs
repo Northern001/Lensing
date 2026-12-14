@@ -43,7 +43,7 @@ public partial class NetdiskAccountsWindow : Window
         var titles = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(new TextBlock
         {
-            Text = service.Name,
+            Text = Loc.T(service.Name),
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             Foreground = TaskItem.BrushOf("#2B2B2B"),
@@ -51,7 +51,7 @@ public partial class NetdiskAccountsWindow : Window
         });
         titles.Children.Add(new TextBlock
         {
-            Text = "  " + service.LoginHint,
+            Text = "  " + Loc.T(service.LoginHint),
             FontSize = 11,
             Foreground = TaskItem.BrushOf("#9A9A9A"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -61,7 +61,7 @@ public partial class NetdiskAccountsWindow : Window
 
         var clear = new Button
         {
-            Content = "清除",
+            Content = Loc.T("清除"),
             Style = (Style)FindResource("ToolButtonStyle"),
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
@@ -75,7 +75,7 @@ public partial class NetdiskAccountsWindow : Window
             Height = 34,
             FontSize = 11,
             Margin = new Thickness(0, 10, 0, 0),
-            PlaceholderText = "粘贴浏览器 Cookie（可留空）",
+            PlaceholderText = Loc.T("粘贴浏览器 Cookie（可留空）"),
             Text = Cookies.TryGetValue(service.Key, out var saved) ? saved : ""
         };
         _boxes[service.Key] = box;

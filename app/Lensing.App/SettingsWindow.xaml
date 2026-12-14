@@ -14,6 +14,34 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
     <Window.Resources>
+        <Style x:Key="LangChoiceStyle" TargetType="RadioButton">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="#2B2B2B" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="#FFFFFF" BorderBrush="#E0E0E0"
+                                BorderThickness="1" CornerRadius="16" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#F7F7F7" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#EAF2FB" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#9CC3E5" />
+                                <Setter Property="Foreground" Value="#0067C0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="Label" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="#6B6B6B" />
@@ -92,6 +120,24 @@
                                    Margin="0,14,0,6" />
                         <ui:TextBox x:Name="LimitBox" Height="34" FontSize="12" Width="180"
                                     HorizontalAlignment="Left" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="启动与语言" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="AutoStartCheck" Content="开机自动启动（登录后最小化到托盘）"
+                                  FontSize="12" Foreground="#2B2B2B" />
+                        <TextBlock Text="由当前 Windows 用户登录时启动；关闭后不会写入注册表。"
+                                   Style="{StaticResource Hint}" />
+
+                        <TextBlock Text="界面语言" Style="{StaticResource Label}" Margin="0,16,0,6" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="LangAuto" Content="跟随系统" Style="{StaticResource LangChoiceStyle}" />
+                            <RadioButton x:Name="LangZh" Content="简体中文" Style="{StaticResource LangChoiceStyle}" />
+                            <RadioButton x:Name="LangEn" Content="English" Style="{StaticResource LangChoiceStyle}" />
+                        </StackPanel>
+                        <TextBlock Text="切换语言后需要重启 Lensing 生效。" Style="{StaticResource Hint}" />
                     </StackPanel>
                 </Border>
 

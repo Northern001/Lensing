@@ -1,6 +1,7 @@
 using System.IO;
 using System.Security.Cryptography;
 using System.Windows;
+using System.Windows.Controls;
 using Forms = System.Windows.Forms;
 
 namespace Lensing.App;
@@ -31,12 +32,24 @@ public partial class SettingsWindow : Window
         ClipboardCheck.IsChecked = settings.ClipboardWatch;
         CloseToTrayCheck.IsChecked = settings.CloseToTray;
         NotifyCheck.IsChecked = settings.NotifyDone;
+        AutoStartCheck.IsChecked = settings.AutoStart;
+        SelectLanguage(settings.Lang);
+    }
+
+    private void SelectLanguage(string? lang)
+    {
+        string value = (lang ?? "auto").Trim().ToLowerInvariant();
+        LangAuto.IsChecked = value == "auto";
+        LangZh.IsChecked = value == "zh";
+        LangEn.IsChecked = value == "en";
+        if (LangAuto.IsChecked != true && LangZh.IsChecked != true && LangEn.IsChecked != true)
+            LangAuto.IsChecked = true;
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
         using var dialog = new Forms.FolderBrowserDialog();
-        dialog.Description = "选择默认保存目录";
+        dialog.Description = Loc.T("选择保存目录");
         dialog.SelectedPath = DirBox.Text;
         dialog.ShowNewFolderButton = true;
         if (dialog.ShowDialog() == Forms.DialogResult.OK)
@@ -70,28 +83,28 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("保存目录不可用：" + ex.Message);
+            ShowError(Loc.F("保存目录不可用：{0}", ex.Message));
             return;
         }
 
         if (!int.TryParse(ThreadsBox.Text.Trim(), out int threads) || threads < 1 || threads > 32)
         {
-            ShowError("每任务连接数需要在 1 到 32 之间。");
+            ShowError(Loc.T("每任务连接数需要在 1 到 32 之间。"));
             return;
         }
         if (!int.TryParse(ConcurrentBox.Text.Trim(), out int concurrent) || concurrent < 1 || concurrent > 8)
         {
-            ShowError("同时下载任务数需要在 1 到 8 之间。");
+            ShowError(Loc.T("同时下载任务数需要在 1 到 8 之间。"));
             return;
         }
         if (!long.TryParse(LimitBox.Text.Trim(), out long limit) || limit < 0)
         {
-            ShowError("限速需要是 0 或正整数（KiB/s）。");
+            ShowError(Loc.T("限速需要是 0 或正整数（KiB/s）。"));
             return;
         }
         if (!int.TryParse(PortBox.Text.Trim(), out int port) || port < 1 || port > 65535)
         {
-            ShowError("API 端口需要在 1 到 65535 之间。");
+            ShowError(Loc.T("API 端口需要在 1 到 65535 之间。"));
             return;
         }
 
@@ -101,7 +114,7 @@ public partial class SettingsWindow : Window
             string spec = proxy.Contains("://", StringComparison.Ordinal) ? proxy : "http://" + proxy;
             if (!Uri.TryCreate(spec, UriKind.Absolute, out _))
             {
-                ShowError("代理地址格式不正确。");
+                ShowError(Loc.T("代理地址格式不正确。"));
                 return;
             }
         }
@@ -119,12 +132,14 @@ public partial class SettingsWindow : Window
         Settings.ClipboardWatch = ClipboardCheck.IsChecked == true;
         Settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
         Settings.NotifyDone = NotifyCheck.IsChecked == true;
+        Settings.AutoStart = AutoStartCheck.IsChecked == true;
+        Settings.Lang = LangEn.IsChecked == true ? "en" : LangZh.IsChecked == true ? "zh" : "auto";
         DialogResult = true;
     }
 
     private void ShowError(string message)
     {
-        ErrorText.Text = message;
+        ErrorText.Text = Loc.T(message);
         ErrorText.Visibility = Visibility.Visible;
     }
 }

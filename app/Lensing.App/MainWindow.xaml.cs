@@ -130,21 +130,21 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var tray = new Forms.NotifyIcon
         {
             Icon = LoadAppIcon(),
-            Text = "Lensing 下载管理器",
+            Text = Loc.T("Lensing 下载管理器"),
             Visible = true
         };
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("打开 Lensing", null,
+        menu.Items.Add(Loc.T("打开 Lensing"), null,
             (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray)));
-        menu.Items.Add("新建下载…", null,
+        menu.Items.Add(Loc.T("新建下载…"), null,
             (_, _) => Dispatcher.BeginInvoke(new Action(() => OpenAddDialog())));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("全部暂停", null,
+        menu.Items.Add(Loc.T("全部暂停"), null,
             (_, _) => Dispatcher.BeginInvoke(new Action(() => App.Manager.PauseAll())));
-        menu.Items.Add("全部开始", null,
+        menu.Items.Add(Loc.T("全部开始"), null,
             (_, _) => Dispatcher.BeginInvoke(new Action(() => App.Manager.ResumeAll())));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("退出", null,
+        menu.Items.Add(Loc.T("退出"), null,
             (_, _) => Dispatcher.BeginInvoke(new Action(ExitApp)));
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray));
@@ -171,6 +171,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void ShowFromTray()
     {
+        ShowInTaskbar = true;
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
@@ -194,7 +195,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (!App.Config.NotifyDone) return;
         try
         {
-            _tray.ShowBalloonTip(3000, "下载完成", task.Name, Forms.ToolTipIcon.Info);
+            _tray.ShowBalloonTip(3000, Loc.T("下载完成"), task.Name, Forms.ToolTipIcon.Info);
         }
         catch
         {
@@ -239,12 +240,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _apiForceExpanded = true;
             ApiChip.Visibility = Visibility.Visible;
             ApiDot.Fill = TaskItem.BrushOf("#C42B1C");
-            ApiText.Text = "API 启动失败";
+            ApiText.Text = Loc.T("API 启动失败");
             ApiText.Foreground = TaskItem.BrushOf("#C42B1C");
             MeasureApiText();
             ExpandChip(false);
             ApiChip.ToolTip = (string.IsNullOrEmpty(App.Api.LastError)
-                ? "端口可能被占用" : App.Api.LastError) + "\n在设置里换一个端口或关闭 API";
+                ? Loc.T("端口可能被占用") : App.Api.LastError) +
+                Loc.T("\n在设置里换一个端口或关闭 API");
         }
     }
 
@@ -358,8 +360,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (EmptyPanel != null)
         {
             EmptyPanel.Visibility = anyView ? Visibility.Collapsed : Visibility.Visible;
-            EmptyTitle.Text = anyTasks ? "没有匹配的任务" : "还没有下载任务";
-            EmptyHint.Text = anyTasks ? "换个关键词或筛选条件试试" : "把链接粘贴到 Lensing，或让浏览器扩展自动接管下载";
+            EmptyTitle.Text = Loc.T(anyTasks ? "没有匹配的任务" : "还没有下载任务");
+            EmptyHint.Text = Loc.T(anyTasks ? "换个关键词或筛选条件试试" : "把链接粘贴到 Lensing，或让浏览器扩展自动接管下载");
             EmptyAction.Visibility = anyTasks ? Visibility.Collapsed : Visibility.Visible;
         }
     }
@@ -370,8 +372,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         int total = App.Manager.Tasks.Count;
         int active = App.Manager.ActiveCount;
         double speed = App.Manager.TotalSpeed;
-        StatusText.Text = total + " 个任务 · " + active + " 个活动 · " +
-                          (speed > 1 ? Fmt.Speed(speed) : "0 B/s");
+        StatusText.Text = Loc.F("{0} 个任务 · {1} 个活动 · {2}",
+            total, active, speed > 1 ? Fmt.Speed(speed) : "0 B/s");
         if (PauseAllButton != null)
             PauseAllButton.IsEnabled = App.Manager.Tasks.Any(t => t.State is TaskState.Running or TaskState.Queued);
         if (ResumeAllButton != null)
@@ -421,9 +423,19 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         var dialog = new SettingsWindow(App.Config.Clone()) { Owner = this };
         if (dialog.ShowDialog() == true)
         {
+            string oldLang = App.Config.Lang;
+            bool langChanged = !string.Equals(dialog.Settings.Lang, oldLang,
+                StringComparison.OrdinalIgnoreCase);
             App.ApplySettings(dialog.Settings);
+            AutoStart.Sync(dialog.Settings.AutoStart);
             App.Manager.Nudge();
             UpdateApiChip();
+            if (langChanged)
+            {
+                var answer = Msg.Show("界面语言已更改，重启 Lensing 后生效。是否立即重启？",
+                    "Lensing", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Yes) App.Restart();
+            }
         }
     }
 
@@ -561,7 +573,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private static MenuItem Item(string header, Action action)
     {
-        var item = new MenuItem { Header = header };
+        var item = new MenuItem { Header = Loc.T(header) };
         item.Click += (_, _) => action();
         return item;
     }
@@ -582,7 +594,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                     string.Equals(t.Url, text, StringComparison.OrdinalIgnoreCase)))
                 return;
             var task = App.Manager.Add(new TaskRequest { Url = text });
-            _tray.ShowBalloonTip(2500, "已添加到 Lensing", task.Name, Forms.ToolTipIcon.Info);
+            _tray.ShowBalloonTip(2500, Loc.T("已添加到 Lensing"), task.Name, Forms.ToolTipIcon.Info);
         }
         catch
         {
@@ -648,8 +660,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 _trayHintShown = true;
                 try
                 {
-                    _tray.ShowBalloonTip(2500, "Lensing 仍在运行",
-                        "窗口已隐藏到托盘，右键图标可以退出。", Forms.ToolTipIcon.Info);
+                    _tray.ShowBalloonTip(2500, Loc.T("Lensing 仍在运行"),
+                        Loc.T("窗口已隐藏到托盘，右键图标可以退出。"), Forms.ToolTipIcon.Info);
                 }
                 catch { }
             }

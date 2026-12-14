@@ -126,6 +126,7 @@ public class Settings
     public bool ClipboardWatch { get; set; }
     public bool CloseToTray { get; set; } = true;
     public bool NotifyDone { get; set; }
+    public bool AutoStart { get; set; }
     public string Post { get; set; } = "";
     public string OnComplete { get; set; } = "";
     public string Lang { get; set; } = "auto";
@@ -181,6 +182,7 @@ public class Settings
         s.ClipboardWatch = GetInt("clipboardWatch", 0) != 0;
         s.CloseToTray = GetInt("closeToTray", 1) != 0;
         s.NotifyDone = GetInt("notifyDone", 0) != 0;
+        s.AutoStart = GetInt("autoStart", 0) != 0;
         s.Post = Get("post", "");
         s.OnComplete = Get("onComplete", "");
         s.Lang = Get("lang", "auto");
@@ -226,6 +228,7 @@ public class Settings
             ["clipboardWatch"] = ClipboardWatch ? "1" : "0",
             ["closeToTray"] = CloseToTray ? "1" : "0",
             ["notifyDone"] = NotifyDone ? "1" : "0",
+            ["autoStart"] = AutoStart ? "1" : "0",
             ["post"] = Post,
             ["onComplete"] = OnComplete,
             ["lang"] = Lang,
@@ -385,7 +388,7 @@ public class TaskItem : INotifyPropertyChanged
 
     public string Message
     {
-        get => _message;
+        get => Loc.T(_message);
         set { _message = value; Raise(nameof(Message)); }
     }
 
@@ -422,22 +425,22 @@ public class TaskItem : INotifyPropertyChanged
             if (State == TaskState.Running)
                 return SizeText + "  ·  " + SpeedText + "  ·  " + EtaText;
             if (State == TaskState.Done)
-                return Fmt.Bytes(Total) + "  ·  已完成";
-            if (State == TaskState.Queued) return "等待开始";
-            if (State == TaskState.Error) return SizeText + "  ·  失败";
-            if (State == TaskState.Paused) return SizeText + "  ·  已暂停";
+                return Fmt.Bytes(Total) + "  ·  " + Loc.T("已完成");
+            if (State == TaskState.Queued) return Loc.T("等待开始");
+            if (State == TaskState.Error) return SizeText + "  ·  " + Loc.T("失败");
+            if (State == TaskState.Paused) return SizeText + "  ·  " + Loc.T("已暂停");
             return SizeText;
         }
     }
-    public string SourceText => IsApi ? "扩展" : "本机";
+    public string SourceText => IsApi ? Loc.T("扩展") : Loc.T("本机");
     public string StatusText => State switch
     {
-        TaskState.Queued => "排队",
-        TaskState.Running => "下载中",
-        TaskState.Paused => "已暂停",
-        TaskState.Done => "已完成",
-        TaskState.Error => "失败",
-        TaskState.Cancelled => "已取消",
+        TaskState.Queued => Loc.T("排队"),
+        TaskState.Running => Loc.T("下载中"),
+        TaskState.Paused => Loc.T("已暂停"),
+        TaskState.Done => Loc.T("已完成"),
+        TaskState.Error => Loc.T("失败"),
+        TaskState.Cancelled => Loc.T("已取消"),
         _ => ""
     };
     private static readonly Dictionary<string, Brush> BrushCache = new();

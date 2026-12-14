@@ -272,12 +272,12 @@ public partial class AddWindow : Window
             string url = urls[i];
             if (!DownloadEngine.IsHttp(url))
             {
-                ShowError("第 " + (i + 1) + " 个链接不是 http/https（1.1 的托管内核暂不支持 FTP）。");
+                ShowError(Loc.F("第 {0} 个链接不是 http/https（1.1 的托管内核暂不支持 FTP）。", i + 1));
                 return;
             }
             if (url.Length > 8192)
             {
-                ShowError("链接过长：第 " + (i + 1) + " 个。");
+                ShowError(Loc.F("链接过长：第 {0} 个。", i + 1));
                 return;
             }
         }
@@ -295,7 +295,7 @@ public partial class AddWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("保存目录不可用：" + ex.Message);
+            ShowError(Loc.F("保存目录不可用：{0}", ex.Message));
             return;
         }
 
@@ -314,7 +314,7 @@ public partial class AddWindow : Window
             if (mirror.Length == 0) continue;
             if (!DownloadEngine.IsHttp(mirror))
             {
-                ShowError("镜像地址必须是 http/https：" + mirror);
+                ShowError(Loc.F("镜像地址必须是 http/https：{0}", mirror));
                 return;
             }
             if (!mirrors.Contains(mirror)) mirrors.Add(mirror);
@@ -389,7 +389,7 @@ public partial class AddWindow : Window
             }
             else
             {
-                ShowError(pan.Name + " 下载需要先登录。已取消登录，再点开始下载可以重新登录。");
+                ShowError(Loc.F("{0} 下载需要先登录。已取消登录，再点开始下载可以重新登录。", Loc.T(pan.Name)));
                 return;
             }
         }
@@ -427,7 +427,7 @@ public partial class AddWindow : Window
         {
             if (result.Error.Length > 0)
             {
-                ShowError("解析失败：" + result.Error);
+                ShowError(Loc.T("解析失败：") + result.Error);
                 return;
             }
             if (viaExtractor)
@@ -448,7 +448,7 @@ public partial class AddWindow : Window
         if (result.Files.Count == 0)
         {
             ShowError(string.IsNullOrEmpty(result.Error)
-                ? "解析器没有返回文件。" : "解析失败：" + result.Error);
+                ? Loc.T("解析器没有返回文件。") : Loc.T("解析失败：") + result.Error);
             return;
         }
 
@@ -475,7 +475,7 @@ public partial class AddWindow : Window
                     {
                         string detail = string.IsNullOrWhiteSpace(direct.Error)
                             ? "解析器没有返回下载直链" : direct.Error;
-                        ShowError("获取直链失败（" + file.FileName + "）：" + detail);
+                        ShowError(Loc.F("获取直链失败（{0}）：{1}", file.FileName, detail));
                         return;
                     }
                     var resolved = direct.Files[0];
@@ -521,7 +521,7 @@ public partial class AddWindow : Window
     private void SetBusy(bool busy)
     {
         StartButton.IsEnabled = !busy;
-        StartButton.Content = busy ? "解析中…" : "开始下载";
+        StartButton.Content = Loc.T(busy ? "解析中…" : "开始下载");
         ResolveCheck.IsEnabled = !busy;
         ExtractorCheck.IsEnabled = !busy;
         PasswordBox.IsEnabled = !busy && ResolveCheck.IsChecked == true;
@@ -544,7 +544,7 @@ public partial class AddWindow : Window
 
     private void ShowError(string message)
     {
-        ErrorText.Text = message;
+        ErrorText.Text = Loc.T(message);
         ErrorText.Visibility = Visibility.Visible;
     }
 }

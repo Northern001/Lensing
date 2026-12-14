@@ -17,8 +17,8 @@ public partial class ResolveWindow : Window
             File = file;
             string name = DownloadEngine.CleanFileName(file.FileName);
             if (name.Length == 0) name = DownloadEngine.CleanFileName(Fmt.GuessName(file.Url));
-            DisplayName = name.Length == 0 ? "（未命名文件）" : name;
-            SizeText = file.Size > 0 ? Fmt.Bytes(file.Size) : "大小未知";
+            DisplayName = name.Length == 0 ? Loc.T("（未命名文件）") : name;
+            SizeText = file.Size > 0 ? Fmt.Bytes(file.Size) : Loc.T("大小未知");
         }
 
         public ResolvedFile File { get; }
@@ -51,9 +51,9 @@ public partial class ResolveWindow : Window
         InitializeComponent();
         foreach (var file in files) _items.Add(new Item(file));
         List.ItemsSource = _items;
-        NoteText.Text = string.IsNullOrWhiteSpace(note)
-            ? "共 " + files.Count + " 个文件，来自本机解析器。"
-            : note + " · 共 " + files.Count + " 个文件";
+        NoteText.Text = Loc.English || string.IsNullOrWhiteSpace(note)
+            ? Loc.F("共 {0} 个文件，来自本机解析器。", files.Count)
+            : note + Loc.F(" · 共 {0} 个文件", files.Count);
         foreach (var item in _items) item.PropertyChanged += (_, _) => Item_Changed();
         UpdateSummary();
     }
@@ -108,9 +108,9 @@ public partial class ResolveWindow : Window
             selected++;
             total += Math.Max(0, item.File.Size);
         }
-        Summary.Text = "已选 " + selected + " / " + _items.Count + " 个" +
-                       (total > 0 ? " · 共 " + Fmt.Bytes(total) : "");
-        AddButton.Content = selected > 0 ? "添加 " + selected + " 个任务" : "添加任务";
+        Summary.Text = Loc.F("已选 {0} / {1} 个", selected, _items.Count) +
+                       (total > 0 ? "  ·  " + Fmt.Bytes(total) : "");
+        AddButton.Content = selected > 0 ? Loc.F("添加 {0} 个任务", selected) : Loc.T("添加任务");
         AddButton.IsEnabled = selected > 0;
         _sync = true;
         CheckAll.IsChecked = _items.Count > 0 && selected == _items.Count;

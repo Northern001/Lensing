@@ -30,7 +30,7 @@ public partial class NetdiskLoginWindow : Window
         InitializeComponent();
         _service = service;
         _url = LoginUrls.TryGetValue(service, out var url) ? url : "https://www.baidu.com/";
-        TitleText.Text = serviceName + " 登录";
+        TitleText.Text = Loc.T(serviceName) + Loc.T(" 登录");
         Loaded += async (_, _) => await InitializeAsync();
     }
 
@@ -46,14 +46,14 @@ public partial class NetdiskLoginWindow : Window
             await LoginView.EnsureCoreWebView2Async(env);
             LoginView.CoreWebView2.NavigationCompleted += (_, _) =>
             {
-                StatusText.Text = "请在这个页面里完成登录，然后点「完成登录」。";
+                StatusText.Text = Loc.T("请在这个页面里完成登录，然后点「完成登录」。");
             };
             LoginView.CoreWebView2.Navigate(_url);
             _ready = true;
         }
         catch (Exception ex)
         {
-            StatusText.Text = "WebView2 初始化失败：" + ex.Message;
+            StatusText.Text = Loc.T("WebView2 初始化失败：") + ex.Message;
             DoneButton.IsEnabled = false;
             MessageBox.Show(this,
                 "没有找到可用的 WebView2 运行时（Edge 通常自带）。\n" +
@@ -66,23 +66,23 @@ public partial class NetdiskLoginWindow : Window
     {
         if (!_ready) return;
         DoneButton.IsEnabled = false;
-        StatusText.Text = "正在读取登录态…";
+        StatusText.Text = Loc.T("正在读取登录态…");
         try
         {
             string credential = await CaptureCredentialAsync();
             if (credential.Length == 0)
             {
-                StatusText.Text = "还没有读到登录态：请先在页面里登录，再点一次「完成登录」。";
+                StatusText.Text = Loc.T("还没有读到登录态：请先在页面里登录，再点一次「完成登录」。");
                 return;
             }
             App.Config.NetdiskCookies[_service] = credential;
             App.Config.Save();
-            StatusText.Text = "已保存登录态（" + credential.Length + " 字符）。";
+            StatusText.Text = Loc.F("已保存登录态（{0} 字符）。", credential.Length);
             DialogResult = true;
         }
         catch (Exception ex)
         {
-            StatusText.Text = "读取登录态失败：" + ex.Message;
+            StatusText.Text = Loc.T("读取登录态失败：") + ex.Message;
         }
         finally
         {

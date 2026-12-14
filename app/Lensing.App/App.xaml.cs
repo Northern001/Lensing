@@ -16,6 +16,7 @@ public partial class App : System.Windows.Application
     public static DownloadManager Manager { get; private set; } = null!;
     public static ApiServer Api { get; private set; } = null!;
     public static MainWindow? Shell { get; private set; }
+    public static bool StartInTray { get; private set; }
 
     private static Mutex? _mutex;
     private static bool _configLoaded;
@@ -59,7 +60,20 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        StartInTray = e.Args.Any(a => a == "--tray");
+        bool restartMode = e.Args.Any(a => a == "--restart");
         _mutex = new Mutex(true, "LensingAppGUI", out bool created);
+        if (!created && restartMode)
+        {
+            // A language change restarts the app; wait briefly for the old
+            // instance to release the single-instance mutex.
+            for (int i = 0; i < 60 && !created; i++)
+            {
+                Thread.Sleep(100);
+                _mutex.Dispose();
+                _mutex = new Mutex(true, "LensingAppGUI", out created);
+            }
+        }
         if (!created)
         {
             NativeHost.ActivateExisting();
@@ -69,6 +83,9 @@ public partial class App : System.Windows.Application
 
         Config = Settings.Load();
         _configLoaded = true;
+        Loc.Initialize(Config.Lang);
+        UiLocalizer.Attach();
+        AutoStart.Sync(Config.AutoStart);
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         NativeHost.Register();
 
@@ -79,7 +96,35 @@ public partial class App : System.Windows.Application
 
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         Shell = new MainWindow();
-        Shell.Show();
+        if (StartInTray)
+        {
+            Shell.ShowInTaskbar = false;
+            new System.Windows.Interop.WindowInteropHelper(Shell).EnsureHandle();
+            Shell.Hide();
+        }
+        else
+        {
+            Shell.Show();
+        }
+    }
+
+    /// <summary>Restart for a language change, waiting for the old mutex.</summary>
+    public static void Restart()
+    {
+        try
+        {
+            string exe = Environment.ProcessPath ?? "";
+            if (exe.Length > 0)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--restart")
+                {
+                    UseShellExecute = true
+                });
+        }
+        catch (Exception ex)
+        {
+            Log("restart: " + ex.Message);
+        }
+        Current.Shutdown();
     }
 
     public static void StartApi()
