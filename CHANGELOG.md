@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- 私有网盘解析器接入迅雷云盘：分享与子目录递归、提取码、分页；非压缩包文件可直接换直链；登录后普通分享自动转存，zip/rar/7z 等压缩包按需改名后取直链，下载完成清理转存副本。
+- 迅雷云盘应用内登录同时保存 Cookie 与 OAuth `Authorization`（加密存本机），供转存取直链使用。
+- 文档：新增 `docs/privacy.md` 与 `docs/code-signing-policy.md`，README/Release 加入 SignPath Foundation 署名，并记录 SignPath 申请进度。
+
 ## [1.1.38] - 2026-12-14
 
 **界面语言扩展为 12 种，语言选择改成下拉框。**

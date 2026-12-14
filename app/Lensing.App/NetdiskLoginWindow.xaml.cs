@@ -115,8 +115,46 @@ public partial class NetdiskLoginWindow : Window
                 return token;
         }
 
+        string xunleiAuth = "";
+        if (_service == "xunlei")
+        {
+            string rawAuth = await LoginView.CoreWebView2.ExecuteScriptAsync(@"(() => {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (!key || !key.startsWith('credentials_')) continue;
+                    try {
+                        const value = JSON.parse(localStorage.getItem(key) || '{}');
+                        if (value && value.access_token) {
+                            const type = value.token_type || 'Bearer';
+                            return type + ' ' + value.access_token;
+                        }
+                    } catch (e) {}
+                }
+                return '';
+            })()");
+            try
+            {
+                xunleiAuth = JsonSerializer.Deserialize<string>(rawAuth) ?? "";
+            }
+            catch
+            {
+                xunleiAuth = "";
+            }
+            if (xunleiAuth.Length < 20)
+                return "";
+        }
+
         var cookies = await LoginView.CoreWebView2.CookieManager.GetCookiesAsync(_url);
         string header = string.Join("; ", cookies.Select(c => c.Name + "=" + c.Value));
+        if (_service == "xunlei")
+        {
+            if (header.Length == 0) return "";
+            return JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                ["cookie"] = header,
+                ["authorization"] = xunleiAuth,
+            });
+        }
         if (_service == "115" &&
             !cookies.Any(c => string.Equals(c.Name, "UID", StringComparison.OrdinalIgnoreCase) ||
                               string.Equals(c.Name, "SEID", StringComparison.OrdinalIgnoreCase)))

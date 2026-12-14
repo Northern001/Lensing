@@ -214,7 +214,7 @@
 - [x] 夸克 / UC（1.1.14）、123 云盘（真实分享下载验证）、阿里云盘（1.1.19，转存→直链→清理）、115 网盘（1.1.31，网页 snap/downurl，GUI 实测下载）
 - [x] 应用内登录：全部十家已识别网盘缺登录态时弹出 WebView2 登录窗口，登录一次 DPAPI 记住（1.1.31 四家，1.1.32 十家；百度校验 BDUSS）
 - [ ] 百度网盘：新版分享页 `locals-data` + `/share/list` 根/子目录、提取码、失效检测、文件夹递归已实现并匿名实测（1 个/4 个文件）；直链 `sharedownload`（sign/timestamp、BDCLND→sekey、jsToken）待登录复测
-- [ ] 迅雷云盘：`share` / `share/detail` 根/子目录、提取码、分页递归已匿名实测（单文件 1 个、文件夹 13 个文件）；非压缩包文件匿名 `/share/file_info` 直链 + Range 206 实测；zip/rar/7z 需 OAuth Authorization 登录后转存/改名，待接入
+- [x] 迅雷云盘：`share` / `share/detail` 根/子目录、提取码、分页递归匿名实测通过（单文件 1 个、文件夹 13 个文件）；非压缩包匿名直链 Range 206；登录后 `share/restore`→`trace_file_ids`→`files/{id}?usage=CONSUME`，zip/7z/rar 改名出直链，清理转存副本，单文件 699.6 MB 与子目录 421 KB zip 均 Range 206；应用内登录保存 Cookie+Authorization（尚未发版）
 - [ ] 逐家接入剩余解析器：蓝奏 / 移动 / 天翼
 
 ## 1.1.38 十二语言与语言下拉框（已完成）
