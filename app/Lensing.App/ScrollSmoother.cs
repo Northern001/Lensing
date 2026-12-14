@@ -149,13 +149,14 @@ internal sealed class ScrollSmoother
             return;
         }
 
-        // Time-based easing: same feel regardless of frame jitter. ~60ms
-        // time constant, so a wheel notch glides for roughly 200ms.
+        // Time-based easing: same feel regardless of frame jitter. ~75ms
+        // time constant, so a wheel notch glides for roughly 260ms, closer
+        // to the WinUI scroll animation instead of feeling snappy.
         double dt = (now - _lastStamp) / (double)Stopwatch.Frequency;
         _lastStamp = now;
         if (dt <= 0 || dt > 0.5) dt = 0.016;
         if (ScrollDebug) _frames.Add(dt * 1000.0);
-        double factor = Math.Clamp(1 - Math.Exp(-dt / 0.06), 0.05, 0.9);
+        double factor = Math.Clamp(1 - Math.Exp(-dt / 0.075), 0.04, 0.9);
         _viewer.ScrollToVerticalOffset(current + diff * factor);
     }
 

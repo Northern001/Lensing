@@ -210,6 +210,11 @@
                                                         <Setter TargetName="tb" Property="Width" Value="6" />
                                                         <Setter TargetName="tb" Property="Opacity" Value="1" />
                                                     </Trigger>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
+                                                        <Setter TargetName="tb" Property="Background" Value="#A6A6A6" />
+                                                        <Setter TargetName="tb" Property="Width" Value="6" />
+                                                        <Setter TargetName="tb" Property="Opacity" Value="1" />
+                                                    </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Thumb.Template>

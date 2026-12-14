@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace Lensing.App;
 
@@ -23,13 +25,16 @@ internal sealed class ScrollBarFeel
     private Thumb? _thumb;
     private double _scaleY = 1;
     private double _velocity;
+    private readonly DispatcherTimer _fade;
     private long _holdUntil;
     private long _lastStamp;
     private TimeSpan _lastRender = TimeSpan.MinValue;
     private bool _bottom;
     private bool _running;
+    private bool _pointerOver;
 
     private bool Attached => _thumb != null;
+    private const double IdleOpacity = 0.3;
 
     public ScrollBarFeel(ScrollViewer viewer, ScrollSmoother? smoother = null)
     {
@@ -40,7 +45,16 @@ internal sealed class ScrollBarFeel
         // unhandled even when the list is already parked at an edge.
         viewer.PreviewMouseWheel += OnWheel;
         viewer.Loaded += (_, _) => Attach();
-        viewer.Unloaded += (_, _) => Stop();
+        viewer.Unloaded += (_, _) => { _fade.Stop(); Stop(); };
+        _fade = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(1100)
+        };
+        _fade.Tick += (_, _) =>
+        {
+            _fade.Stop();
+            if (!_pointerOver) FadeTo(IdleOpacity, 360);
+        };
         if (viewer.IsLoaded) Attach();
     }
 
@@ -57,11 +71,52 @@ internal sealed class ScrollBarFeel
         thumb.RenderTransform = _scale;
         _thumb = thumb;
         _bar = bar;
+        // Windows 11 style: the overlay bar is faint while idle and comes
+        // back to full strength on hover or while the content is moving.
+        bar.Opacity = IdleOpacity;
+        bar.MouseEnter += (_, _) =>
+        {
+            _pointerOver = true;
+            _fade.Stop();
+            FadeTo(1, 120);
+        };
+        bar.MouseLeave += (_, _) =>
+        {
+            _pointerOver = false;
+            ScheduleFade();
+        };
+    }
+
+    private void Reveal()
+    {
+        if (_bar == null || !_bar.IsEnabled) return;
+        _fade.Stop();
+        if (_bar.Opacity < 0.98) FadeTo(1, 120);
+        if (!_pointerOver) _fade.Start();
+    }
+
+    private void ScheduleFade()
+    {
+        _fade.Stop();
+        _fade.Start();
+    }
+
+    private void FadeTo(double opacity, double milliseconds)
+    {
+        if (_bar == null) return;
+        var animation = new DoubleAnimation(opacity, TimeSpan.FromMilliseconds(milliseconds))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        _bar.BeginAnimation(UIElement.OpacityProperty, animation,
+            HandoffBehavior.SnapshotAndReplace);
     }
 
     private void OnWheel(object sender, MouseWheelEventArgs e)
     {
         if (_viewer.ScrollableHeight <= 0) return;
+        Reveal();
         bool down = e.Delta < 0;
         if (down && _viewer.VerticalOffset >= _viewer.ScrollableHeight - 2)
             Bump(true);
@@ -75,6 +130,7 @@ internal sealed class ScrollBarFeel
     {
         if (!Attached) Attach();
         if (!Attached) return;
+        if (Math.Abs(e.VerticalChange) > 0.01) Reveal();
         // The smoother's last step can be a fraction of a pixel; any
         // movement that ends within a couple of pixels of an edge counts.
         if (e.VerticalChange > 0.01 &&

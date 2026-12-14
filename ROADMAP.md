@@ -216,6 +216,12 @@
 - [ ] 百度网盘：新版分享页 `locals-data` + `/share/list` 根/子目录、提取码、失效检测、文件夹递归已实现并匿名实测（1 个/4 个文件）；直链 `sharedownload`（sign/timestamp、BDCLND→sekey、jsToken）待登录复测
 - [ ] 逐家接入剩余解析器：蓝奏 / 迅雷 / 移动 / 天翼
 
+## 1.1.34 滚动条自动淡出（已完成）
+
+- [x] 滚动条空闲 1.1 s 淡到 30% 不透明度，悬停/滚动 120 ms 恢复全亮，离开再淡出
+- [x] 鼠标进入整条 10 px 热区即把滑块 4→6 px（祖先 ScrollBar.IsMouseOver 绑定）
+- [x] 缓动时间常数 60→75 ms，一格滚轮约 260 ms
+
 ## 1.1.33 硬件渲染与逐帧滚动（已完成）
 
 - [x] 默认恢复 WPF 硬件渲染（Tier 2）；`LENSING_SOFTWARE_RENDER=1` 保留软件渲染兜底
