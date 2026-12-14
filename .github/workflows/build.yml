@@ -19,7 +19,6 @@ jobs:
           install: >-
             mingw-w64-x86_64-gcc
             make
-            mingw-w64-x86_64-nsis
 
       - name: Build
         shell: msys2 {0}
@@ -49,11 +48,20 @@ jobs:
         shell: pwsh
         run: python scripts/build_portable.py
 
-      - name: Build installer
-        shell: msys2 {0}
+      - name: Install Inno Setup
+        shell: pwsh
         run: |
-          VER=$(cat VERSION)
-          makensis -DAPP_VERSION=$VER -DAPP_VERSION4=$VER.0 installer/Lensing.nsi
+          $url = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest -Uri $url -OutFile innosetup.exe
+          Start-Process -FilePath .\innosetup.exe -Wait -ArgumentList `
+            '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=D:\InnoSetup7'
+          Test-Path 'D:\InnoSetup7\ISCC.exe'
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $env:ISCC = 'D:\InnoSetup7\ISCC.exe'
+          python scripts/build_installer.py
 
       - name: Package extension
         shell: pwsh

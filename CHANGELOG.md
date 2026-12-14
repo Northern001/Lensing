@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [1.1.36] - 2026-12-14
+
+**安装程序换成现代向导（Inno Setup 7）。**
+
+### Changed
+
+- 安装程序从 NSIS 换成 Inno Setup 7：左侧品牌插画（淡金光束 + Lensing 字标）、欢迎/完成页、现代按钮；完成页可直接勾选「运行 Lensing」。
+- 安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，普通用户权限，不需要管理员。
+- 「创建快捷方式」页可选：桌面快捷方式默认不勾选，开始菜单快捷方式默认勾选；卸载项写入标准应用列表。
+- 从旧 NSIS 安装升级时，自动删除旧卸载项、旧开始菜单文件夹和旧 `uninstall.exe`；桌面快捷方式跟随本次勾选。TurboGet 的 ini/tasks 一次性迁移继续保留。
+- 卸载时询问是否删除设置、任务和日志（静默卸载默认保留）；浏览器 native host 注册和程序文件始终清理。
+- 静默安装参数改为 Inno 的 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=...`；CI 下载并静默安装 Inno Setup 7 后编译。
+- 安装包约 51.2 MB（Inno lzma2/ultra64），比 NSIS 版略大。
+
+### Verified
+
+- 欢迎 / 目录 / 快捷方式 / 完成页逐页截图：默认路径可改，桌面未勾选、开始菜单已勾选。
+- 旧 NSIS 版覆盖安装：旧卸载项被替换为 Inno 卸载项，设置、任务和 `resolvers` 目录保留；完成页「运行 Lensing」可启动。
+- CLI 54/54，CI 通过。
+
 ## [1.1.35] - 2026-12-14
 
 **设置/新建下载的「浏览…」换成文件夹图标，并去掉突然出现的焦点黑框。**

@@ -1,4 +1,4 @@
-"""Build the per-user NSIS installer from the current VERSION."""
+"""Build the per-user Inno Setup installer from the current VERSION."""
 import os
 import shutil
 import subprocess
@@ -10,22 +10,28 @@ PARTS = VERSION.split(".")
 VERSION4 = VERSION if len(PARTS) >= 4 else VERSION + ".0"
 
 candidates = [
-    os.environ.get("MAKENSIS", ""),
-    shutil.which("makensis") or "",
-    r"D:\Programs\w64devkit\bin\makensis.exe",
-    "C:/msys64/mingw64/bin/makensis.exe",
-    "C:/msys64/usr/bin/makensis.exe",
-    r"C:\Program Files (x86)\NSIS\makensis.exe",
-    r"C:\Program Files\NSIS\makensis.exe",
+    os.environ.get("ISCC", ""),
+    shutil.which("iscc") or "",
+    r"D:\Programs\InnoSetup7\ISCC.exe",
+    r"D:\InnoSetup7\ISCC.exe",
+    r"D:\Programs\Inno Setup 7\ISCC.exe",
+    r"C:\Program Files\Inno Setup 7\ISCC.exe",
+    r"C:\Program Files (x86)\Inno Setup 7\ISCC.exe",
+    r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+    r"C:\Program Files\Inno Setup 6\ISCC.exe",
 ]
 exe = next((p for p in candidates if p and Path(p).is_file()), "")
 if not exe:
-    raise SystemExit("makensis not found; set MAKENSIS or install NSIS")
+    raise SystemExit("ISCC.exe not found; set ISCC or install Inno Setup 7")
+
+art = ROOT / "installer" / "art" / "wizard.bmp"
+if not art.is_file():
+    raise SystemExit("installer art missing; run: py installer/make_art.py")
 
 out = ROOT / "dist" / f"Lensing-{VERSION}-setup.exe"
 out.parent.mkdir(parents=True, exist_ok=True)
-cmd = [exe, f"-DAPP_VERSION={VERSION}", f"-DAPP_VERSION4={VERSION4}",
-       str(ROOT / "installer" / "Lensing.nsi")]
+cmd = [exe, f"/DAppVersion={VERSION}", f"/DAppVersion4={VERSION4}",
+       str(ROOT / "installer" / "Lensing.iss")]
 print("run:", " ".join(cmd))
 subprocess.run(cmd, cwd=ROOT, check=True)
 if not out.is_file():

@@ -216,6 +216,13 @@
 - [ ] 百度网盘：新版分享页 `locals-data` + `/share/list` 根/子目录、提取码、失效检测、文件夹递归已实现并匿名实测（1 个/4 个文件）；直链 `sharedownload`（sign/timestamp、BDCLND→sekey、jsToken）待登录复测
 - [ ] 逐家接入剩余解析器：蓝奏 / 迅雷 / 移动 / 天翼
 
+## 1.1.36 Inno Setup 现代安装向导（已完成）
+
+- [x] 安装程序换成 Inno Setup 7：品牌插画欢迎/完成页、可改路径、桌面/开始菜单快捷方式勾选、完成页运行
+- [x] 覆盖升级清理旧 NSIS 卸载项/开始菜单文件夹/旧 uninstall.exe，保留设置、任务与 resolvers
+- [x] 卸载询问是否删除设置/任务/日志（静默保留），始终清理 native host 注册
+- [x] CI 下载并静默安装 Inno Setup 7；静默参数改为 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`
+
 ## 1.1.35 浏览图标与焦点框（已完成）
 
 - [x] 设置/新建下载「浏览…」→ 文件夹图标按钮（E838），34×34，ToolTip「浏览文件夹…」
