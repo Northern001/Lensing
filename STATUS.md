@@ -16,6 +16,7 @@
 
 ## 进行中（未发布）
 
+- **迅雷云盘解析（私有 `resolvers/resolve.py`，不随安装包发布）**：2026-12-14 接入 `xunlei`。`api-pan.xunlei.com/drive/v1/share`（根）与 `/share/detail`（子目录）递归列目录，支持提取码（`PASS_CODE_EMPTY`/`PASS_CODE_ERROR`）、分页游标、文件夹递归；`/share/file_info` 换直链，分享内直接给直链的文件（图片/视频/文档等）可匿名 206 下载；zip/rar/7z 等压缩包需登录后转存并改名才能拿直链（OAuth Authorization 与转存路径尚未接入，错误会明确提示）。匿名实测 3 个公开分享：单文件 1 个、文件夹递归 13 个文件；`/api/resolve` 安装版实测 1 个文件；`py -3 -m py_compile` 通过；已同步安装版 `resolvers/resolve.py`（备份 `resolve.py.bak_20261214_xunlei`）。
 - **百度网盘解析（私有 `resolvers/resolve.py`，不随安装包发布）**：适配 2026-12 新版分享页——从 `id="locals-data"` JSON 读 `shareid/share_uk/file_list/loginstate`；列目录用 `/share/list`（根目录 `root=1`，子目录 `dir=<path>`，无需 sign；旧页面仍兼容 sign/timestamp）。已实现提取码 `share/verify`、失效链接提示、文件夹递归、单文件/多文件列表。匿名实测：单文件分享 1 个文件；多文件分享 4 个文件（含子目录）；失效链接提示“链接不存在或已取消”。直链走 `/api/sharedownload`：`sign/timestamp` 只在登录后的分享页出现，`sekey` 由 `BDCLND` URL 解码兜底，`jsToken` 有则带上；百度 CDN 用 1 字节 Range 探 UA（netdisk/browser）。**直链还需用户登录一次后复测**；已同步到安装版 `%LOCALAPPDATA%\Programs\Lensing\resolvers\resolve.py`。
 
 ## 已完成（简）
