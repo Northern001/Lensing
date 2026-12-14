@@ -20,7 +20,7 @@ public partial class NetdiskLoginWindow : Window
         ["115"] = "https://115.com/",
         ["123pan"] = "https://www.123pan.com/",
         ["xunlei"] = "https://pan.xunlei.com/",
-        ["139"] = "https://yun.139.com/",
+        ["139"] = "https://yun.139.com/m/#/login",
         ["lanzou"] = "https://www.lanzou.com/",
         ["tianyi"] = "https://cloud.189.cn/",
     };
@@ -44,6 +44,13 @@ public partial class NetdiskLoginWindow : Window
             Directory.CreateDirectory(dataDir);
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
             await LoginView.EnsureCoreWebView2Async(env);
+            if (_service == "139")
+            {
+                // 139 的 PC 版 SPA 在 WebView 里会环境检测空白，移动版登录页需要移动 UA。
+                LoginView.CoreWebView2.Settings.UserAgent =
+                    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
+                    "(KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36";
+            }
             LoginView.CoreWebView2.NavigationCompleted += (_, _) =>
             {
                 StatusText.Text = Loc.T("请在这个页面里完成登录，然后点「完成登录」。");
@@ -142,6 +149,24 @@ public partial class NetdiskLoginWindow : Window
             }
             if (xunleiAuth.Length < 20)
                 return "";
+        }
+
+        if (_service == "139")
+        {
+            var merged = new List<CoreWebView2Cookie>();
+            foreach (string domain in new[] { "https://mail.10086.cn/", "https://yun.139.com/" })
+            {
+                var list = await LoginView.CoreWebView2.CookieManager.GetCookiesAsync(domain);
+                foreach (var cookie in list)
+                    if (!merged.Any(c => string.Equals(c.Name, cookie.Name, StringComparison.OrdinalIgnoreCase)))
+                        merged.Add(cookie);
+            }
+            bool hasAuth = merged.Any(c => string.Equals(c.Name, "authorization", StringComparison.OrdinalIgnoreCase) &&
+                                           !string.IsNullOrEmpty(c.Value));
+            bool hasFast = merged.Any(c => c.Name == "Os_SSo_Sid" && !string.IsNullOrEmpty(c.Value)) &&
+                           merged.Any(c => c.Name == "RMKEY" && !string.IsNullOrEmpty(c.Value));
+            if (!hasAuth && !hasFast) return "";
+            return string.Join("; ", merged.Select(c => c.Name + "=" + c.Value));
         }
 
         var cookies = await LoginView.CoreWebView2.CookieManager.GetCookiesAsync(_url);

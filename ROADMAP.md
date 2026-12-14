@@ -215,7 +215,8 @@
 - [x] 应用内登录：全部十家已识别网盘缺登录态时弹出 WebView2 登录窗口，登录一次 DPAPI 记住（1.1.31 四家，1.1.32 十家；百度校验 BDUSS）
 - [ ] 百度网盘：新版分享页 `locals-data` + `/share/list` 根/子目录、提取码、失效检测、文件夹递归已实现并匿名实测（1 个/4 个文件）；直链 `sharedownload`（sign/timestamp、BDCLND→sekey、jsToken）待登录复测
 - [x] 迅雷云盘：`share` / `share/detail` 根/子目录、提取码、分页递归匿名实测通过（单文件 1 个、文件夹 13 个文件）；非压缩包匿名直链 Range 206；登录后 `share/restore`→`trace_file_ids`→`files/{id}?usage=CONSUME`，zip/7z/rar 改名出直链，清理转存副本，单文件 699.6 MB 与子目录 421 KB zip 均 Range 206；应用内登录保存 Cookie+Authorization（尚未发版）
-- [ ] 逐家接入剩余解析器：蓝奏 / 移动 / 天翼
+- [x] 移动云盘：AES 匿名 `getOutLinkInfoV6` 根/子目录/分页/提取码实测（14 个文件、2 个文件、9188 提示）；登录 Cookie `authorization` + `mcloud-sign` 调 `dlFromOutLinkV3`，安装版登录库实测 70 B/191 B txt Range 206；应用内登录改移动版页并合并 mail.10086.cn/yun.139.com Cookie（尚未发版）
+- [ ] 逐家接入剩余解析器：蓝奏 / 天翼
 
 ## 1.1.38 十二语言与语言下拉框（已完成）
 
