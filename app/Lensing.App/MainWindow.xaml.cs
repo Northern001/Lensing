@@ -64,12 +64,22 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Closing += OnClosing;
         Closed += OnClosed;
         PreviewKeyDown += OnPreviewKeyDown;
+        PreviewMouseDown += OnPreviewMouseDown;
         Loaded += (_, _) => SetupTaskListMotion();
         SourceInitialized += (_, _) =>
         {
             var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
             source?.AddHook(ShowWindowHook);
         };
+    }
+
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        // WPF keeps keyboard focus on a TextBox when the click lands on a
+        // non-focusable surface (background, row, panel). Leaving the search
+        // box ring lit after clicking elsewhere looks like a stuck state.
+        if (SearchBox.IsKeyboardFocusWithin && !SearchCard.IsMouseOver)
+            Keyboard.ClearFocus();
     }
 
     private void SetupTaskListMotion()

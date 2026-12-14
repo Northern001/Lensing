@@ -4,7 +4,7 @@
 
 ## 快照
 
-- 版本：**1.1.25**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做 + 任务列表像素级平滑滚动 + 设置/新建下载弹性滚动条 + 边界压缩（越界即触发，无需停稳/点滚动条）；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.26**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做 + 任务列表像素级平滑滚动 + 设置/新建下载弹性滚动条 + 边界压缩（越界即触发）+ 搜索框点外清焦点；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
@@ -16,6 +16,7 @@
 
 ## 已完成（简）
 
+- 1.1.26（2026-12-14，搜索框聚焦）：用户截图点击别处后搜索框仍亮蓝边。WPF 点击背景/任务行等非可聚焦区域不会移走键盘焦点；窗口 `PreviewMouseDown` 在焦点位于搜索框且点击不在 `SearchCard` 内时 `Keyboard.ClearFocus()`，占位文字恢复。实测 UIA：聚焦 true→点击列表后 false，边框回灰。
 - 1.1.25（2026-12-14，滚轮越界即压缩）：用户仍反馈只有点过滚动条才压缩。根因是 ScrollSmoother 时间缓出的最后吸附 <0.5px，而 ScrollBarFeel 只在 VerticalChange>0.5 且 offset≥max-0.5 时触发；滚轮事件发生时 offset 还没到 max，之后又没有事件。修复：ScrollSmoother 新增 `EdgeHit` 事件，在滚轮/翻页目标越过 max/0 时直接通知 ScrollBarFeel；ScrollChanged 改为 >0.01px、容差 2px。压缩 12%→10%、弹簧更近临界。实测不点滚动条、滚轮 12 格到底停手：90ms 时滑块底端固定向上缩约 25px 后回弹；到顶同理。
 - 1.1.24（2026-12-14，滚轮边界修复）：用户反馈不点滚动条时滚轮到底不压缩。根因：ScrollBarFeel 用 AddHandler(handledEventsToo) 注册在 ScrollSmoother 之后，实际收不到已标记 Handled 的滚轮；改为普通 PreviewMouseWheel 且在 ScrollSmoother 之前构造。压缩 20%→12%、弹簧 k 420/c 36（近临界），滚轮步长 68→56（对话框 48），ScrollSmoother 改为 Stopwatch 时间基准指数缓出（τ≈60ms）。实测鼠标停在列表中央滚到底：滑块底端固定向上缩约 17px 后回弹，未点滚动条。
 - 1.1.23（2026-12-14，边界压缩）：按用户反馈去掉“滚动时拉长”，正常滚动滑块保持原长；ScrollBarFeel 改为边界 squash：滚轮/拖动撞到顶或底时，以该边为锚点把滑块压缩约 20% 并变宽，阻尼弹簧回弹。实测 UIA 滚到底：滑块底端固定向上缩约 27px，随后恢复；主界面/设置/新建下载/选择器一致。
