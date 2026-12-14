@@ -123,6 +123,11 @@ public partial class NetdiskLoginWindow : Window
         {
             return "";
         }
+        if (_service == "baidu" &&
+            !cookies.Any(c => string.Equals(c.Name, "BDUSS", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "";
+        }
         return header;
     }
 

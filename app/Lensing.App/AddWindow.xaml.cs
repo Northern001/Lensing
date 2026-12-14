@@ -20,10 +20,9 @@ public partial class AddWindow : Window
     private bool _extractorTouched;
     private bool _autoSettingExtractor;
 
-    private static readonly HashSet<string> LoginServices = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "quark", "uc", "aliyun", "115"
-    };
+    // 所有已识别的网盘在缺少登录态时都先弹内嵌登录窗口，登录一次即加密记住。
+    private static readonly HashSet<string> LoginServices = new(
+        PanServices.All.Select(service => service.Key), StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] ExtractorHosts =
     {
