@@ -115,6 +115,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             Dispatcher.BeginInvoke(new Action(ShowFromTray));
             handled = true;
         }
+        else if ((uint)msg is 0x00A1 or 0x00A3 or 0x00A4) // non-client clicks: border/title
+        {
+            if (SearchBox.IsKeyboardFocusWithin)
+                Dispatcher.BeginInvoke(new Action(Keyboard.ClearFocus));
+        }
         return IntPtr.Zero;
     }
 
