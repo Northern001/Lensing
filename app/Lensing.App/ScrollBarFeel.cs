@@ -1,9 +1,9 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace Lensing.App;
 
@@ -12,18 +12,22 @@ namespace Lensing.App;
 /// length while scrolling, but when the content hits the top or bottom edge
 /// (wheel or dragging) it briefly compresses into that edge and springs back.
 /// Only a RenderTransform is animated, so layout and hit-testing stay intact.
+/// The spring runs on CompositionTarget.Rendering with a real frame delta.
 /// </summary>
 internal sealed class ScrollBarFeel
 {
     private readonly ScrollViewer _viewer;
     private readonly ScaleTransform _scale = new(1, 1);
-    private readonly DispatcherTimer _timer;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private ScrollBar? _bar;
     private Thumb? _thumb;
     private double _scaleY = 1;
     private double _velocity;
     private long _holdUntil;
+    private long _lastStamp;
+    private TimeSpan _lastRender = TimeSpan.MinValue;
     private bool _bottom;
+    private bool _running;
 
     private bool Attached => _thumb != null;
 
@@ -31,17 +35,12 @@ internal sealed class ScrollBarFeel
     {
         _viewer = viewer;
         if (smoother != null) smoother.EdgeHit += BumpEdge;
-        _timer = new DispatcherTimer(DispatcherPriority.Input)
-        {
-            Interval = TimeSpan.FromMilliseconds(16)
-        };
-        _timer.Tick += OnTick;
         viewer.ScrollChanged += OnScrollChanged;
         // Registered before the ScrollSmoother, so it still sees the wheel
         // unhandled even when the list is already parked at an edge.
         viewer.PreviewMouseWheel += OnWheel;
         viewer.Loaded += (_, _) => Attach();
-        viewer.Unloaded += (_, _) => _timer.Stop();
+        viewer.Unloaded += (_, _) => Stop();
         if (viewer.IsLoaded) Attach();
     }
 
@@ -95,19 +94,39 @@ internal sealed class ScrollBarFeel
         _holdUntil = Environment.TickCount64 + 180;
         // Compress towards the edge we just hit instead of around the middle.
         _thumb.RenderTransformOrigin = new Point(0.5, bottom ? 1 : 0);
-        if (!_timer.IsEnabled) _timer.Start();
+        Start();
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private void Start()
     {
-        const double step = 0.016;
+        if (_running) return;
+        _lastStamp = _clock.ElapsedTicks;
+        _lastRender = TimeSpan.MinValue;
+        _running = true;
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void Stop()
+    {
+        if (!_running) return;
+        _running = false;
+        CompositionTarget.Rendering -= OnFrame;
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        long now = _clock.ElapsedTicks;
+        double dt = (now - _lastStamp) / (double)Stopwatch.Frequency;
+        _lastStamp = now;
+        if (dt <= 0 || dt > 0.1) dt = 0.016;
+
         bool holding = Environment.TickCount64 < _holdUntil;
         double target = holding ? 0.88 : 1.0;
 
         // Damping ratio ~0.75, response ~0.4s: the same soft bounce iOS
         // uses for its volume HUD, instead of a hard snap.
-        _velocity += (target - _scaleY) * 400.0 * step - _velocity * 30.0 * step;
-        _scaleY += _velocity * step;
+        _velocity += (target - _scaleY) * 400.0 * dt - _velocity * 30.0 * dt;
+        _scaleY += _velocity * dt;
         if (_scaleY < 0.84) { _scaleY = 0.84; _velocity = 0; }
         if (_scaleY > 1.03) { _scaleY = 1.03; _velocity = 0; }
 
@@ -121,7 +140,7 @@ internal sealed class ScrollBarFeel
             _scale.ScaleY = 1;
             _scale.ScaleX = 1;
             if (_thumb != null) _thumb.RenderTransformOrigin = new Point(0.5, 0.5);
-            _timer.Stop();
+            Stop();
         }
     }
 }

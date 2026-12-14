@@ -4,21 +4,29 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace Lensing.App;
 
 /// <summary>
 /// Smooth wheel scrolling and track paging for a ScrollViewer.
+/// Animation is driven by <see cref="CompositionTarget.Rendering"/> (one step
+/// per composed frame, vsync-aligned) instead of a 15ms DispatcherTimer, so it
+/// no longer beats against the display refresh and looks like native WinUI.
 /// </summary>
 internal sealed class ScrollSmoother
 {
+    private static readonly bool ScrollDebug =
+        Environment.GetEnvironmentVariable("LENSING_SCROLL_DEBUG") == "1";
+
     private readonly ScrollViewer _viewer;
-    private readonly DispatcherTimer _timer;
     private readonly double _step;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly List<double> _frames = new();
     private double _target;
     private long _lastStamp;
+    private long _lastInput;
+    private TimeSpan _lastRender = TimeSpan.MinValue;
+    private bool _running;
 
     /// <summary>true = bottom edge, false = top edge.</summary>
     public event Action<bool>? EdgeHit;
@@ -27,21 +35,47 @@ internal sealed class ScrollSmoother
     {
         _viewer = viewer;
         _step = step;
-        _timer = new DispatcherTimer(DispatcherPriority.Input)
-        {
-            Interval = TimeSpan.FromMilliseconds(15)
-        };
-        _timer.Tick += OnTick;
         viewer.PreviewMouseWheel += OnWheel;
         viewer.PreviewMouseLeftButtonDown += OnMouseDown;
-        viewer.Unloaded += (_, _) => _timer.Stop();
+        viewer.Unloaded += (_, _) => Stop();
     }
 
     public void ScrollTo(double offset)
     {
         _target = Math.Clamp(offset, 0, _viewer.ScrollableHeight);
+        _lastInput = _clock.ElapsedTicks;
+        Start();
+    }
+
+    private void Start()
+    {
+        if (_running) return;
         _lastStamp = _clock.ElapsedTicks;
-        _timer.Start();
+        _lastRender = TimeSpan.MinValue;
+        _running = true;
+        if (ScrollDebug) _frames.Clear();
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void Stop()
+    {
+        if (!_running) return;
+        _running = false;
+        CompositionTarget.Rendering -= OnFrame;
+        if (ScrollDebug && _frames.Count > 3)
+        {
+            double sum = 0, max = 0;
+            int slow = 0;
+            foreach (var ms in _frames)
+            {
+                sum += ms;
+                if (ms > max) max = ms;
+                if (ms > 20) slow++;
+            }
+            App.Log(string.Format(
+                "scroll frames={0} avg={1:F1}ms max={2:F1}ms slow20={3}",
+                _frames.Count, sum / _frames.Count, max, slow));
+        }
     }
 
     private void OnWheel(object sender, MouseWheelEventArgs e)
@@ -50,21 +84,21 @@ internal sealed class ScrollSmoother
         var inner = FindAncestor<ScrollViewer>(e.OriginalSource as DependencyObject);
         if (inner != null && inner != _viewer && inner.ScrollableHeight > 0) return;
         e.Handled = true;
-        if (!_timer.IsEnabled) _target = _viewer.VerticalOffset;
+        if (!_running) _target = _viewer.VerticalOffset;
         double raw = _target - e.Delta / 120.0 * _step;
         double max = _viewer.ScrollableHeight;
         if (raw >= max) EdgeHit?.Invoke(true);
         else if (raw <= 0) EdgeHit?.Invoke(false);
         _target = Math.Clamp(raw, 0, max);
-        if (!_timer.IsEnabled) _lastStamp = _clock.ElapsedTicks;
-        _timer.Start();
+        _lastInput = _clock.ElapsedTicks;
+        Start();
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (_timer.IsEnabled)
+        if (_running)
         {
-            _timer.Stop();
+            Stop();
             _target = _viewer.VerticalOffset;
         }
         if (e.Handled || e.OriginalSource is not DependencyObject source) return;
@@ -77,34 +111,50 @@ internal sealed class ScrollSmoother
         double top = thumb.TranslatePoint(new Point(0, 0), bar).Y;
         if (p.Y >= top && p.Y <= top + thumb.ActualHeight) return;
         e.Handled = true;
-        if (!_timer.IsEnabled) _target = _viewer.VerticalOffset;
+        if (!_running) _target = _viewer.VerticalOffset;
         double page = Math.Max(80, _viewer.ViewportHeight * 0.8);
         double max = _viewer.ScrollableHeight;
         double raw = _target + (p.Y < top ? -page : page);
         if (raw >= max) EdgeHit?.Invoke(true);
         else if (raw <= 0) EdgeHit?.Invoke(false);
         _target = Math.Clamp(raw, 0, max);
-        _timer.Start();
+        _lastInput = _clock.ElapsedTicks;
+        Start();
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    private void OnFrame(object? sender, EventArgs e)
     {
+        // WPF can raise Rendering more than once for the same composed frame
+        // (our ScrollToVerticalOffset invalidates layout again). Advance at
+        // most once per RenderingTime, otherwise the easing degenerates into
+        // a tight loop of thousands of sub-millisecond steps.
+        if (e is RenderingEventArgs render)
+        {
+            if (render.RenderingTime == _lastRender) return;
+            _lastRender = render.RenderingTime;
+        }
+
+        long now = _clock.ElapsedTicks;
+        double idle = (now - _lastInput) / (double)Stopwatch.Frequency;
         double goal = Math.Clamp(_target, 0, _viewer.ScrollableHeight);
         double current = _viewer.VerticalOffset;
         double diff = goal - current;
-        if (Math.Abs(diff) < 0.4)
+        // Pixel virtualization may quantize the reported offset, so a 0.4px
+        // threshold can never be reached and the render loop would spin.
+        // 1px is invisible; also force-settle shortly after the last input.
+        if (Math.Abs(diff) < 1.0 || idle > 1.2)
         {
             _viewer.ScrollToVerticalOffset(goal);
-            _timer.Stop();
+            Stop();
             return;
         }
 
-        // Time-based easing: same feel regardless of timer jitter. ~60ms
+        // Time-based easing: same feel regardless of frame jitter. ~60ms
         // time constant, so a wheel notch glides for roughly 200ms.
-        long now = _clock.ElapsedTicks;
         double dt = (now - _lastStamp) / (double)Stopwatch.Frequency;
         _lastStamp = now;
         if (dt <= 0 || dt > 0.5) dt = 0.016;
+        if (ScrollDebug) _frames.Add(dt * 1000.0);
         double factor = Math.Clamp(1 - Math.Exp(-dt / 0.06), 0.05, 0.9);
         _viewer.ScrollToVerticalOffset(current + diff * factor);
     }

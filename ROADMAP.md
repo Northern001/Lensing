@@ -216,6 +216,13 @@
 - [ ] 百度网盘：新版分享页 `locals-data` + `/share/list` 根/子目录、提取码、失效检测、文件夹递归已实现并匿名实测（1 个/4 个文件）；直链 `sharedownload`（sign/timestamp、BDCLND→sekey、jsToken）待登录复测
 - [ ] 逐家接入剩余解析器：蓝奏 / 迅雷 / 移动 / 天翼
 
+## 1.1.33 硬件渲染与逐帧滚动（已完成）
+
+- [x] 默认恢复 WPF 硬件渲染（Tier 2）；`LENSING_SOFTWARE_RENDER=1` 保留软件渲染兜底
+- [x] ScrollSmoother 改 `CompositionTarget.Rendering` 逐帧缓动，按 `RenderingTime` 去重、1 px 收敛、1.2 s 强制落位
+- [x] ScrollBarFeel 弹簧改真实帧间隔
+- [x] 滚动条 8→4 px（悬停 6 px）、命中 12→10 px、默认更浅
+
 ## 1.1.32 十家网盘内嵌登录（已完成）
 
 - [x] `LoginServices` 由 `PanServices.All` 生成，任意识别到的网盘都先弹登录页

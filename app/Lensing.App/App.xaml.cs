@@ -23,10 +23,18 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        // Hybrid-GPU / occlusion cases can lose the D3D composition surface and
-        // leave a white window. This UI is light; software rendering is stable.
-        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        // 1.1.3 的软件渲染是压缩单文件白屏的兜底，但滚动会明显发涩。
+        // 现在安装包本身已是未压缩单文件，默认恢复硬件渲染（WPF 会自动退回
+        // Tier 0）；个别机器遇到白屏可设 LENSING_SOFTWARE_RENDER=1 强制软件渲染。
+        if (Environment.GetEnvironmentVariable("LENSING_SOFTWARE_RENDER") == "1")
+        {
+            System.Windows.Media.RenderOptions.ProcessRenderMode =
+                System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
         Log("start pid=" + Environment.ProcessId);
+        Log("render tier=" + (System.Windows.Media.RenderCapability.Tier >> 16) +
+            " mode=" + System.Windows.Media.RenderOptions.ProcessRenderMode +
+            " scrollDebug=" + (Environment.GetEnvironmentVariable("LENSING_SCROLL_DEBUG") == "1"));
 
         DispatcherUnhandledException += (_, ex) =>
         {

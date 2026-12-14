@@ -185,25 +185,30 @@
                 <Setter Property="Foreground" Value="#6B6B6B" />
             </Style>
             <Style x:Key="SlimScrollBarStyle" TargetType="ScrollBar">
-            <Setter Property="Width" Value="12" />
+            <Setter Property="Width" Value="10" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
                         <Grid Background="Transparent" ClipToBounds="True">
-                            <Border x:Name="rail" Margin="1" Background="#EFEFEF" CornerRadius="5" Opacity="0" />
-                            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,3">
+                            <Border x:Name="rail" Margin="2,2" Background="#F2F2F2" CornerRadius="3" Opacity="0" />
+                            <Track x:Name="PART_Track" IsDirectionReversed="True" Margin="2,2">
                                 <Track.Thumb>
                                     <Thumb MinHeight="30">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="tb" Width="8" Background="#BFBFBF" CornerRadius="4" />
+                                                <Border x:Name="tb" Width="4" Background="#C6C6C6" CornerRadius="2"
+                                                        Opacity="0.75" />
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="tb" Property="Background" Value="#9E9E9E" />
+                                                        <Setter TargetName="tb" Property="Background" Value="#A6A6A6" />
+                                                        <Setter TargetName="tb" Property="Width" Value="6" />
+                                                        <Setter TargetName="tb" Property="Opacity" Value="1" />
                                                     </Trigger>
                                                     <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="tb" Property="Background" Value="#858585" />
+                                                        <Setter TargetName="tb" Property="Background" Value="#8C8C8C" />
+                                                        <Setter TargetName="tb" Property="Width" Value="6" />
+                                                        <Setter TargetName="tb" Property="Opacity" Value="1" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -217,7 +222,7 @@
                                 <Setter Property="Opacity" Value="0" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="rail" Property="Opacity" Value="1" />
+                                <Setter TargetName="rail" Property="Opacity" Value="0.7" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
