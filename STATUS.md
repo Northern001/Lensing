@@ -1,21 +1,22 @@
 # Lensing 当前状态与交接（STATUS）
 
-> 更新：2026-12-13。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
+> 更新：2026-12-14。这个文件是长期项目的「接续入口」：新会话先读它和 [ROADMAP.md](ROADMAP.md)，再动手。长期产品线与架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
 ## 快照
 
-- 版本：**1.1.30**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做 + 任务列表像素级平滑滚动 + 设置/新建下载弹性滚动条 + 边界压缩（越界即触发）+ 搜索框点外清焦点；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
+- 版本：**1.1.31**（2026-12-14 桌面端 C#/WPF 重写 + 托盘/白屏修复 + 新建下载展开卡顿修复 + 弹性展开与滚动条重做 + 平滑滚动 + 折叠缓存 + 设置滚动条统一 + 搜索框光标修复 + 网盘解析接入 GUI + 网盘登录库与十家识别 + 任务菜单字体修复 + 通用外部提取器 + 扩展浮动条外部提取 + 扩展自动同步网盘登录态 + 阿里云盘转存换直链/下载后清理 + 解析器代理隔离 + ToolTip 字体修复 + 搜索框聚焦样式重做 + 任务列表像素级平滑滚动 + 设置/新建下载弹性滚动条 + 边界压缩（越界即触发）+ 搜索框点外清焦点 + 应用内 WebView2 网盘登录 + 115 网盘解析；1.0.1 由 TurboGet 更名 Lensing；0.x 一律带 `-demo`，见 `VERSION`）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
 - HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.1.30（正式版，id 481057232，tag 50532458），附带 `Lensing-1.1.30-setup.exe`（49,777,418 B）、`Lensing-1.1.30-win64.zip`（71,732,576 B）、`Lensing-extension-1.1.30.zip`（43,681 B）与 `SHA256SUMS.txt`（442 B）；CI run 49203235727 绿；安装包未签名，SmartScreen 提示见 README。v1.1.29 及更早资产保留为历史
+- 最新 Release：v1.1.31（正式版，id 481149241），附带 `Lensing-1.1.31-setup.exe`（49,988,274 B）、`Lensing-1.1.31-win64.zip`（72,074,359 B）、`Lensing-extension-1.1.31.zip`（43,680 B）与 `SHA256SUMS.txt`（442 B）；CI run 49218827686 绿；安装包未签名，SmartScreen 提示见 README。v1.1.30 及更早资产保留为历史
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 CLI + .NET 8 发布 C# 桌面端 + 54 用例 + 便携包 + NSIS 安装包）
 - 测试：CLI `py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）。1.1 GUI 实测：24 MiB 分段哈希一致、暂停/继续（限速服务器 512 KiB/s×4）与取消清理、HLS master/media 串接哈希一致、ffmpeg 配对合并 h264+aac、API 令牌 401/200 与 DPAPI 重启、Host/Origin 403、native host `ensure`、托盘关闭/单实例激活、剪贴板自动建任务、自包含 exe 冷启动；1.1.14 网盘 E2E：fake resolver 两文件（含 per-file Cookie/UA）下载大小/哈希一致、`/api/resolve` ok/error/unhandled、403→自动重解析→完成（解析器调用 2 次）、自动勾选与 `?pwd=` 回填、安装目录 `resolvers\resolve.py` 自动发现
-- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.19**，路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
+- 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.31**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
 
 ## 已完成（简）
 
+- 1.1.31（2026-12-14，应用内登录 + 115 解析）：①新增 `NetdiskLoginWindow`（WebView2 1.0.2592.51，持久化配置目录 `%LOCALAPPDATA%\Lensing\WebView2`）：夸克/UC/阿里云盘/115 缺登录态时，新建下载在解析前直接弹窗；点「完成登录」读取该站点 Cookie（阿里云读取 `localStorage.token`）写入 DPAPI 登录库，取消有明确提示。②115 解析：`share/snap` 递归列目录（含 `cid` 文件夹、`fid/s` 文件）、`share/downurl` 换直链；网页接口实测 25+ 文件，含 `?password=` 提取码。③换直链失败提示带文件名；NOTE 按网盘区分。实测：开发版与安装版 `/api/ping` 均 1.1.31；开发版空登录库时弹窗加载 115 首页、未登录点「完成登录」保持窗口并提示；种子登录库后解析→勾选 `LLaMA/tokenizer.model`（488.0 KB）→ 直链下载 `done=499723`，SHA-256 `9e556afd4421…` 与独立解析器一致；安装版同样跑通。CLI 54/54。
 - 1.1.30（2026-12-14，软弹簧）：用户反馈 1.1.29 太卡/太硬。去掉瞬间 0.84 snap；Bump 后保持 180ms 目标 0.88（约 10%），弹簧 k=400/c=30（ζ≈0.75，响应约 0.4s），连续滚轮只延长保持、不重置硬跳。实测 UIA 到底：基准 389 → 70ms 364 → 140ms 359 → 260ms 381 → 480ms 389，无跳变。
 - 1.1.29（2026-12-14，回弹增强）：按用户反馈把边界压缩从 10% 提到 16%（撞边直接压到 0.84，再交给 k=800/c=18 低阻尼弹簧回弹），ScaleX 反向 0.45。实测 UIA 滚到底：基准 389px → 25ms 340 → 140ms 403（过冲约 3.6%）→ 260ms 383 → 稳定 389。
 - 1.1.28（2026-12-14，任务鼠标手势）：TaskList.PreviewMouseDown 处理中键/右键：中键移除任务（`Remove(task,false)`，保留文件），右键选中行并在鼠标位置打开原任务菜单（`ShowTaskMenu(task,null)` 用 PlacementMode.MousePoint）。实测开发版：右键第一行菜单正常展开；中键点另一行，API 任务数 9→8。
