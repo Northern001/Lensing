@@ -13,6 +13,7 @@ public partial class AddWindow : Window
     private int _advAnimGen;
     private System.Windows.Media.RectangleGeometry? _advClipGeometry;
     private readonly ScrollSmoother _smoother;
+    private readonly ScrollBarFeel _feel;
     private CancellationTokenSource? _resolveCts;
     private bool _resolveTouched;
     private bool _autoSettingResolve;
@@ -28,7 +29,8 @@ public partial class AddWindow : Window
     public AddWindow()
     {
         InitializeComponent();
-        _smoother = new ScrollSmoother(Scroll);
+        _smoother = new ScrollSmoother(Scroll, 56);
+        _feel = new ScrollBarFeel(Scroll);
         DirBox.Text = App.Config.Dir;
         ThreadsBox.Text = Math.Clamp(App.Config.Threads, 1, 32).ToString();
         Closed += (_, _) =>

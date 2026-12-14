@@ -8,13 +8,15 @@ namespace Lensing.App;
 public partial class SettingsWindow : Window
 {
     private readonly ScrollSmoother _smoother;
+    private readonly ScrollBarFeel _feel;
 
     public Settings Settings { get; }
 
     public SettingsWindow(Settings settings)
     {
         InitializeComponent();
-        _smoother = new ScrollSmoother(Scroll);
+        _smoother = new ScrollSmoother(Scroll, 56);
+        _feel = new ScrollBarFeel(Scroll);
         Settings = settings;
         DirBox.Text = settings.Dir;
         ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();
