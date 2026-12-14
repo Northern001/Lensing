@@ -22,6 +22,7 @@ internal sealed class ScrollBarFeel
     private Thumb? _thumb;
     private double _scaleY = 1;
     private double _velocity;
+    private long _holdUntil;
     private bool _bottom;
 
     private bool Attached => _thumb != null;
@@ -89,11 +90,9 @@ internal sealed class ScrollBarFeel
     {
         if (!Attached || _thumb == null) return;
         _bottom = bottom;
-        // Snap to the squash on impact, then let the spring carry the rebound.
-        _scaleY = 0.84;
-        _velocity = 0;
-        _scale.ScaleY = _scaleY;
-        _scale.ScaleX = 1 + (1 - _scaleY) * 0.45;
+        // Hold a gentle squash briefly, then let one soft spring do the
+        // compression and release (iOS-style, no snap).
+        _holdUntil = Environment.TickCount64 + 180;
         // Compress towards the edge we just hit instead of around the middle.
         _thumb.RenderTransformOrigin = new Point(0.5, bottom ? 1 : 0);
         if (!_timer.IsEnabled) _timer.Start();
@@ -102,15 +101,20 @@ internal sealed class ScrollBarFeel
     private void OnTick(object? sender, EventArgs e)
     {
         const double step = 0.016;
-        _velocity += (1 - _scaleY) * 800.0 * step - _velocity * 18.0 * step;
+        bool holding = Environment.TickCount64 < _holdUntil;
+        double target = holding ? 0.88 : 1.0;
+
+        // Damping ratio ~0.75, response ~0.4s: the same soft bounce iOS
+        // uses for its volume HUD, instead of a hard snap.
+        _velocity += (target - _scaleY) * 400.0 * step - _velocity * 30.0 * step;
         _scaleY += _velocity * step;
-        if (_scaleY < 0.78) { _scaleY = 0.78; _velocity = 0; }
-        if (_scaleY > 1.07) { _scaleY = 1.07; _velocity = 0; }
+        if (_scaleY < 0.84) { _scaleY = 0.84; _velocity = 0; }
+        if (_scaleY > 1.03) { _scaleY = 1.03; _velocity = 0; }
 
         _scale.ScaleY = _scaleY;
-        _scale.ScaleX = 1 + (1 - _scaleY) * 0.45;
+        _scale.ScaleX = 1 + (1 - _scaleY) * 0.35;
 
-        if (Math.Abs(_scaleY - 1) < 0.0015 && Math.Abs(_velocity) < 0.01)
+        if (!holding && Math.Abs(_scaleY - 1) < 0.0015 && Math.Abs(_velocity) < 0.01)
         {
             _scaleY = 1;
             _velocity = 0;
