@@ -14,6 +14,10 @@
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.32**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
 
+## 进行中（未发布）
+
+- **百度网盘解析（私有 `resolvers/resolve.py`，不随安装包发布）**：适配 2026-12 新版分享页——从 `id="locals-data"` JSON 读 `shareid/share_uk/file_list/loginstate`；列目录用 `/share/list`（根目录 `root=1`，子目录 `dir=<path>`，无需 sign；旧页面仍兼容 sign/timestamp）。已实现提取码 `share/verify`、失效链接提示、文件夹递归、单文件/多文件列表。匿名实测：单文件分享 1 个文件；多文件分享 4 个文件（含子目录）；失效链接提示“链接不存在或已取消”。直链走 `/api/sharedownload`：`sign/timestamp` 只在登录后的分享页出现，`sekey` 由 `BDCLND` URL 解码兜底，`jsToken` 有则带上；百度 CDN 用 1 字节 Range 探 UA（netdisk/browser）。**直链还需用户登录一次后复测**；已同步到安装版 `%LOCALAPPDATA%\Programs\Lensing\resolvers\resolve.py`。
+
 ## 已完成（简）
 
 - 1.1.32（2026-12-14，十家内嵌登录）：`AddWindow.LoginServices` 改为由 `PanServices.All` 生成，百度/123/迅雷/139/蓝奏/天翼缺少登录态时同样在解析前弹出对应登录页；`NetdiskLoginWindow` 对百度校验 `BDUSS`（未登录不保存游客 Cookie）。实测：百度 `pan.baidu.com`、天翼 `cloud.189.cn`、蓝奏 `www.lanzou.com` 登录页均正常加载；百度点「完成登录」保持窗口并提示“还没有读到登录态”，关闭后新建下载显示“百度网盘 下载需要先登录”。CLI 54/54；安装版升级后登录库（阿里云 + 115）仍在。
