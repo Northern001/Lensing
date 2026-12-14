@@ -1,0 +1,153 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using Microsoft.Web.WebView2.Core;
+
+namespace Lensing.App;
+
+public partial class NetdiskLoginWindow : Window
+{
+    private readonly string _service;
+    private readonly string _url;
+    private bool _ready;
+
+    private static readonly Dictionary<string, string> LoginUrls = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["quark"] = "https://pan.quark.cn/",
+        ["uc"] = "https://drive.uc.cn/",
+        ["baidu"] = "https://pan.baidu.com/",
+        ["aliyun"] = "https://www.alipan.com/",
+        ["115"] = "https://115.com/",
+        ["123pan"] = "https://www.123pan.com/",
+        ["xunlei"] = "https://pan.xunlei.com/",
+        ["139"] = "https://yun.139.com/",
+        ["lanzou"] = "https://www.lanzou.com/",
+        ["tianyi"] = "https://cloud.189.cn/",
+    };
+
+    public NetdiskLoginWindow(string service, string serviceName)
+    {
+        InitializeComponent();
+        _service = service;
+        _url = LoginUrls.TryGetValue(service, out var url) ? url : "https://www.baidu.com/";
+        TitleText.Text = serviceName + " 登录";
+        Loaded += async (_, _) => await InitializeAsync();
+    }
+
+    private async Task InitializeAsync()
+    {
+        try
+        {
+            string dataDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Lensing", "WebView2");
+            Directory.CreateDirectory(dataDir);
+            var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
+            await LoginView.EnsureCoreWebView2Async(env);
+            LoginView.CoreWebView2.NavigationCompleted += (_, _) =>
+            {
+                StatusText.Text = "请在这个页面里完成登录，然后点「完成登录」。";
+            };
+            LoginView.CoreWebView2.Navigate(_url);
+            _ready = true;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "WebView2 初始化失败：" + ex.Message;
+            DoneButton.IsEnabled = false;
+            MessageBox.Show(this,
+                "没有找到可用的 WebView2 运行时（Edge 通常自带）。\n" +
+                "请安装 Microsoft Edge WebView2 Runtime 后重试。\n\n" + ex.Message,
+                "Lensing", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void Done_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        DoneButton.IsEnabled = false;
+        StatusText.Text = "正在读取登录态…";
+        try
+        {
+            string credential = await CaptureCredentialAsync();
+            if (credential.Length == 0)
+            {
+                StatusText.Text = "还没有读到登录态：请先在页面里登录，再点一次「完成登录」。";
+                return;
+            }
+            App.Config.NetdiskCookies[_service] = credential;
+            App.Config.Save();
+            StatusText.Text = "已保存登录态（" + credential.Length + " 字符）。";
+            DialogResult = true;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "读取登录态失败：" + ex.Message;
+        }
+        finally
+        {
+            DoneButton.IsEnabled = true;
+        }
+    }
+
+    private async Task<string> CaptureCredentialAsync()
+    {
+        if (LoginView.CoreWebView2 == null) return "";
+
+        if (_service == "aliyun")
+        {
+            if (!(LoginView.Source?.Host ?? "").Contains("alipan.com", StringComparison.OrdinalIgnoreCase))
+            {
+                LoginView.CoreWebView2.Navigate("https://www.alipan.com/");
+                await WaitNavigationAsync(TimeSpan.FromSeconds(10));
+            }
+            string raw = await LoginView.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('token')");
+            string token = "";
+            try
+            {
+                token = JsonSerializer.Deserialize<string>(raw) ?? "";
+            }
+            catch
+            {
+                token = "";
+            }
+            if (token.Length > 20 && token.Contains("access_token", StringComparison.Ordinal))
+                return token;
+        }
+
+        var cookies = await LoginView.CoreWebView2.CookieManager.GetCookiesAsync(_url);
+        string header = string.Join("; ", cookies.Select(c => c.Name + "=" + c.Value));
+        if (_service == "115" &&
+            !cookies.Any(c => string.Equals(c.Name, "UID", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(c.Name, "SEID", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "";
+        }
+        return header;
+    }
+
+    private async Task WaitNavigationAsync(TimeSpan timeout)
+    {
+        if (LoginView.CoreWebView2 == null) return;
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler(object? s, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            LoginView.CoreWebView2.NavigationCompleted -= Handler;
+            tcs.TrySetResult(e.IsSuccess);
+        }
+        LoginView.CoreWebView2.NavigationCompleted += Handler;
+        try { await Task.WhenAny(tcs.Task, Task.Delay(timeout)); }
+        finally { LoginView.CoreWebView2.NavigationCompleted -= Handler; }
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        try { LoginView.Dispose(); } catch { }
+        base.OnClosed(e);
+    }
+}

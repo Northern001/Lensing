@@ -20,6 +20,11 @@ public partial class AddWindow : Window
     private bool _extractorTouched;
     private bool _autoSettingExtractor;
 
+    private static readonly HashSet<string> LoginServices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "quark", "uc", "aliyun", "115"
+    };
+
     private static readonly string[] ExtractorHosts =
     {
         "youtube.com", "youtu.be", "x.com", "twitter.com", "instagram.com",
@@ -373,6 +378,22 @@ public partial class AddWindow : Window
         {
             serviceCookie = NetdiskAccountsWindow.SanitizeCookie(stored);
         }
+        if (!viaExtractor && pan != null && serviceCookie.Length == 0 &&
+            LoginServices.Contains(pan.Key))
+        {
+            var login = new NetdiskLoginWindow(pan.Key, pan.Name) { Owner = this };
+            if (login.ShowDialog() == true &&
+                App.Config.NetdiskCookies.TryGetValue(pan.Key, out var saved) &&
+                !string.IsNullOrWhiteSpace(saved))
+            {
+                serviceCookie = NetdiskAccountsWindow.SanitizeCookie(saved);
+            }
+            else
+            {
+                ShowError(pan.Name + " 下载需要先登录。已取消登录，再点开始下载可以重新登录。");
+                return;
+            }
+        }
         string command = viaExtractor ? Extractor.Command() : Resolver.Command();
         if (command.Length == 0)
         {
@@ -441,7 +462,7 @@ public partial class AddWindow : Window
             return;
         }
 
-        // 阿里云盘的分享不再提供直接下载：勾选后逐个转存到自己云盘并换直链。
+        // 部分网盘（阿里云盘、115）分享不直接给下载地址：勾选后逐个换成直链。
         if (chosen.Any(f => f.Pending.Length > 0))
         {
             SetBusy(true);
@@ -453,8 +474,9 @@ public partial class AddWindow : Window
                         file.FileName, file.Size, serviceCookie, CancellationToken.None);
                     if (!direct.Handled || direct.Files.Count == 0)
                     {
-                        ShowError("转存失败：" + (string.IsNullOrWhiteSpace(direct.Error)
-                            ? "解析器没有返回下载直链" : direct.Error));
+                        string detail = string.IsNullOrWhiteSpace(direct.Error)
+                            ? "解析器没有返回下载直链" : direct.Error;
+                        ShowError("获取直链失败（" + file.FileName + "）：" + detail);
                         return;
                     }
                     var resolved = direct.Files[0];
