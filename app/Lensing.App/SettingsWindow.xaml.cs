@@ -15,8 +15,8 @@ public partial class SettingsWindow : Window
     public SettingsWindow(Settings settings)
     {
         InitializeComponent();
-        _feel = new ScrollBarFeel(Scroll);
         _smoother = new ScrollSmoother(Scroll, 48);
+        _feel = new ScrollBarFeel(Scroll, _smoother);
         Settings = settings;
         DirBox.Text = settings.Dir;
         ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();

@@ -81,8 +81,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(SetupTaskListMotion));
             return;
         }
-        _taskFeel ??= new ScrollBarFeel(viewer);
         _taskSmoother ??= new ScrollSmoother(viewer, 56);
+        _taskFeel ??= new ScrollBarFeel(viewer, _taskSmoother);
     }
 
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject

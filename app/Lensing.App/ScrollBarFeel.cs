@@ -27,9 +27,10 @@ internal sealed class ScrollBarFeel
 
     private bool Attached => _thumb != null;
 
-    public ScrollBarFeel(ScrollViewer viewer)
+    public ScrollBarFeel(ScrollViewer viewer, ScrollSmoother? smoother = null)
     {
         _viewer = viewer;
+        if (smoother != null) smoother.EdgeHit += BumpEdge;
         _timer = new DispatcherTimer(DispatcherPriority.Input)
         {
             Interval = TimeSpan.FromMilliseconds(16)
@@ -63,20 +64,24 @@ internal sealed class ScrollBarFeel
     {
         if (_viewer.ScrollableHeight <= 0) return;
         bool down = e.Delta < 0;
-        if (down && _viewer.VerticalOffset >= _viewer.ScrollableHeight - 0.5)
+        if (down && _viewer.VerticalOffset >= _viewer.ScrollableHeight - 2)
             Bump(true);
-        else if (!down && _viewer.VerticalOffset <= 0.5)
+        else if (!down && _viewer.VerticalOffset <= 2)
             Bump(false);
     }
+
+    private void BumpEdge(bool bottom) => Bump(bottom);
 
     private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (!Attached) Attach();
         if (!Attached) return;
-        if (e.VerticalChange > 0.5 &&
-            _viewer.VerticalOffset >= _viewer.ScrollableHeight - 0.5)
+        // The smoother's last step can be a fraction of a pixel; any
+        // movement that ends within a couple of pixels of an edge counts.
+        if (e.VerticalChange > 0.01 &&
+            _viewer.VerticalOffset >= _viewer.ScrollableHeight - 2)
             Bump(true);
-        else if (e.VerticalChange < -0.5 && _viewer.VerticalOffset <= 0.5)
+        else if (e.VerticalChange < -0.01 && _viewer.VerticalOffset <= 2)
             Bump(false);
     }
 
@@ -94,10 +99,10 @@ internal sealed class ScrollBarFeel
     private void OnTick(object? sender, EventArgs e)
     {
         const double step = 0.016;
-        _squash *= 0.93;
-        double target = 1 - 0.12 * _squash;
+        _squash *= 0.94;
+        double target = 1 - 0.10 * _squash;
 
-        _velocity += (target - _scaleY) * 420.0 * step - _velocity * 36.0 * step;
+        _velocity += (target - _scaleY) * 380.0 * step - _velocity * 38.0 * step;
         _scaleY += _velocity * step;
         if (_scaleY < 0.72) { _scaleY = 0.72; _velocity = 0; }
         if (_scaleY > 1.04) { _scaleY = 1.04; _velocity = 0; }
