@@ -1,0 +1,222 @@
+Nueva descarga · Lensing
+Gestor de descargas Lensing
+Inicio de sesión en la nube · Lensing
+Iniciar sesión en la nube · Lensing
+Resultados del análisis · Lensing
+Ajustes · Lensing
+Nueva descarga (Ctrl+N)
+Nueva descarga
+Pausar todo
+Reanudar todo
+Buscar tareas
+Todo
+Activas
+Completadas
+Ajustes
+Extensión
+Reanudar
+Pausar
+Abrir carpeta
+Más acciones
+Aún no hay descargas
+Pega un enlace en Lensing o deja que la extensión del navegador se encargue de la descarga
+0 tareas
+{0} tareas · {1} activas · {2}
+  ·  C# / .NET 8 · motor segmentado
+Este equipo
+En cola
+Descargando
+En pausa
+Fallido
+Cancelado
+Esperando inicio
+Descarga completada
+Añadido a Lensing
+Error al iniciar la API
+Es posible que el puerto esté en uso
+\nCambia el puerto o desactiva la API en Ajustes
+No hay tareas coincidentes
+Prueba con otra palabra clave o filtro
+Abrir Lensing
+Nueva descarga…
+Salir
+Abrir archivo
+Abrir carpeta de descargas
+Copiar URL de descarga
+Copiar SHA-256
+Reintentar / Reanudar
+Cancelar
+Quitar tarea
+Quitar y eliminar archivo
+Lensing sigue en ejecución
+La ventana se ocultó en la bandeja; haz clic derecho en el icono para salir.
+El idioma de la interfaz ha cambiado. Se aplicará después de reiniciar Lensing. ¿Reiniciar ahora?
+Opciones avanzadas
+Compatible con HTTP/HTTPS, m3u8 y enlaces compartidos de la nube; un enlace por línea para añadir varios.
+Enlaces de descarga
+Enlace compartido de la nube (resolver a URL directa)
+Código de extracción (opcional)
+Extractor externo (YouTube / X y otros sitios firmados)
+Se requiere yt-dlp
+Guardar en
+Examinar…
+Nombre del archivo (opcional)
+Déjalo vacío para usar el nombre que indique el servidor
+Conexiones
+Página de referencia (Referer)
+Algunos sitios requieren la página de origen
+Para páginas que requieren iniciar sesión
+URL espejo (una por línea)
+Probar otros espejos si falla un segmento
+Sobrescribir archivos con el mismo nombre (por defecto: cambiar el nombre automáticamente, sin sobrescribir)
+Todo permanece en este equipo.
+La tarea se añade a la cola inmediatamente
+Iniciar descarga
+Analizando…
+Elegir carpeta de destino
+Pega al menos un enlace de descarga.
+El enlace {0} no es http/https (el motor administrado 1.1 no admite FTP).
+Enlace demasiado largo: n.º {0}.
+Elige una carpeta de destino.
+La carpeta de destino no es válida: {0}
+El número de conexiones debe estar entre 1 y 32.
+La URL espejo debe ser http/https: {0}
+El extractor externo solo procesa un enlace a la vez.
+El análisis en la nube solo procesa un enlace compartido a la vez.
+La descarga requiere iniciar sesión. Se canceló el inicio de sesión; vuelve a pulsar Iniciar descarga para iniciar sesión.
+La descarga de {0} requiere iniciar sesión. Se canceló el inicio de sesión; vuelve a pulsar Iniciar descarga para iniciar sesión.
+No hay un extractor externo configurado: instala yt-dlp (Lensing usará extractors\\ytdlp.py) o indica el comando en Ajustes → Conexiones.
+No hay un analizador de nube configurado: coloca resolve.py en la carpeta resolvers o indica el comando en Ajustes → Conexiones.
+Error de análisis:
+El extractor externo no reconoce este enlace (yt-dlp tampoco admite este sitio).
+El analizador no reconoce este enlace de la nube; comprueba que admita el sitio.
+El analizador no devolvió ningún archivo.
+Selecciona al menos un archivo.
+El analizador no devolvió una URL directa
+No se pudo obtener la URL directa ({0}): {1}
+Descargas, conexiones y API local; los cambios se aplican al instante.
+Descargas
+Carpeta de destino predeterminada
+Conexiones por tarea (1–32)
+Descargas simultáneas (1–8)
+Límite por tarea (KiB/s, 0 = sin límite)
+Conexiones
+Proxy (opcional)
+Déjalo vacío para conexión directa. Con credenciales: http://user:pass@host:port; la contraseña se cifra con DPAPI.
+Comando del analizador de nube (opcional)
+El analizador es un programa local; usa solo scripts de confianza. Los enlaces compartidos y las sesiones permanecen en este equipo.
+Comando del extractor externo (opcional)
+Para YouTube / X y otros sitios firmados; el wrapper convierte la salida de yt-dlp al protocolo FILE de Lensing.
+Gestionar inicios de sesión en la nube…
+API local y extensión del navegador
+Iniciar API local (127.0.0.1)
+Puerto
+Token de acceso (opcional)
+Generar
+La extensión y la aplicación deben usar el mismo puerto y token; el token nunca sale de este equipo.
+Comportamiento
+Vigilar el portapapeles y crear tareas a partir de los enlaces copiados
+Minimizar a la bandeja al cerrar la ventana
+Mostrar una notificación al completar las descargas
+Los ajustes se guardan en Lensing.ini
+Guardar
+La carpeta de destino no puede estar vacía.
+El número de conexiones por tarea debe estar entre 1 y 32.
+El número de descargas simultáneas debe estar entre 1 y 8.
+El límite debe ser 0 o un entero positivo (KiB/s).
+El puerto de la API debe estar entre 1 y 65535.
+La dirección del proxy no es válida.
+Inicio e idioma
+Iniciar con Windows (minimizado en la bandeja)
+Se inicia al iniciar sesión el usuario actual de Windows; al desactivarlo se elimina la entrada del registro.
+Idioma de la interfaz
+Seguir el sistema
+Chino simplificado
+Reinicia Lensing para aplicar el nuevo idioma.
+Elegir archivos para descargar
+Seleccionar todo
+Los datos de análisis y de inicio de sesión permanecen en este equipo
+Añadir tareas
+(archivo sin nombre)
+Tamaño desconocido
+{0} archivos del analizador local.
+ · {0} archivos
+{0} / {1} seleccionados
+Añadir {0} tareas
+Inicio de sesión en la nube
+Introduce una cookie una vez por servicio; el analizador la usa según el enlace compartido. Se guarda localmente cifrada con DPAPI.
+Las cookies son como contraseñas; no las compartas
+Inicia sesión en la página de abajo y pulsa «Completar inicio de sesión». La sesión se guarda cifrada en este equipo; no tendrás que volver a iniciar sesión.
+Abriendo la página de inicio de sesión…
+Completar inicio de sesión
+Inicia sesión en esta página y pulsa «Completar inicio de sesión».
+Error al inicializar WebView2:
+No se encontró el runtime de WebView2 (Edge suele incluirlo).\nInstala Microsoft Edge WebView2 Runtime y vuelve a intentarlo.\n\n
+Leyendo la sesión…
+Aún no se detectó la sesión. Inicia sesión en la página y pulsa de nuevo «Completar inicio de sesión».
+Sesión guardada ({0} caracteres).
+Error al leer la sesión:
+Borrar
+Pegar cookie del navegador (opcional)
+ Iniciar sesión
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Cookie de inicio de sesión (p. ej., __puus)
+Cookie de inicio de sesión
+Cookie de inicio de sesión (p. ej., BDUSS)
+Cookie de inicio de sesión (p. ej., UID/CID/SEID/KID)
+Cookie de inicio de sesión (no hace falta para la mayoría de los enlaces públicos)
+Preparando
+Pista de vídeo
+Pista de audio
+Combinando audio y vídeo
+Error al combinar audio y vídeo ({0})
+No se encontró ffmpeg; el audio no se combinó
+ ; audio guardado por separado como {0}
+La URL directa caducó; volviendo a analizar…
+URL directa actualizada; reiniciando la descarga…
+En pausa (aplicación cerrada)
+Solo se admiten enlaces http/https
+Se agotó el tiempo de conexión
+Aquí solo se admiten enlaces http/https (usa lensing.exe para FTP y DASH)
+DASH (.mpd) es compatible actualmente con la CLI: lensing.exe <url>
+No se puede obtener el enlace ({0})
+No se puede determinar el nombre del archivo de salida
+El servidor no devolvió un tamaño válido
+Datos de segmento incompletos: {0}
+Error al combinar los segmentos: {0}
+El servidor devolvió 416
+El servidor ignoró la solicitud Range
+Error al descargar el segmento ({0})
+La lista de reproducción no tiene segmentos descargables
+Lista en directo: se guardaron {0} segmentos visibles
+Segmento vacío
+La longitud Range del segmento no coincide
+La clave AES-128 no tiene 16 bytes
+Error al descargar el segmento: {0}
+El analizador no produjo ninguna salida
+El analizador devolvió un error
+Error de protocolo del analizador:
+El analizador devolvió demasiados archivos (>500)
+Falta la URL en la línea FILE
+El analizador devolvió una URL no compatible (la GUI solo admite http/https):
+El analizador no devolvió archivos
+No hay un analizador de nube configurado
+El comando del analizador está vacío
+No se puede escribir el archivo de entrada del analizador:
+El analizador no pudo iniciarse
+El analizador no pudo iniciarse:
+La salida del analizador es demasiado grande (>4 MiB)
+El analizador agotó el tiempo de espera (120 s)
+Iniciar sesión en {0}
+http://127.0.0.1:7897 o socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (vacío: busca automáticamente la carpeta resolvers)
+py -3 ...\\extractors\\ytdlp.py (vacío: búsqueda automática)

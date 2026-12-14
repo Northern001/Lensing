@@ -10,6 +10,7 @@ public partial class SettingsWindow : Window
 {
     private readonly ScrollSmoother _smoother;
     private readonly ScrollBarFeel _feel;
+    private readonly List<string> _langCodes = new();
 
     public Settings Settings { get; }
 
@@ -33,17 +34,24 @@ public partial class SettingsWindow : Window
         CloseToTrayCheck.IsChecked = settings.CloseToTray;
         NotifyCheck.IsChecked = settings.NotifyDone;
         AutoStartCheck.IsChecked = settings.AutoStart;
-        SelectLanguage(settings.Lang);
+        FillLanguages(settings.Lang);
     }
 
-    private void SelectLanguage(string? lang)
+    private void FillLanguages(string? lang)
     {
-        string value = (lang ?? "auto").Trim().ToLowerInvariant();
-        LangAuto.IsChecked = value == "auto";
-        LangZh.IsChecked = value == "zh";
-        LangEn.IsChecked = value == "en";
-        if (LangAuto.IsChecked != true && LangZh.IsChecked != true && LangEn.IsChecked != true)
-            LangAuto.IsChecked = true;
+        string value = (lang ?? "auto").Trim();
+        _langCodes.Clear();
+        LangCombo.Items.Clear();
+        _langCodes.Add("auto");
+        LangCombo.Items.Add(Loc.T("跟随系统") + " · " + Loc.SystemChoiceName);
+        foreach (Loc.Choice choice in Loc.Choices)
+        {
+            _langCodes.Add(choice.Code);
+            LangCombo.Items.Add(choice.Name);
+        }
+        int index = _langCodes.FindIndex(c =>
+            string.Equals(c, value, StringComparison.OrdinalIgnoreCase));
+        LangCombo.SelectedIndex = index >= 0 ? index : 0;
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -133,7 +141,10 @@ public partial class SettingsWindow : Window
         Settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
         Settings.NotifyDone = NotifyCheck.IsChecked == true;
         Settings.AutoStart = AutoStartCheck.IsChecked == true;
-        Settings.Lang = LangEn.IsChecked == true ? "en" : LangZh.IsChecked == true ? "zh" : "auto";
+        int langIndex = LangCombo.SelectedIndex;
+        Settings.Lang = langIndex >= 0 && langIndex < _langCodes.Count
+            ? _langCodes[langIndex]
+            : "auto";
         DialogResult = true;
     }
 

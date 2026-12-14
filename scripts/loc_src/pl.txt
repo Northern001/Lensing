@@ -1,0 +1,222 @@
+Nowe pobieranie · Lensing
+Menedżer pobierania Lensing
+Logowanie do chmury · Lensing
+Zaloguj się do chmury · Lensing
+Wyniki analizy · Lensing
+Ustawienia · Lensing
+Nowe pobieranie (Ctrl+N)
+Nowe pobieranie
+Wstrzymaj wszystko
+Wznów wszystko
+Szukaj zadań
+Wszystkie
+W toku
+Ukończone
+Ustawienia
+Rozszerzenie
+Wznów
+Wstrzymaj
+Otwórz folder
+Więcej działań
+Brak pobrań
+Wklej link do Lensing lub pozwól rozszerzeniu przeglądarki przejąć pobieranie
+0 zadań
+{0} zadań · {1} w toku · {2}
+  ·  C# / .NET 8 · silnik segmentowy
+Ten komputer
+W kolejce
+Pobieranie
+Wstrzymano
+Błąd
+Anulowano
+Oczekiwanie na start
+Pobieranie ukończone
+Dodano do Lensing
+Nie udało się uruchomić API
+Port może być już zajęty
+\nZmień port lub wyłącz API w ustawieniach
+Brak pasujących zadań
+Spróbuj innego słowa kluczowego lub filtra
+Otwórz Lensing
+Nowe pobieranie…
+Zakończ
+Otwórz plik
+Otwórz folder pobierania
+Kopiuj adres URL pobierania
+Kopiuj SHA-256
+Ponów / Wznów
+Anuluj
+Usuń zadanie
+Usuń i skasuj plik
+Lensing nadal działa
+Okno zostało ukryte w zasobniku; kliknij ikonę prawym przyciskiem myszy, aby zakończyć.
+Zmieniono język interfejsu. Zostanie zastosowany po ponownym uruchomieniu Lensing. Uruchomić ponownie?
+Opcje zaawansowane
+Obsługuje HTTP/HTTPS, m3u8 i linki udostępniania w chmurze; jeden link w wierszu, aby dodać wiele.
+Linki pobierania
+Link udostępniania w chmurze (analizowany do adresu bezpośredniego)
+Kod dostępu (opcjonalnie)
+Zewnętrzny ekstraktor (YouTube / X i inne witryny z podpisem)
+Wymagany yt-dlp
+Zapisz w
+Przeglądaj…
+Nazwa pliku (opcjonalnie)
+Pozostaw puste, aby użyć nazwy podanej przez serwer
+Połączenia
+Strona odwołująca (Referer)
+Niektóre witryny wymagają strony źródłowej
+Dla stron wymagających logowania
+Adresy mirror (jeden w wierszu)
+Próbuj innych mirrorów, gdy segment zawiedzie
+Zastępuj pliki o tej samej nazwie (domyślnie: automatyczna zmiana nazwy, bez zastępowania)
+Wszystkie dane pozostają na tym komputerze.
+Zadanie jest natychmiast dodawane do kolejki
+Rozpocznij pobieranie
+Analizowanie…
+Wybierz folder docelowy
+Wklej co najmniej jeden link pobierania.
+Link {0} nie jest http/https (silnik zarządzany 1.1 nie obsługuje FTP).
+Link jest zbyt długi: nr {0}.
+Wybierz folder docelowy.
+Folder docelowy jest niedostępny: {0}
+Liczba połączeń musi mieścić się w zakresie od 1 do 32.
+Adres mirror musi być http/https: {0}
+Zewnętrzny ekstraktor obsługuje tylko jeden link naraz.
+Analiza chmury obsługuje tylko jeden link udostępniania naraz.
+Pobieranie wymaga zalogowania. Anulowano logowanie; kliknij ponownie Rozpocznij pobieranie, aby się zalogować.
+Pobieranie {0} wymaga zalogowania. Anulowano logowanie; kliknij ponownie Rozpocznij pobieranie, aby się zalogować.
+Nie skonfigurowano zewnętrznego ekstraktora: zainstaluj yt-dlp (Lensing użyje extractors\\ytdlp.py) lub podaj polecenie w Ustawienia → Połączenia.
+Nie skonfigurowano analizatora chmury: umieść resolve.py w folderze resolvers lub podaj polecenie w Ustawienia → Połączenia.
+Analiza nie powiodła się:
+Zewnętrzny ekstraktor nie rozpoznaje tego linku (yt-dlp również nie obsługuje tej witryny).
+Analizator nie rozpoznaje tego linku chmury; sprawdź, czy obsługuje tę witrynę.
+Analizator nie zwrócił żadnych plików.
+Wybierz co najmniej jeden plik.
+Analizator nie zwrócił bezpośredniego adresu URL
+Nie udało się pobrać bezpośredniego adresu URL ({0}): {1}
+Pobieranie, połączenia i lokalne API; zmiany są stosowane natychmiast.
+Pobieranie
+Domyślny folder docelowy
+Połączenia na zadanie (1–32)
+Jednoczesne pobierania (1–8)
+Limit na zadanie (KiB/s, 0 = bez limitu)
+Połączenia
+Proxy (opcjonalnie)
+Pozostaw puste dla połączenia bezpośredniego. Z danymi logowania: http://user:pass@host:port; hasło jest szyfrowane za pomocą DPAPI.
+Polecenie analizatora chmury (opcjonalnie)
+Analizator to program lokalny; używaj tylko zaufanych skryptów. Linki udostępniania i sesje pozostają na tym komputerze.
+Polecenie zewnętrznego ekstraktora (opcjonalnie)
+Dla YouTube / X i innych witryn z podpisem; wrapper konwertuje dane wyjściowe yt-dlp na protokół FILE Lensing.
+Zarządzaj logowaniami do chmury…
+Lokalne API i rozszerzenie przeglądarki
+Uruchom lokalne API (127.0.0.1)
+Port
+Token dostępu (opcjonalnie)
+Wygeneruj
+Rozszerzenie i aplikacja muszą używać tego samego portu i tokena; token nigdy nie opuszcza tego komputera.
+Zachowanie
+Monitoruj schowek i twórz zadania ze skopiowanych linków
+Minimalizuj do zasobnika przy zamykaniu okna
+Pokazuj powiadomienie po ukończeniu pobierania
+Ustawienia są zapisywane w Lensing.ini
+Zapisz
+Folder docelowy nie może być pusty.
+Liczba połączeń na zadanie musi mieścić się w zakresie od 1 do 32.
+Liczba jednoczesnych pobrań musi mieścić się w zakresie od 1 do 8.
+Limit musi wynosić 0 lub być dodatnią liczbą całkowitą (KiB/s).
+Port API musi mieścić się w zakresie od 1 do 65535.
+Adres proxy jest nieprawidłowy.
+Uruchamianie i język
+Uruchamiaj z systemem Windows (zminimalizowane do zasobnika)
+Uruchamia się po zalogowaniu bieżącego użytkownika Windows; wyłączenie usuwa wpis w rejestrze.
+Język interfejsu
+Użyj ustawień systemu
+Chiński uproszczony
+Uruchom ponownie Lensing, aby zastosować nowy język.
+Wybierz pliki do pobrania
+Zaznacz wszystko
+Dane analizy i logowania pozostają na tym komputerze
+Dodaj zadania
+(plik bez nazwy)
+Nieznany rozmiar
+{0} plików od lokalnego analizatora.
+ · {0} plików
+Wybrano {0} / {1}
+Dodaj {0} zadań
+Logowanie do chmury
+Wprowadź raz plik cookie dla każdej usługi; analizator użyje go na podstawie linku udostępniania. Zapis lokalnie, szyfrowany przez DPAPI.
+Pliki cookie są jak hasła; nigdy ich nie udostępniaj
+Zaloguj się na stronie poniżej, a następnie kliknij „Zakończ logowanie”. Sesja jest szyfrowana i zapisywana na tym komputerze; następnym razem nie będzie trzeba się ponownie logować.
+Otwieranie strony logowania…
+Zakończ logowanie
+Zaloguj się na tej stronie, a następnie kliknij „Zakończ logowanie”.
+Inicjowanie WebView2 nie powiodło się:
+Nie znaleziono środowiska WebView2 (zwykle jest dołączone do Edge).\nZainstaluj Microsoft Edge WebView2 Runtime i spróbuj ponownie.\n\n
+Odczytywanie sesji…
+Nie wykryto jeszcze sesji. Zaloguj się na stronie, a następnie ponownie kliknij „Zakończ logowanie”.
+Zapisano sesję ({0} znaków).
+Nie udało się odczytać sesji:
+Wyczyść
+Wklej plik cookie przeglądarki (opcjonalnie)
+ Zaloguj się
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Plik cookie logowania (np. __puus)
+Plik cookie logowania
+Plik cookie logowania (np. BDUSS)
+Plik cookie logowania (np. UID/CID/SEID/KID)
+Plik cookie logowania (nie jest potrzebny w większości publicznych udostępnień)
+Przygotowywanie
+Ścieżka wideo
+Ścieżka audio
+Scalanie audio i wideo
+Scalanie audio i wideo nie powiodło się ({0})
+Nie znaleziono ffmpeg; audio nie zostało scalone
+ ; audio zapisano osobno jako {0}
+Adres bezpośredni wygasł, ponowna analiza…
+Adres bezpośredni odświeżony, ponowne uruchomienie pobierania…
+Wstrzymano (aplikacja zamknięta)
+Obsługiwane są tylko linki http/https
+Przekroczono limit czasu połączenia
+Tutaj obsługiwane są tylko linki http/https (FTP i DASH użyj przez lensing.exe)
+DASH (.mpd) jest obecnie obsługiwany przez CLI: lensing.exe <url>
+Nie można pobrać linku ({0})
+Nie można ustalić nazwy pliku wyjściowego
+Serwer nie zwrócił prawidłowego rozmiaru
+Niekompletne dane segmentu: {0}
+Nie udało się scalić segmentów: {0}
+Serwer zwrócił 416
+Serwer zignorował żądanie Range
+Pobieranie segmentu nie powiodło się ({0})
+Playlista nie zawiera segmentów do pobrania
+Playlista na żywo: zapisano {0} widocznych segmentów
+Pusty segment
+Niezgodna długość Range segmentu
+Klucz AES-128 nie ma 16 bajtów
+Pobieranie segmentu nie powiodło się: {0}
+Analizator nie wygenerował danych wyjściowych
+Analizator zwrócił błąd
+Błąd protokołu analizatora:
+Analizator zwrócił zbyt wiele plików (>500)
+W wierszu FILE brakuje adresu URL
+Analizator zwrócił nieobsługiwany adres URL (GUI obsługuje tylko http/https):
+Analizator nie zwrócił plików
+Nie skonfigurowano analizatora chmury
+Polecenie analizatora jest puste
+Nie można zapisać pliku wejściowego analizatora:
+Nie udało się uruchomić analizatora
+Nie udało się uruchomić analizatora:
+Dane wyjściowe analizatora są zbyt duże (>4 MiB)
+Przekroczono limit czasu analizatora (120 s)
+Zaloguj się do {0}
+http://127.0.0.1:7897 lub socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (puste: automatyczne wyszukiwanie folderu resolvers)
+py -3 ...\\extractors\\ytdlp.py (puste: szukaj automatycznie)

@@ -25,7 +25,7 @@ public static class UiLocalizer
 
     private static void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (!Loc.English || sender is not Window window) return;
+        if (!Loc.NeedsTranslation || sender is not Window window) return;
         window.Title = Loc.T(window.Title);
         TranslateTree(window);
     }

@@ -30,7 +30,7 @@ public partial class NetdiskLoginWindow : Window
         InitializeComponent();
         _service = service;
         _url = LoginUrls.TryGetValue(service, out var url) ? url : "https://www.baidu.com/";
-        TitleText.Text = Loc.T(serviceName) + Loc.T(" 登录");
+        TitleText.Text = Loc.F("登录 {0}", Loc.T(serviceName));
         Loaded += async (_, _) => await InitializeAsync();
     }
 

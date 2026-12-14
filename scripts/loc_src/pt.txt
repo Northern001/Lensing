@@ -1,0 +1,222 @@
+Novo download · Lensing
+Gerenciador de downloads Lensing
+Login na nuvem · Lensing
+Entrar na nuvem · Lensing
+Resultados da análise · Lensing
+Configurações · Lensing
+Novo download (Ctrl+N)
+Novo download
+Pausar tudo
+Retomar tudo
+Pesquisar tarefas
+Tudo
+Ativas
+Concluídas
+Configurações
+Extensão
+Retomar
+Pausar
+Abrir pasta
+Mais ações
+Nenhum download ainda
+Cole um link no Lensing ou deixe a extensão do navegador assumir o download
+0 tarefas
+{0} tarefas · {1} ativas · {2}
+  ·  C# / .NET 8 · mecanismo segmentado
+Este PC
+Na fila
+Baixando
+Pausado
+Falhou
+Cancelado
+Aguardando início
+Download concluído
+Adicionado ao Lensing
+Falha ao iniciar a API
+A porta pode estar em uso
+\nAltere a porta ou desative a API nas configurações
+Nenhuma tarefa correspondente
+Tente outra palavra-chave ou filtro
+Abrir o Lensing
+Novo download…
+Sair
+Abrir arquivo
+Abrir pasta de downloads
+Copiar URL de download
+Copiar SHA-256
+Tentar novamente / Retomar
+Cancelar
+Remover tarefa
+Remover e excluir arquivo
+O Lensing ainda está em execução
+A janela foi ocultada na bandeja; clique com o botão direito no ícone para sair.
+O idioma da interface foi alterado. Ele será aplicado após reiniciar o Lensing. Reiniciar agora?
+Opções avançadas
+Compatível com HTTP/HTTPS, m3u8 e links de compartilhamento na nuvem; um link por linha para adicionar vários.
+Links de download
+Link de compartilhamento na nuvem (resolver para URL direta)
+Código de extração (opcional)
+Extrator externo (YouTube / X e outros sites com assinatura)
+yt-dlp necessário
+Salvar em
+Procurar…
+Nome do arquivo (opcional)
+Deixe em branco para usar o nome fornecido pelo servidor
+Conexões
+Página de referência (Referer)
+Alguns sites exigem a página de origem
+Para páginas que exigem login
+URLs espelhadas (uma por linha)
+Tentar outros espelhos se um segmento falhar
+Substituir arquivos com o mesmo nome (padrão: renomear automaticamente, sem substituir)
+Tudo permanece neste PC.
+A tarefa é adicionada à fila imediatamente
+Iniciar download
+Analisando…
+Escolher pasta de destino
+Cole pelo menos um link de download.
+O link {0} não é http/https (o mecanismo gerenciado 1.1 não oferece suporte a FTP).
+Link muito longo: nº {0}.
+Escolha uma pasta de destino.
+A pasta de destino não está disponível: {0}
+O número de conexões deve estar entre 1 e 32.
+A URL espelhada deve ser http/https: {0}
+O extrator externo processa um link por vez.
+A análise na nuvem processa um link de compartilhamento por vez.
+O download exige login. Login cancelado; clique em Iniciar download novamente para entrar.
+O download de {0} exige login. Login cancelado; clique em Iniciar download novamente para entrar.
+Nenhum extrator externo configurado: instale o yt-dlp (o Lensing usará extractors\\ytdlp.py) ou informe o comando em Configurações → Conexões.
+Nenhum analisador de nuvem configurado: coloque resolve.py na pasta resolvers ou informe o comando em Configurações → Conexões.
+Falha na análise:
+O extrator externo não reconhece este link (o yt-dlp também não oferece suporte a este site).
+O analisador não reconhece este link da nuvem; verifique se ele oferece suporte ao site.
+O analisador não retornou nenhum arquivo.
+Selecione pelo menos um arquivo.
+O analisador não retornou uma URL direta
+Não foi possível obter a URL direta ({0}): {1}
+Downloads, conexões e API local; as alterações são aplicadas imediatamente.
+Downloads
+Pasta de destino padrão
+Conexões por tarefa (1–32)
+Downloads simultâneos (1–8)
+Limite por tarefa (KiB/s, 0 = sem limite)
+Conexões
+Proxy (opcional)
+Deixe em branco para conexão direta. Com credenciais: http://user:pass@host:port; a senha é criptografada com DPAPI.
+Comando do analisador de nuvem (opcional)
+O analisador é um programa local; use apenas scripts confiáveis. Links de compartilhamento e sessões permanecem neste PC.
+Comando do extrator externo (opcional)
+Para YouTube / X e outros sites com assinatura; o wrapper converte a saída do yt-dlp no protocolo FILE do Lensing.
+Gerenciar logins na nuvem…
+API local e extensão do navegador
+Iniciar API local (127.0.0.1)
+Porta
+Token de acesso (opcional)
+Gerar
+A extensão e o aplicativo devem usar a mesma porta e o mesmo token; o token nunca sai deste PC.
+Comportamento
+Monitorar a área de transferência e criar tarefas a partir dos links copiados
+Minimizar para a bandeja ao fechar a janela
+Mostrar uma notificação quando os downloads terminarem
+As configurações são salvas em Lensing.ini
+Salvar
+A pasta de destino não pode ficar vazia.
+O número de conexões por tarefa deve estar entre 1 e 32.
+O número de downloads simultâneos deve estar entre 1 e 8.
+O limite deve ser 0 ou um número inteiro positivo (KiB/s).
+A porta da API deve estar entre 1 e 65535.
+O endereço do proxy é inválido.
+Inicialização e idioma
+Iniciar com o Windows (minimizado na bandeja)
+Inicia quando o usuário atual do Windows faz login; desativar remove a entrada do registro.
+Idioma da interface
+Seguir o sistema
+Chinês simplificado
+Reinicie o Lensing para aplicar o novo idioma.
+Escolher arquivos para baixar
+Selecionar tudo
+Os dados de análise e login permanecem neste PC
+Adicionar tarefas
+(arquivo sem nome)
+Tamanho desconhecido
+{0} arquivos do analisador local.
+ · {0} arquivos
+{0} / {1} selecionados
+Adicionar {0} tarefas
+Login na nuvem
+Insira um cookie uma vez por serviço; o analisador o usa conforme o link de compartilhamento. Salvo localmente e criptografado com DPAPI.
+Cookies são como senhas; nunca os compartilhe
+Entre na página abaixo e clique em “Concluir login”. A sessão é criptografada e salva neste PC; você não precisará entrar novamente.
+Abrindo a página de login…
+Concluir login
+Entre nesta página e clique em “Concluir login”.
+Falha ao inicializar o WebView2:
+Runtime do WebView2 não encontrado (o Edge normalmente o inclui).\nInstale o Microsoft Edge WebView2 Runtime e tente novamente.\n\n
+Lendo a sessão…
+Nenhuma sessão detectada ainda. Entre na página e clique novamente em “Concluir login”.
+Sessão salva ({0} caracteres).
+Falha ao ler a sessão:
+Limpar
+Colar cookie do navegador (opcional)
+ Entrar
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Cookie de login (ex.: __puus)
+Cookie de login
+Cookie de login (ex.: BDUSS)
+Cookie de login (ex.: UID/CID/SEID/KID)
+Cookie de login (não é necessário para a maioria dos compartilhamentos públicos)
+Preparando
+Faixa de vídeo
+Faixa de áudio
+Mesclando áudio e vídeo
+Falha ao mesclar áudio e vídeo ({0})
+ffmpeg não encontrado; o áudio não foi mesclado
+ ; áudio salvo separadamente como {0}
+URL direta expirada, analisando novamente…
+URL direta atualizada, reiniciando o download…
+Pausado (aplicativo fechado)
+Apenas links http/https são compatíveis
+Tempo limite da conexão esgotado
+Aqui só há suporte a links http/https (use lensing.exe para FTP e DASH)
+DASH (.mpd) é compatível atualmente com a CLI: lensing.exe <url>
+Não foi possível obter o link ({0})
+Não foi possível determinar o nome do arquivo de saída
+O servidor não retornou um tamanho válido
+Dados do segmento incompletos: {0}
+Falha ao mesclar os segmentos: {0}
+O servidor retornou 416
+O servidor ignorou a solicitação Range
+Falha no download do segmento ({0})
+A playlist não tem segmentos para download
+Playlist ao vivo: {0} segmentos visíveis salvos
+Segmento vazio
+O comprimento Range do segmento não corresponde
+A chave AES-128 não tem 16 bytes
+Falha no download do segmento: {0}
+O analisador não produziu saída
+O analisador retornou um erro
+Erro de protocolo do analisador:
+O analisador retornou muitos arquivos (>500)
+A linha FILE não tem URL
+O analisador retornou uma URL não compatível (a GUI só oferece suporte a http/https):
+O analisador não retornou arquivos
+Nenhum analisador de nuvem configurado
+O comando do analisador está vazio
+Não foi possível gravar o arquivo de entrada do analisador:
+Falha ao iniciar o analisador
+Falha ao iniciar o analisador:
+Saída do analisador muito grande (>4 MiB)
+Tempo limite do analisador esgotado (120 s)
+Entrar em {0}
+http://127.0.0.1:7897 ou socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (vazio: procura automaticamente a pasta resolvers)
+py -3 ...\\extractors\\ytdlp.py (vazio: pesquisar automaticamente)

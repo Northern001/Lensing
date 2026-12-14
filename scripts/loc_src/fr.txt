@@ -1,0 +1,222 @@
+Nouveau téléchargement · Lensing
+Gestionnaire de téléchargements Lensing
+Connexion au cloud · Lensing
+Se connecter au cloud · Lensing
+Résultats de l'analyse · Lensing
+Paramètres · Lensing
+Nouveau téléchargement (Ctrl+N)
+Nouveau téléchargement
+Tout mettre en pause
+Tout reprendre
+Rechercher des tâches
+Tout
+En cours
+Terminé
+Paramètres
+Extension
+Reprendre
+Pause
+Ouvrir le dossier
+Plus d'actions
+Aucun téléchargement pour l'instant
+Collez un lien dans Lensing ou laissez l'extension du navigateur prendre le relais
+0 tâche
+{0} tâches · {1} en cours · {2}
+  ·  C# / .NET 8 · moteur segmenté
+Cet appareil
+En attente
+Téléchargement
+En pause
+Échec
+Annulé
+En attente de démarrage
+Téléchargement terminé
+Ajouté à Lensing
+Échec du démarrage de l'API
+Le port est peut-être utilisé
+\nChangez de port ou désactivez l'API dans les paramètres
+Aucune tâche correspondante
+Essayez un autre mot-clé ou filtre
+Ouvrir Lensing
+Nouveau téléchargement…
+Quitter
+Ouvrir le fichier
+Ouvrir le dossier de téléchargement
+Copier l'URL de téléchargement
+Copier le SHA-256
+Réessayer / Reprendre
+Annuler
+Supprimer la tâche
+Supprimer et effacer le fichier
+Lensing est toujours en cours d'exécution
+La fenêtre a été réduite dans la zone de notification ; cliquez droit sur l'icône pour quitter.
+La langue de l'interface a changé. Elle s'appliquera après le redémarrage de Lensing. Redémarrer maintenant ?
+Options avancées
+Prend en charge HTTP/HTTPS, m3u8 et les liens de partage cloud ; un lien par ligne pour un ajout groupé.
+Liens de téléchargement
+Lien de partage cloud (à analyser en URL directe)
+Code d'extraction (facultatif)
+Extracteur externe (YouTube / X et autres sites signés)
+yt-dlp requis
+Enregistrer dans
+Parcourir…
+Nom du fichier (facultatif)
+Laissez vide pour utiliser le nom fourni par le serveur
+Connexions
+Page de référence (Referer)
+Certains sites exigent la page d'origine
+Pour les pages nécessitant une connexion
+URL miroir (une par ligne)
+Essayer les autres miroirs en cas d'échec d'un segment
+Écraser les fichiers de même nom (par défaut : renommage automatique, sans écrasement)
+Tout reste sur cet appareil.
+La tâche est ajoutée immédiatement à la file d'attente
+Démarrer le téléchargement
+Analyse…
+Choisir le dossier de destination
+Collez au moins un lien de téléchargement.
+Le lien {0} n'est pas en http/https (le moteur managé 1.1 ne prend pas en charge FTP).
+Lien trop long : n° {0}.
+Choisissez un dossier de destination.
+Dossier de destination inutilisable : {0}
+Le nombre de connexions doit être compris entre 1 et 32.
+L'URL miroir doit être en http/https : {0}
+L'extracteur externe ne traite qu'un seul lien à la fois.
+L'analyse cloud ne traite qu'un seul lien de partage à la fois.
+Le téléchargement nécessite une connexion. Connexion annulée ; cliquez de nouveau sur Démarrer pour vous connecter.
+Le téléchargement de {0} nécessite une connexion. Connexion annulée ; cliquez de nouveau sur Démarrer pour vous connecter.
+Aucun extracteur externe configuré : installez yt-dlp (Lensing utilisera extractors\\ytdlp.py), ou indiquez la commande dans Paramètres → Connexions.
+Aucun analyseur cloud configuré : placez resolve.py dans le dossier resolvers, ou indiquez la commande dans Paramètres → Connexions.
+Échec de l'analyse :
+L'extracteur externe ne reconnaît pas ce lien (yt-dlp ne prend pas non plus en charge ce site).
+L'analyseur ne reconnaît pas ce lien cloud ; vérifiez qu'il prend en charge le site.
+L'analyseur n'a renvoyé aucun fichier.
+Sélectionnez au moins un fichier.
+L'analyseur n'a renvoyé aucune URL directe
+Impossible d'obtenir l'URL directe ({0}) : {1}
+Téléchargements, connexions et API locale ; les modifications s'appliquent immédiatement.
+Téléchargements
+Dossier de destination par défaut
+Connexions par tâche (1–32)
+Téléchargements simultanés (1–8)
+Limite par tâche (Kio/s, 0 = illimitée)
+Connexions
+Proxy (facultatif)
+Laissez vide pour une connexion directe. Avec identifiants : http://user:pass@host:port ; le mot de passe est chiffré avec DPAPI.
+Commande de l'analyseur cloud (facultatif)
+L'analyseur est un programme local ; n'utilisez que des scripts de confiance. Les liens de partage et les sessions restent sur cet appareil.
+Commande de l'extracteur externe (facultatif)
+Pour YouTube / X et autres sites signés ; le wrapper convertit la sortie de yt-dlp au protocole FILE de Lensing.
+Gérer les connexions cloud…
+API locale et extension de navigateur
+Démarrer l'API locale (127.0.0.1)
+Port
+Jeton d'accès (facultatif)
+Générer
+L'extension et l'application doivent utiliser le même port et le même jeton ; le jeton ne quitte jamais cet appareil.
+Comportement
+Surveiller le presse-papiers et créer des tâches à partir des liens copiés
+Réduire dans la zone de notification à la fermeture
+Afficher une notification en fin de téléchargement
+Les paramètres sont enregistrés dans Lensing.ini
+Enregistrer
+Le dossier de destination ne peut pas être vide.
+Le nombre de connexions par tâche doit être compris entre 1 et 32.
+Le nombre de téléchargements simultanés doit être compris entre 1 et 8.
+La limite doit être 0 ou un entier positif (Kio/s).
+Le port de l'API doit être compris entre 1 et 65535.
+L'adresse du proxy n'est pas valide.
+Démarrage et langue
+Lancer avec Windows (réduit dans la zone de notification)
+Démarre à l'ouverture de session de l'utilisateur Windows actuel ; la désactivation supprime l'entrée du registre.
+Langue de l'interface
+Suivre le système
+Chinois simplifié
+Redémarrez Lensing pour appliquer la nouvelle langue.
+Choisir les fichiers à télécharger
+Tout sélectionner
+Les données d'analyse et de connexion restent sur cet appareil
+Ajouter des tâches
+(fichier sans nom)
+Taille inconnue
+{0} fichiers depuis l'analyseur local.
+ · {0} fichiers
+{0} / {1} sélectionnés
+Ajouter {0} tâches
+Connexion cloud
+Saisissez un cookie une fois par service ; l'analyseur l'utilise selon le lien de partage. Stockage local chiffré avec DPAPI.
+Un cookie vaut un mot de passe ; ne le partagez jamais
+Connectez-vous sur la page ci-dessous, puis cliquez sur Terminer la connexion. La session est chiffrée et conservée sur cet appareil ; vous n'aurez pas à vous reconnecter.
+Ouverture de la page de connexion…
+Terminer la connexion
+Connectez-vous sur cette page, puis cliquez sur Terminer la connexion.
+Échec de l'initialisation de WebView2 :
+Aucun runtime WebView2 disponible (Edge l'inclut généralement).\nInstallez Microsoft Edge WebView2 Runtime et réessayez.\n\n
+Lecture de la session…
+Aucune session détectée. Connectez-vous sur la page, puis cliquez de nouveau sur Terminer la connexion.
+Session enregistrée ({0} caractères).
+Impossible de lire la session :
+Effacer
+Coller le cookie du navigateur (facultatif)
+ Connexion
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Cookie de connexion (ex. __puus)
+Cookie de connexion
+Cookie de connexion (ex. BDUSS)
+Cookie de connexion (ex. UID/CID/SEID/KID)
+Cookie de connexion (inutile pour la plupart des partages publics)
+Préparation
+Piste vidéo
+Piste audio
+Fusion audio/vidéo
+Échec de la fusion audio/vidéo ({0})
+ffmpeg introuvable ; l'audio n'a pas été fusionné
+ ; audio enregistré séparément sous {0}
+URL directe expirée, nouvelle analyse…
+URL directe actualisée, reprise du téléchargement…
+En pause (application fermée)
+Seuls les liens http/https sont pris en charge
+Délai de connexion dépassé
+Seuls les liens http/https ici (utilisez lensing.exe pour FTP et DASH)
+DASH (.mpd) est actuellement pris en charge par la CLI : lensing.exe <url>
+Impossible de récupérer le lien ({0})
+Impossible de déterminer le nom du fichier
+Le serveur n'a pas renvoyé de taille valide
+Données de segment incomplètes : {0}
+Échec de la fusion des segments : {0}
+Le serveur a renvoyé 416
+Le serveur a ignoré la requête Range
+Échec du téléchargement du segment ({0})
+La playlist ne contient aucun segment téléchargeable
+Playlist en direct : {0} segments visibles enregistrés
+Segment vide
+Longueur Range du segment incorrecte
+La clé AES-128 ne fait pas 16 octets
+Échec du téléchargement du segment : {0}
+L'analyseur n'a produit aucune sortie
+L'analyseur a renvoyé une erreur
+Erreur de protocole de l'analyseur :
+L'analyseur a renvoyé trop de fichiers (>500)
+Ligne FILE sans URL
+L'analyseur a renvoyé une URL non prise en charge (l'interface graphique ne gère que http/https) :
+L'analyseur n'a renvoyé aucun fichier
+Aucun analyseur cloud configuré
+La commande de l'analyseur est vide
+Impossible d'écrire le fichier d'entrée de l'analyseur :
+Échec du démarrage de l'analyseur
+Échec du démarrage de l'analyseur :
+Sortie de l'analyseur trop volumineuse (>4 Mio)
+Délai de l'analyseur dépassé (120 s)
+Connexion à {0}
+http://127.0.0.1:7897 ou socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (vide : recherche automatique du dossier resolvers)
+py -3 ...\\extractors\\ytdlp.py (vide : recherche automatique)

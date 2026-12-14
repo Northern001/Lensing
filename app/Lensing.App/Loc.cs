@@ -3,29 +3,94 @@ using System.Globalization;
 namespace Lensing.App;
 
 /// <summary>
-/// Tiny two-language layer: the source UI is Chinese; English lookups are by
-/// the exact Chinese string. A language change is applied on restart.
+/// The source UI is Chinese; lookups are by the exact Chinese string. English
+/// lives in this file, the other eleven languages are hand-written tables in
+/// Localization/LocTables.*.cs (generated from scripts/loc_src). A language
+/// change is applied on restart.
 /// </summary>
 public static class Loc
 {
+    public sealed record Choice(string Code, string Name);
+
+    /// <summary>Menu order; the first entry is the source language.</summary>
+    public static readonly IReadOnlyList<Choice> Choices = new[]
+    {
+        new Choice("zh", "简体中文"),
+        new Choice("zh-TW", "繁體中文"),
+        new Choice("en", "English"),
+        new Choice("ja", "日本語"),
+        new Choice("ko", "한국어"),
+        new Choice("fr", "Français"),
+        new Choice("de", "Deutsch"),
+        new Choice("es", "Español"),
+        new Choice("it", "Italiano"),
+        new Choice("pl", "Polski"),
+        new Choice("pt", "Português"),
+        new Choice("ru", "Русский"),
+    };
+
     public static string Language { get; private set; } = "zh";
-    public static bool English => Language == "en";
+
+    /// <summary>Autonym of the language the OS asks for, for the “system” row.</summary>
+    public static string SystemChoiceName =>
+        Choices.First(c => c.Code == DetectSystem()).Name;
+
+    /// <summary>True for every language except the Chinese source strings.</summary>
+    public static bool NeedsTranslation => Language != "zh";
+
+    private static Dictionary<string, string>? _table;
 
     public static void Initialize(string? configured)
     {
-        string value = (configured ?? "auto").Trim().ToLowerInvariant();
-        if (value == "auto")
+        string value = (configured ?? "auto").Trim();
+        if (value.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            value = DetectSystem();
+        value = value.ToLowerInvariant() == "zh-tw" ? "zh-TW" : value.ToLowerInvariant();
+        Language = Choices.Any(c => string.Equals(c.Code, value, StringComparison.OrdinalIgnoreCase))
+            ? Choices.First(c => string.Equals(c.Code, value, StringComparison.OrdinalIgnoreCase)).Code
+            : "en";
+        _table = Language switch
         {
-            string name = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            value = name.Equals("zh", StringComparison.OrdinalIgnoreCase) ? "zh" : "en";
+            "zh-TW" => LocTables.ZhTw,
+            "en" => null, // En below is the table
+            "ja" => LocTables.Ja,
+            "ko" => LocTables.Ko,
+            "fr" => LocTables.Fr,
+            "de" => LocTables.De,
+            "es" => LocTables.Es,
+            "it" => LocTables.It,
+            "pl" => LocTables.Pl,
+            "pt" => LocTables.Pt,
+            "ru" => LocTables.Ru,
+            _ => null,
+        };
+        if (Language == "zh") _table = null;
+    }
+
+    private static string DetectSystem()
+    {
+        CultureInfo culture = CultureInfo.CurrentUICulture;
+        string name = culture.Name;
+        string two = culture.TwoLetterISOLanguageName.ToLowerInvariant();
+        if (two == "zh")
+        {
+            bool traditional = name.Contains("Hant", StringComparison.OrdinalIgnoreCase) ||
+                name is "zh-TW" or "zh-HK" or "zh-MO" or "zh-CHT";
+            return traditional ? "zh-TW" : "zh";
         }
-        Language = value == "en" ? "en" : "zh";
+        return Choices.Any(c => string.Equals(c.Code, two, StringComparison.OrdinalIgnoreCase))
+            ? two
+            : "en";
     }
 
     public static string T(string? zh)
     {
-        if (!English || string.IsNullOrEmpty(zh)) return zh ?? "";
-        return En.TryGetValue(zh, out string? en) ? en : zh;
+        if (string.IsNullOrEmpty(zh) || Language == "zh") return zh ?? "";
+        if (_table != null && _table.TryGetValue(zh, out string? text)) return text;
+        if (Language == "en") return En.TryGetValue(zh, out string? en) ? en : zh;
+        // Every table is complete; this is only a safety net for a missing row.
+        if (En.TryGetValue(zh, out string? fallback)) return fallback;
+        return zh;
     }
 
     public static string F(string zhFormat, params object?[] args)
@@ -297,5 +362,12 @@ public static class Loc
         ["解析器启动失败："] = "The resolver failed to start: ",
         ["解析器输出过大（>4 MiB）"] = "The resolver output is too large (>4 MiB)",
         ["解析器超时（120 秒）"] = "The resolver timed out (120 s)",
+        ["登录 {0}"] = "Sign in to {0}",
+        ["http://127.0.0.1:7897 或 socks5://127.0.0.1:7890"] =
+            "http://127.0.0.1:7897 or socks5://127.0.0.1:7890",
+        ["py -3 D:\\resolvers\\resolve.py（留空则自动查找程序目录的 resolvers）"] =
+            "py -3 D:\\resolvers\\resolve.py (leave empty to search the resolvers folder next to the app)",
+        ["py -3 ...\\extractors\\ytdlp.py（留空自动查找）"] =
+            "py -3 ...\\extractors\\ytdlp.py (leave empty to search automatically)",
     };
 }

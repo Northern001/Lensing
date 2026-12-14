@@ -1,0 +1,222 @@
+Nuovo download · Lensing
+Gestore download Lensing
+Accesso al cloud · Lensing
+Accedi al cloud · Lensing
+Risultati dell'analisi · Lensing
+Impostazioni · Lensing
+Nuovo download (Ctrl+N)
+Nuovo download
+Sospendi tutto
+Riprendi tutto
+Cerca attività
+Tutte
+In corso
+Completate
+Impostazioni
+Estensione
+Riprendi
+Sospendi
+Apri cartella
+Altre azioni
+Nessun download
+Incolla un link in Lensing o lascia che l'estensione del browser gestisca il download
+0 attività
+{0} attività · {1} in corso · {2}
+  ·  C# / .NET 8 · motore segmentato
+Questo PC
+In coda
+Download in corso
+In pausa
+Non riuscito
+Annullato
+In attesa di avvio
+Download completato
+Aggiunto a Lensing
+Avvio dell'API non riuscito
+La porta potrebbe essere già in uso
+\nCambia la porta o disattiva l'API nelle impostazioni
+Nessuna attività corrispondente
+Prova con un'altra parola chiave o un altro filtro
+Apri Lensing
+Nuovo download…
+Esci
+Apri file
+Apri cartella dei download
+Copia URL di download
+Copia SHA-256
+Riprova / Riprendi
+Annulla
+Rimuovi attività
+Rimuovi ed elimina file
+Lensing è ancora in esecuzione
+La finestra è stata nascosta nella barra delle applicazioni; fai clic con il pulsante destro sull'icona per uscire.
+La lingua dell'interfaccia è cambiata. Verrà applicata dopo il riavvio di Lensing. Riavviare ora?
+Opzioni avanzate
+Supporta HTTP/HTTPS, m3u8 e link di condivisione cloud; un link per riga per aggiungerne più di uno.
+Link di download
+Link di condivisione cloud (da risolvere in URL diretto)
+Codice di estrazione (facoltativo)
+Estrattore esterno (YouTube / X e altri siti con firma)
+yt-dlp richiesto
+Salva in
+Sfoglia…
+Nome file (facoltativo)
+Lascia vuoto per usare il nome fornito dal server
+Connessioni
+Pagina di riferimento (Referer)
+Alcuni siti richiedono la pagina di provenienza
+Per le pagine che richiedono l'accesso
+URL mirror (uno per riga)
+Prova altri mirror se un segmento non riesce
+Sovrascrivi i file con lo stesso nome (predefinito: rinomina automatica, senza sovrascrivere)
+Tutto resta su questo PC.
+L'attività viene aggiunta subito alla coda
+Avvia download
+Analisi in corso…
+Scegli cartella di destinazione
+Incolla almeno un link di download.
+Il link {0} non è http/https (il motore gestito 1.1 non supporta FTP).
+Link troppo lungo: n. {0}.
+Scegli una cartella di destinazione.
+Cartella di destinazione non utilizzabile: {0}
+Il numero di connessioni deve essere compreso tra 1 e 32.
+L'URL mirror deve essere http/https: {0}
+L'estrattore esterno gestisce un link alla volta.
+L'analisi cloud gestisce un link di condivisione alla volta.
+Il download richiede l'accesso. Accesso annullato; premi di nuovo Avvia download per accedere.
+Il download di {0} richiede l'accesso. Accesso annullato; premi di nuovo Avvia download per accedere.
+Nessun estrattore esterno configurato: installa yt-dlp (Lensing userà extractors\\ytdlp.py) o indica il comando in Impostazioni → Connessioni.
+Nessun analizzatore cloud configurato: metti resolve.py nella cartella resolvers o indica il comando in Impostazioni → Connessioni.
+Analisi non riuscita:
+L'estrattore esterno non riconosce questo link (anche yt-dlp non supporta questo sito).
+L'analizzatore non riconosce questo link cloud; verifica che supporti il sito.
+L'analizzatore non ha restituito file.
+Seleziona almeno un file.
+L'analizzatore non ha restituito un URL diretto
+Impossibile ottenere l'URL diretto ({0}): {1}
+Download, connessioni e API locale; le modifiche hanno effetto immediato.
+Download
+Cartella di destinazione predefinita
+Connessioni per attività (1–32)
+Download simultanei (1–8)
+Limite per attività (KiB/s, 0 = illimitato)
+Connessioni
+Proxy (facoltativo)
+Lascia vuoto per la connessione diretta. Con credenziali: http://user:pass@host:port; la password viene crittografata con DPAPI.
+Comando dell'analizzatore cloud (facoltativo)
+L'analizzatore è un programma locale; usa solo script attendibili. I link di condivisione e le sessioni restano su questo PC.
+Comando dell'estrattore esterno (facoltativo)
+Per YouTube / X e altri siti con firma; il wrapper converte l'output di yt-dlp nel protocollo FILE di Lensing.
+Gestisci accessi cloud…
+API locale ed estensione del browser
+Avvia API locale (127.0.0.1)
+Porta
+Token di accesso (facoltativo)
+Genera
+L'estensione e l'app devono usare la stessa porta e lo stesso token; il token non lascia mai questo PC.
+Comportamento
+Monitora gli appunti e crea attività dai link copiati
+Riduci nella barra delle applicazioni alla chiusura
+Mostra una notifica al termine dei download
+Le impostazioni sono salvate in Lensing.ini
+Salva
+La cartella di destinazione non può essere vuota.
+Il numero di connessioni per attività deve essere compreso tra 1 e 32.
+Il numero di download simultanei deve essere compreso tra 1 e 8.
+Il limite deve essere 0 o un numero intero positivo (KiB/s).
+La porta dell'API deve essere compresa tra 1 e 65535.
+L'indirizzo del proxy non è valido.
+Avvio e lingua
+Avvia con Windows (ridotto nella barra delle applicazioni)
+Si avvia all'accesso dell'utente Windows corrente; disattivandolo viene rimossa la voce di registro.
+Lingua dell'interfaccia
+Segui il sistema
+Cinese semplificato
+Riavvia Lensing per applicare la nuova lingua.
+Scegli i file da scaricare
+Seleziona tutto
+I dati di analisi e accesso restano su questo PC
+Aggiungi attività
+(file senza nome)
+Dimensione sconosciuta
+{0} file dall'analizzatore locale.
+ · {0} file
+{0} / {1} selezionati
+Aggiungi {0} attività
+Accesso al cloud
+Inserisci una cookie una volta per servizio; l'analizzatore la usa in base al link di condivisione. Salvata localmente e crittografata con DPAPI.
+Le cookie sono come password; non condividerle
+Accedi alla pagina qui sotto, poi fai clic su «Completa accesso». La sessione viene salvata crittografata su questo PC; non dovrai accedere di nuovo.
+Apertura della pagina di accesso…
+Completa accesso
+Accedi a questa pagina, poi fai clic su «Completa accesso».
+Inizializzazione di WebView2 non riuscita:
+Runtime WebView2 non trovato (di solito è incluso in Edge).\nInstalla Microsoft Edge WebView2 Runtime e riprova.\n\n
+Lettura della sessione…
+Nessuna sessione rilevata. Accedi alla pagina, poi fai di nuovo clic su «Completa accesso».
+Sessione salvata ({0} caratteri).
+Lettura della sessione non riuscita:
+Cancella
+Incolla cookie del browser (facoltativo)
+ Accedi
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Cookie di accesso (es. __puus)
+Cookie di accesso
+Cookie di accesso (es. BDUSS)
+Cookie di accesso (es. UID/CID/SEID/KID)
+Cookie di accesso (non serve per la maggior parte delle condivisioni pubbliche)
+Preparazione
+Traccia video
+Traccia audio
+Unione di audio e video
+Unione di audio e video non riuscita ({0})
+ffmpeg non trovato; l'audio non è stato unito
+ ; audio salvato separatamente come {0}
+URL diretto scaduto, nuova analisi…
+URL diretto aggiornato, riavvio del download…
+In pausa (app chiusa)
+Sono supportati solo link http/https
+Timeout della connessione
+Qui sono supportati solo link http/https (usa lensing.exe per FTP e DASH)
+DASH (.mpd) è attualmente supportato dalla CLI: lensing.exe <url>
+Impossibile recuperare il link ({0})
+Impossibile determinare il nome del file
+Il server non ha restituito una dimensione valida
+Dati del segmento incompleti: {0}
+Unione dei segmenti non riuscita: {0}
+Il server ha restituito 416
+Il server ha ignorato la richiesta Range
+Download del segmento non riuscito ({0})
+La playlist non contiene segmenti scaricabili
+Playlist live: salvati {0} segmenti visibili
+Segmento vuoto
+Lunghezza Range del segmento non corrispondente
+La chiave AES-128 non è di 16 byte
+Download del segmento non riuscito: {0}
+L'analizzatore non ha prodotto output
+L'analizzatore ha restituito un errore
+Errore di protocollo dell'analizzatore:
+L'analizzatore ha restituito troppi file (>500)
+Riga FILE senza URL
+L'analizzatore ha restituito un URL non supportato (la GUI supporta solo http/https):
+L'analizzatore non ha restituito file
+Nessun analizzatore cloud configurato
+Il comando dell'analizzatore è vuoto
+Impossibile scrivere il file di input dell'analizzatore:
+Avvio dell'analizzatore non riuscito
+Avvio dell'analizzatore non riuscito:
+Output dell'analizzatore troppo grande (>4 MiB)
+Timeout dell'analizzatore (120 s)
+Accedi a {0}
+http://127.0.0.1:7897 o socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (vuoto: cerca automaticamente la cartella resolvers)
+py -3 ...\\extractors\\ytdlp.py (vuoto: ricerca automatica)

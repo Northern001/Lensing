@@ -51,7 +51,7 @@ public partial class ResolveWindow : Window
         InitializeComponent();
         foreach (var file in files) _items.Add(new Item(file));
         List.ItemsSource = _items;
-        NoteText.Text = Loc.English || string.IsNullOrWhiteSpace(note)
+        NoteText.Text = Loc.NeedsTranslation || string.IsNullOrWhiteSpace(note)
             ? Loc.F("共 {0} 个文件，来自本机解析器。", files.Count)
             : note + Loc.F(" · 共 {0} 个文件", files.Count);
         foreach (var item in _items) item.PropertyChanged += (_, _) => Item_Changed();

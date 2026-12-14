@@ -1,0 +1,222 @@
+Neuer Download · Lensing
+Lensing Download-Manager
+Cloud-Anmeldung · Lensing
+Bei Cloud anmelden · Lensing
+Analyseergebnis · Lensing
+Einstellungen · Lensing
+Neuer Download (Ctrl+N)
+Neuer Download
+Alle pausieren
+Alle fortsetzen
+Aufgaben durchsuchen
+Alle
+Aktiv
+Abgeschlossen
+Einstellungen
+Erweiterung
+Fortsetzen
+Pausieren
+Ordner öffnen
+Weitere Aktionen
+Noch keine Downloads
+Fügen Sie einen Link in Lensing ein oder überlassen Sie das Herunterladen der Browsererweiterung
+0 Aufgaben
+{0} Aufgaben · {1} aktiv · {2}
+  ·  C# / .NET 8 · Segment-Engine
+Dieser PC
+In Warteschlange
+Wird geladen
+Angehalten
+Fehlgeschlagen
+Abgebrochen
+Wartet auf Start
+Download abgeschlossen
+Zu Lensing hinzugefügt
+API-Start fehlgeschlagen
+Der Port wird möglicherweise bereits verwendet
+\nÄndern Sie den Port oder deaktivieren Sie die API in den Einstellungen
+Keine passenden Aufgaben
+Versuchen Sie einen anderen Suchbegriff oder Filter
+Lensing öffnen
+Neuer Download…
+Beenden
+Datei öffnen
+Downloadordner öffnen
+Download-URL kopieren
+SHA-256 kopieren
+Wiederholen / Fortsetzen
+Abbrechen
+Aufgabe entfernen
+Entfernen und Datei löschen
+Lensing läuft noch
+Das Fenster wurde in den Infobereich ausgeblendet; klicken Sie mit der rechten Maustaste auf das Symbol, um das Programm zu beenden.
+Die Sprache der Benutzeroberfläche wurde geändert. Sie wird nach einem Neustart von Lensing übernommen. Jetzt neu starten?
+Erweiterte Optionen
+Unterstützt HTTP/HTTPS, m3u8 und Cloud-Freigabelinks; ein Link pro Zeile für das Hinzufügen mehrerer Links.
+Downloadlinks
+Cloud-Freigabelink (in direkte URL auflösen)
+Extraktionscode (optional)
+Externer Extraktor (YouTube / X und andere signierte Websites)
+yt-dlp erforderlich
+Speichern unter
+Ordner durchsuchen…
+Dateiname (optional)
+Leer lassen, um den vom Server gelieferten Namen zu verwenden
+Verbindungen
+Referrer
+Manche Websites benötigen die Herkunftsseite
+Für Seiten, die eine Anmeldung erfordern
+Mirror-URLs (eine pro Zeile)
+Andere Mirrors versuchen, wenn ein Segment fehlschlägt
+Gleichnamige Dateien überschreiben (standardmäßig automatische Umbenennung, kein Überschreiben)
+Alle Daten bleiben auf diesem PC.
+Die Aufgabe wird sofort der Warteschlange hinzugefügt
+Download starten
+Wird analysiert…
+Zielordner auswählen
+Fügen Sie mindestens einen Downloadlink ein.
+Link {0} ist kein http/https-Link (die verwaltete Engine 1.1 unterstützt kein FTP).
+Link zu lang: Nr. {0}.
+Wählen Sie einen Zielordner.
+Zielordner nicht verwendbar: {0}
+Die Anzahl der Verbindungen muss zwischen 1 und 32 liegen.
+Die Mirror-URL muss http/https sein: {0}
+Der externe Extraktor verarbeitet jeweils nur einen Link.
+Die Cloud-Analyse verarbeitet jeweils nur einen Freigabelink.
+Der Download erfordert eine Anmeldung. Anmeldung abgebrochen; klicken Sie erneut auf „Download starten“, um sich anzumelden.
+Der Download von {0} erfordert eine Anmeldung. Anmeldung abgebrochen; klicken Sie erneut auf „Download starten“, um sich anzumelden.
+Kein externer Extraktor konfiguriert: Installieren Sie yt-dlp (Lensing verwendet extractors\\ytdlp.py) oder geben Sie den Befehl unter Einstellungen → Verbindungen an.
+Kein Cloud-Analysator konfiguriert: Legen Sie resolve.py im Ordner „resolvers“ ab oder geben Sie den Befehl unter Einstellungen → Verbindungen an.
+Analyse fehlgeschlagen:
+Der externe Extraktor erkennt diesen Link nicht (yt-dlp unterstützt diese Website ebenfalls nicht).
+Der Analysator erkennt diesen Cloud-Link nicht; prüfen Sie, ob er die Website unterstützt.
+Der Analysator hat keine Dateien zurückgegeben.
+Wählen Sie mindestens eine Datei aus.
+Der Analysator hat keine direkte URL zurückgegeben
+Direkte URL konnte nicht abgerufen werden ({0}): {1}
+Downloads, Verbindungen und lokale API; Änderungen werden sofort übernommen.
+Downloads
+Standard-Zielordner
+Verbindungen pro Aufgabe (1–32)
+Gleichzeitige Downloads (1–8)
+Limit pro Aufgabe (KiB/s, 0 = unbegrenzt)
+Verbindungen
+Proxy (optional)
+Leer lassen für direkte Verbindung. Mit Zugangsdaten: http://user:pass@host:port; das Passwort wird mit DPAPI verschlüsselt gespeichert.
+Befehl des Cloud-Analysators (optional)
+Der Analysator ist ein lokales Programm; verwenden Sie nur vertrauenswürdige Skripte. Freigabelinks und Sitzungen bleiben auf diesem PC.
+Befehl des externen Extraktors (optional)
+Für YouTube / X und andere signierte Websites; der Wrapper wandelt die Ausgabe von yt-dlp in das FILE-Protokoll von Lensing um.
+Cloud-Anmeldungen verwalten…
+Lokale API und Browsererweiterung
+Lokale API starten (127.0.0.1)
+Port
+Zugriffstoken (optional)
+Generieren
+Erweiterung und Desktop-App müssen denselben Port und dasselbe Token verwenden; das Token verlässt diesen PC nie.
+Verhalten
+Zwischenablage überwachen und aus kopierten Links Aufgaben erstellen
+Beim Schließen des Fensters in den Infobereich minimieren
+Nach Abschluss des Downloads eine Benachrichtigung anzeigen
+Einstellungen werden in Lensing.ini gespeichert
+Speichern
+Der Zielordner darf nicht leer sein.
+Die Anzahl der Verbindungen pro Aufgabe muss zwischen 1 und 32 liegen.
+Die Anzahl der gleichzeitigen Downloads muss zwischen 1 und 8 liegen.
+Das Limit muss 0 oder eine positive ganze Zahl sein (KiB/s).
+Der API-Port muss zwischen 1 und 65535 liegen.
+Die Proxy-Adresse ist ungültig.
+Start und Sprache
+Mit Windows starten (nach Anmeldung in den Infobereich minimiert)
+Wird beim Anmelden des aktuellen Windows-Benutzers gestartet; beim Ausschalten wird der Registrierungseintrag entfernt.
+Sprache der Benutzeroberfläche
+Systemeinstellung verwenden
+Chinesisch (vereinfacht)
+Starten Sie Lensing neu, um die neue Sprache zu übernehmen.
+Zu herunterladende Dateien auswählen
+Alle auswählen
+Analyse- und Anmeldedaten bleiben auf diesem PC
+Aufgaben hinzufügen
+(unbenannte Datei)
+Größe unbekannt
+{0} Dateien vom lokalen Analysator.
+ · {0} Dateien
+{0} / {1} ausgewählt
+{0} Aufgaben hinzufügen
+Cloud-Anmeldung
+Geben Sie pro Dienst einmal ein Cookie ein; der Analysator verwendet es anhand des Freigabelinks. Lokal mit DPAPI verschlüsselt gespeichert.
+Cookies sind wie Passwörter; geben Sie sie niemals weiter
+Melden Sie sich auf der untenstehenden Seite an und klicken Sie dann auf „Anmeldung abschließen“. Die Sitzung wird verschlüsselt auf diesem PC gespeichert; beim nächsten Mal ist keine erneute Anmeldung nötig.
+Anmeldeseite wird geöffnet…
+Anmeldung abschließen
+Melden Sie sich auf dieser Seite an und klicken Sie dann auf „Anmeldung abschließen“.
+WebView2-Initialisierung fehlgeschlagen:
+Keine WebView2-Runtime gefunden (Edge enthält sie normalerweise).\nInstallieren Sie die Microsoft Edge WebView2 Runtime und versuchen Sie es erneut.\n\n
+Sitzung wird gelesen…
+Noch keine Sitzung erkannt. Melden Sie sich auf der Seite an und klicken Sie erneut auf „Anmeldung abschließen“.
+Sitzung gespeichert ({0} Zeichen).
+Sitzung konnte nicht gelesen werden:
+Löschen
+Browser-Cookie einfügen (optional)
+ Anmelden
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Anmelde-Cookie (z. B. __puus)
+Anmelde-Cookie
+Anmelde-Cookie (z. B. BDUSS)
+Anmelde-Cookie (z. B. UID/CID/SEID/KID)
+Anmelde-Cookie (für die meisten öffentlichen Freigaben nicht erforderlich)
+Wird vorbereitet
+Videospur
+Audiospur
+Audio und Video werden zusammengeführt
+Zusammenführen von Audio und Video fehlgeschlagen ({0})
+ffmpeg nicht gefunden; Audio wurde nicht zusammengeführt
+ ; Audio separat gespeichert als {0}
+Direkte URL abgelaufen, erneute Analyse…
+Direkte URL aktualisiert, Download wird neu gestartet…
+Angehalten (App beendet)
+Nur http/https-Links werden unterstützt
+Zeitüberschreitung bei der Verbindung
+Hier werden nur http/https-Links unterstützt (FTP und DASH über lensing.exe)
+DASH (.mpd) wird derzeit von der CLI unterstützt: lensing.exe <url>
+Link konnte nicht abgerufen werden ({0})
+Dateiname kann nicht ermittelt werden
+Der Server hat keine gültige Größe zurückgegeben
+Segmentdaten unvollständig: {0}
+Segmente konnten nicht zusammengeführt werden: {0}
+Der Server hat 416 zurückgegeben
+Der Server hat die Range-Anfrage ignoriert
+Segmentdownload fehlgeschlagen ({0})
+Die Playlist enthält keine herunterladbaren Segmente
+Live-Playlist: {0} aktuell sichtbare Segmente gespeichert
+Leeres Segment
+Segment-Range-Länge stimmt nicht
+Der AES-128-Schlüssel ist nicht 16 Byte lang
+Segmentdownload fehlgeschlagen: {0}
+Der Analysator hat keine Ausgabe erzeugt
+Der Analysator hat einen Fehler zurückgegeben
+Protokollfehler des Analysators:
+Der Analysator hat zu viele Dateien zurückgegeben (>500)
+FILE-Zeile ohne URL
+Der Analysator hat eine nicht unterstützte URL zurückgegeben (die GUI unterstützt nur http/https):
+Der Analysator hat keine Dateien zurückgegeben
+Kein Cloud-Analysator konfiguriert
+Der Befehl des Analysators ist leer
+Eingabedatei des Analysators kann nicht geschrieben werden:
+Der Analysator konnte nicht gestartet werden
+Der Analysator konnte nicht gestartet werden:
+Ausgabe des Analysators zu groß (>4 MiB)
+Zeitüberschreitung des Analysators (120 s)
+Bei {0} anmelden
+http://127.0.0.1:7897 oder socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (leer: sucht automatisch im Ordner resolvers)
+py -3 ...\\extractors\\ytdlp.py (leer: automatisch suchen)
