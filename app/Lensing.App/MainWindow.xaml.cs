@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -65,6 +66,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Closed += OnClosed;
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
+        TaskList.PreviewMouseDown += OnTaskListPreviewMouseDown;
         Loaded += (_, _) => SetupTaskListMotion();
         SourceInitialized += (_, _) =>
         {
@@ -431,6 +433,18 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private static TaskItem? TaskOf(object sender) => (sender as FrameworkElement)?.DataContext as TaskItem;
 
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null)
+        {
+            if (d is T match) return match;
+            d = d is Visual || d is System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(d)
+                : LogicalTreeHelper.GetParent(d);
+        }
+        return null;
+    }
+
     private void Pause_Click(object sender, RoutedEventArgs e)
     {
         var task = TaskOf(sender);
@@ -475,7 +489,27 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     {
         var task = TaskOf(sender);
         if (task == null) return;
+        ShowTaskMenu(task, sender as FrameworkElement);
+    }
 
+    private void OnTaskListPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton is not (MouseButton.Middle or MouseButton.Right)) return;
+        var item = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+        if (item?.DataContext is not TaskItem task) return;
+
+        e.Handled = true;
+        if (e.ChangedButton == MouseButton.Middle)
+        {
+            App.Manager.Remove(task, false);
+            return;
+        }
+        TaskList.SelectedItem = task;
+        ShowTaskMenu(task, null);
+    }
+
+    private void ShowTaskMenu(TaskItem task, FrameworkElement? target)
+    {
         var menu = new ContextMenu
         {
             // The "..." trigger uses the Fluent icon font; without an explicit
@@ -518,11 +552,11 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (!string.IsNullOrEmpty(task.OutputPath) && File.Exists(task.OutputPath))
             menu.Items.Add(Item("移除并删除文件", () => App.Manager.Remove(task, true)));
 
-        if (sender is FrameworkElement element)
-        {
-            menu.PlacementTarget = element;
-            menu.IsOpen = true;
-        }
+        if (target != null)
+            menu.PlacementTarget = target;
+        else
+            menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
     }
 
     private static MenuItem Item(string header, Action action)
