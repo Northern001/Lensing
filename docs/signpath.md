@@ -29,10 +29,10 @@ Lensing 目前是新课设项目，公开声量有限，直接申请**可能被�
 | Repository URL | https://github.com/Northern001/Lensing |
 | License | MIT（OSI-approved），链接到仓库 LICENSE |
 | Download / release URL | https://github.com/Northern001/Lensing/releases |
-| Project description | Lensing is a Windows 10/11 multi-connection segmented downloader written in C++17 (WinHTTP), with a browser extension for Edge/Chrome. Distributed as a portable ~800 KB zip; includes a 15-case end-to-end test suite. |
+| Project description | Lensing is a Windows 10/11 multi-connection segmented downloader written in C#/.NET 8 (WPF) with a C++17 CLI. It supports HTTP/HTTPS, HLS, DASH, FTP, netdisk share links and a browser extension for Edge/Chrome. Distributed as a per-user Inno Setup installer, a portable zip and an extension package; the repository includes a 54-case end-to-end test suite. |
 | Build / CI | GitHub Actions (`.github/workflows/build.yml`), artifacts built from source on `windows-latest` |
 | Maintainer | Northern001（GitHub），联系方式见账号 |
-| 期望签名对象 | `lensing.exe`（发布 zip 内的主程序） |
+| 期望签名对象 | `lensing.exe`、`lensing-gui.exe` 与 Inno 安装包 `Lensing-<version>-setup.exe`（安装包在 GUI 签名后构建） |
 
 4. 提交后等回执（通常几天到两周）；审核可能追问「外部引用/使用证据」，也可能要求补充构建说明。
 5. 结果：通过 / 拒绝 / 补充材料。整体周期可能一个月以上。
@@ -93,3 +93,37 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation
 - Certum Open Source Code Signing：低价（约几十欧/年），需实名验证，私有密钥硬件/云签名；
 - EV 证书：基本即时建立 SmartScreen 信誉，但价格高、验证严；
 - Microsoft Store / winget：改变分发方式，不改变 exe 自身签名信誉。
+
+## 2026-12-14 申请准备（Lensing 1.1.38）
+
+申请入口：https://signpath.org/apply.html（HubSpot 表单）。
+
+| 字段 | 值 |
+| :--- | :--- |
+| Project Name | Lensing Download Manager |
+| Repository URL | https://github.com/Northern001/Lensing |
+| Homepage URL | https://github.com/Northern001/Lensing |
+| Download URL | https://github.com/Northern001/Lensing/releases/latest（页面需含 SignPath 署名） |
+| Privacy Policy URL | https://github.com/Northern001/Lensing/blob/main/docs/privacy.md |
+| Tagline | A Windows download manager with segmented transfers, HLS/DASH and browser integration. |
+| Category | Productivity |
+| Maintainer Type | Individual maintainer(s) |
+| Build System | GitHub Actions |
+| Description | Lensing is an open-source Windows download manager for HTTP/HTTPS, HLS, DASH, FTP and netdisk share links. It uses multi-connection segmented transfers with resume, supports browser integration and a command-line interface, and stores all settings and credentials locally. The desktop app is C#/.NET 8 + WPF; the CLI is C++17. Distributed under the MIT license via GitHub Releases as a per-user installer, portable zip and browser extension. |
+| Reputation | GitHub repo (MIT, created 2026-12-09): 3 stars, 0 forks; 89 releases, 475 asset downloads; GitHub Insights last 14 days: 43 unique visitors, 420 unique cloners; CI on every push with 54 E2E tests. No third-party coverage yet; new project used by a small group of testers. |
+
+署名文案（README、Release、通过后安装包）：
+
+```text
+Free code signing provided by SignPath.io, certificate by SignPath Foundation
+```
+
+通过后的 CI 顺序（草案）：
+
+1. `make` + `dotnet publish` 产出未签名 `lensing.exe`、`lensing-gui.exe`。
+2. 把两者作为一个 GitHub Actions artifact 上传；SignPath 用同一 artifact configuration 签两个 exe。
+3. 下载签名后的 exe，替换 `dist/app-<ver>/lensing-gui.exe`，再运行 `scripts/build_installer.py` 生成安装包。
+4. 把安装包再次提交 SignPath（或用一个包含三个文件的 artifact configuration 一次签完）。
+5. 重新打便携 zip、生成 `SHA256SUMS.txt`，`signtool verify /pa` 全部通过后再发布 Release。
+
+注意：SignPath 只签 CI 构建产物；本地手工上传的 exe 不接受。当前项目公开声量小（3 stars、无第三方报道），审核可能被拒；被拒不影响现有「SHA-256 + 解除锁定」分发方式。
