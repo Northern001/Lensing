@@ -134,7 +134,7 @@
                     CornerRadius="12">
                 <Grid>
                     <ListBox x:Name="TaskList" ItemsSource="{Binding TasksView}" Background="Transparent"
-                             BorderThickness="0" Padding="0,5,0,5"
+                             BorderThickness="0" Padding="0,5,0,5" FocusVisualStyle="{x:Null}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.CanContentScroll="True"
                              ScrollViewer.IsDeferredScrollingEnabled="False"

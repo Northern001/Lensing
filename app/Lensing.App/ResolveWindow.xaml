@@ -34,7 +34,7 @@
 
         <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#E8E8E8" BorderThickness="1"
                 CornerRadius="8" Padding="4,4,2,4">
-            <ListBox x:Name="List" Background="Transparent" BorderThickness="0"
+            <ListBox x:Name="List" Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}"
                      ScrollViewer.VerticalScrollBarVisibility="Visible"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.ScrollUnit="Pixel"

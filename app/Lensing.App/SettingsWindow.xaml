@@ -54,7 +54,7 @@
         </StackPanel>
 
         <ScrollViewer x:Name="Scroll" Grid.Row="1" Margin="0,8,0,0" VerticalScrollBarVisibility="Visible"
-                      HorizontalScrollBarVisibility="Disabled">
+                      HorizontalScrollBarVisibility="Disabled" FocusVisualStyle="{x:Null}">
             <StackPanel Margin="0,0,14,0">
                 <TextBlock Text="下载" Style="{StaticResource SectionTitle}" />
                 <Border Style="{StaticResource Card}">
@@ -66,8 +66,10 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <ui:TextBox x:Name="DirBox" Height="34" FontSize="12" />
-                            <Button x:Name="BrowseButton" Grid.Column="1" Content="浏览…" Style="{StaticResource ToolButtonStyle}"
-                                    Height="34" Margin="8,0,0,0" Click="Browse_Click" />
+                            <Button x:Name="BrowseButton" Grid.Column="1" Content="&#xE838;"
+                                    Style="{StaticResource IconButtonStyle}" Width="34" Height="34"
+                                    Margin="8,0,0,0" Click="Browse_Click"
+                                    ToolTip="浏览文件夹…" AutomationProperties.Name="浏览文件夹" />
                         </Grid>
 
                         <Grid Margin="0,14,0,0">
