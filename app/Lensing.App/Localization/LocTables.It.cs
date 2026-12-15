@@ -242,7 +242,7 @@ internal static partial class LocTables
         ["大小"] = "Dimensione",
         ["修改时间"] = "Data modifica",
         ["根目录"] = "Radice",
-        ["这个文件夹是空的"] = "Questa cartella è vuota",
+        ["此文件夹为空"] = "Questa cartella è vuota",
         ["（未登录）"] = " (non connesso)",
         ["管理网盘登录"] = "Gestisci accessi cloud",
     };

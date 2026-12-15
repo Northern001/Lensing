@@ -242,7 +242,7 @@ internal static partial class LocTables
         ["大小"] = "Rozmiar",
         ["修改时间"] = "Data modyfikacji",
         ["根目录"] = "Katalog główny",
-        ["这个文件夹是空的"] = "Ten folder jest pusty",
+        ["此文件夹为空"] = "Ten folder jest pusty",
         ["（未登录）"] = " (niezalogowano)",
         ["管理网盘登录"] = "Zarządzaj logowaniami do chmury",
     };

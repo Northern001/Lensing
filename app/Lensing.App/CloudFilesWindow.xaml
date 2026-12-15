@@ -324,7 +324,7 @@
                                    Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center"
                                    VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock Text="这个文件夹是空的" FontSize="15" FontWeight="SemiBold"
+                    <TextBlock Text="此文件夹为空" FontSize="15" FontWeight="SemiBold"
                                Foreground="{StaticResource InkBrush}" HorizontalAlignment="Center" Margin="0,14,0,0" />
                 </StackPanel>
             </Grid>

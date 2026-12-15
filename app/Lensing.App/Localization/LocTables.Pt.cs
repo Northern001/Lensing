@@ -242,7 +242,7 @@ internal static partial class LocTables
         ["大小"] = "Tamanho",
         ["修改时间"] = "Data de modificação",
         ["根目录"] = "Raiz",
-        ["这个文件夹是空的"] = "Esta pasta está vazia",
+        ["此文件夹为空"] = "Esta pasta está vazia",
         ["（未登录）"] = " (não conectado)",
         ["管理网盘登录"] = "Gerenciar logins na nuvem",
     };
