@@ -245,5 +245,11 @@ internal static partial class LocTables
         ["此文件夹为空"] = "Esta pasta está vazia",
         ["（未登录）"] = " (não conectado)",
         ["管理网盘登录"] = "Gerenciar logins na nuvem",
+        ["删除"] = "Excluir",
+        ["删除网盘文件"] = "Excluir arquivos na nuvem",
+        ["删除网盘文件 · Lensing"] = "Excluir arquivos na nuvem · Lensing",
+        ["删除选中的 {0} 项？"] = "Excluir {0} item(ns) selecionado(s)?",
+        ["删除后会移入网盘回收站，可在对应网盘里找回。"] = "Eles serão movidos para a lixeira da nuvem e poderão ser restaurados no drive correspondente.",
+        ["… 等共 {0} 项"] = "… e {0} itens no total",
     };
 }

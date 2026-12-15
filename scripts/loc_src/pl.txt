@@ -233,3 +233,9 @@ Katalog główny
 Ten folder jest pusty
  (niezalogowano)
 Zarządzaj logowaniami do chmury
+Usuń
+Usuń pliki w chmurze
+Usuń pliki w chmurze · Lensing
+Usunąć wybrane elementy ({0})?
+Zostaną przeniesione do kosza w chmurze i można je przywrócić z odpowiedniego dysku.
+… i łącznie {0} elementów

@@ -233,3 +233,9 @@ Raíz
 Esta carpeta está vacía
  (sin iniciar sesión)
 Gestionar inicios de sesión en la nube
+Eliminar
+Eliminar archivos en la nube
+Eliminar archivos en la nube · Lensing
+¿Eliminar {0} elemento(s) seleccionado(s)?
+Se moverán a la papelera de la nube y podrán restaurarse desde el drive correspondiente.
+… y {0} elementos en total

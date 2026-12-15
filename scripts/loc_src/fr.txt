@@ -233,3 +233,9 @@ Racine
 Ce dossier est vide
  (non connecté)
 Gérer les connexions cloud
+Supprimer
+Supprimer des fichiers cloud
+Supprimer des fichiers cloud · Lensing
+Supprimer {0} élément(s) sélectionné(s) ?
+Ils seront déplacés vers la corbeille du cloud et pourront être restaurés depuis le lecteur correspondant.
+… et {0} éléments au total

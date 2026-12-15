@@ -245,5 +245,11 @@ internal static partial class LocTables
         ["此文件夹为空"] = "Ten folder jest pusty",
         ["（未登录）"] = " (niezalogowano)",
         ["管理网盘登录"] = "Zarządzaj logowaniami do chmury",
+        ["删除"] = "Usuń",
+        ["删除网盘文件"] = "Usuń pliki w chmurze",
+        ["删除网盘文件 · Lensing"] = "Usuń pliki w chmurze · Lensing",
+        ["删除选中的 {0} 项？"] = "Usunąć wybrane elementy ({0})?",
+        ["删除后会移入网盘回收站，可在对应网盘里找回。"] = "Zostaną przeniesione do kosza w chmurze i można je przywrócić z odpowiedniego dysku.",
+        ["… 等共 {0} 项"] = "… i łącznie {0} elementów",
     };
 }

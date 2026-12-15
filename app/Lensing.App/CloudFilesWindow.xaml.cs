@@ -289,12 +289,13 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         if (_busy) return;
         var rows = List.SelectedItems.OfType<CloudRow>().ToList();
         if (rows.Count == 0) return;
-        string preview = string.Join("\n", rows.Take(4).Select(r => "· " + r.Name));
-        if (rows.Count > 4) preview += $"\n… 等共 {rows.Count} 项";
-        var answer = MessageBox.Show(this,
-            $"确定删除选中的 {rows.Count} 项吗？\n\n{preview}\n\n删除后会移入网盘回收站，可在对应网盘里找回。",
-            "删除网盘文件", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
+        var dialog = new ConfirmDialog(
+            "删除网盘文件",
+            Loc.F("删除选中的 {0} 项？", rows.Count),
+            rows.Select(r => r.Name),
+            "删除后会移入网盘回收站，可在对应网盘里找回。",
+            "删除") { Owner = this };
+        if (dialog.ShowDialog() != true) return;
         string command = Resolver.Command();
         string cookie = Cookie();
         SetBusy(true);

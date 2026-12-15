@@ -233,3 +233,9 @@ Raiz
 Esta pasta está vazia
  (não conectado)
 Gerenciar logins na nuvem
+Excluir
+Excluir arquivos na nuvem
+Excluir arquivos na nuvem · Lensing
+Excluir {0} item(ns) selecionado(s)?
+Eles serão movidos para a lixeira da nuvem e poderão ser restaurados no drive correspondente.
+… e {0} itens no total

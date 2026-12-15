@@ -233,3 +233,9 @@ Radice
 Questa cartella è vuota
  (non connesso)
 Gestisci accessi cloud
+Elimina
+Elimina file cloud
+Elimina file cloud · Lensing
+Eliminare {0} elemento/i selezionato/i?
+Verranno spostati nel cestino del cloud e potranno essere ripristinati dal drive corrispondente.
+… e {0} elementi in totale

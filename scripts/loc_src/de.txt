@@ -233,3 +233,9 @@ Stammverzeichnis
 Dieser Ordner ist leer
  (nicht angemeldet)
 Cloud-Anmeldungen verwalten
+Löschen
+Cloud-Dateien löschen
+Cloud-Dateien löschen · Lensing
+{0} ausgewählte(s) Element(e) löschen?
+Sie werden in den Papierkorb des Cloud-Laufwerks verschoben und können dort wiederhergestellt werden.
+… und insgesamt {0} Elemente
