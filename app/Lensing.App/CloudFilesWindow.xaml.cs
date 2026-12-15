@@ -133,6 +133,8 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         _loading = loading;
         LoadingPanel.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
         if (loading) EmptyPanel.Visibility = Visibility.Collapsed;
+        // 进入/离开子目录只走 SetLoading，不经过 SetBusy；「上一级」的可用状态必须在这里同步。
+        UpButton.IsEnabled = !_busy && !_inTrash && _stack.Count > 1;
         UpdateSelectionButtons();
     }
 
