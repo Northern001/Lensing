@@ -24,7 +24,6 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private string _lastClipboard = "";
     private string _filter = "all";
     private bool _closingForReal;
-    private bool _trayHintShown;
     private bool _shutdown;
     private ScrollSmoother? _taskSmoother;
     private ScrollBarFeel? _taskFeel;
@@ -133,22 +132,88 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             Text = Loc.T("Lensing 下载管理器"),
             Visible = true
         };
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(Loc.T("打开 Lensing"), null,
-            (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray)));
-        menu.Items.Add(Loc.T("新建下载…"), null,
-            (_, _) => Dispatcher.BeginInvoke(new Action(() => OpenAddDialog())));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(Loc.T("全部暂停"), null,
-            (_, _) => Dispatcher.BeginInvoke(new Action(() => App.Manager.PauseAll())));
-        menu.Items.Add(Loc.T("全部开始"), null,
-            (_, _) => Dispatcher.BeginInvoke(new Action(() => App.Manager.ResumeAll())));
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(Loc.T("退出"), null,
-            (_, _) => Dispatcher.BeginInvoke(new Action(ExitApp)));
-        tray.ContextMenuStrip = menu;
+        // 托盘右键用和任务列表同一套 WPF 菜单（WPF-UI 的 Fluent 圆角、同一字体字号），
+        // 不用 WinForms 方角 ContextMenuStrip。
+        tray.MouseUp += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Right)
+                ShowTrayMenu();
+        };
         tray.DoubleClick += (_, _) => Dispatcher.BeginInvoke(new Action(ShowFromTray));
         return tray;
+    }
+
+    private Window? _trayMenuHost;
+    private ContextMenu? _trayMenu;
+
+    // 托盘菜单要有一个可见的本进程窗口在前台、并且当弹层的拥有者，否则点别处
+    // 菜单不会收起、菜单项也会点不动（主窗口这时可能已经隐藏到托盘了）。所以用一个
+    // 1x1 全透明小窗口当宿主：弹出菜单时显示并激活它，菜单收起后再隐藏。
+    private Window EnsureTrayMenuHost()
+    {
+        if (_trayMenuHost != null) return _trayMenuHost;
+        _trayMenuHost = new Window
+        {
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+            Background = Brushes.Transparent,
+            ShowInTaskbar = false,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            MinWidth = 0,
+            MinHeight = 0,
+            Width = 2,
+            Height = 2,
+            Title = "LensingTrayMenuHost",
+            Focusable = false
+        };
+        return _trayMenuHost;
+    }
+
+    private void ShowTrayMenu()
+    {
+        if (_trayMenu is { IsOpen: true }) _trayMenu.IsOpen = false;
+        NativeHost.DismissTrayFlyout();
+        var host = EnsureTrayMenuHost();
+        var cursor = Forms.Cursor.Position;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        host.Left = cursor.X / dpi.DpiScaleX;
+        host.Top = cursor.Y / dpi.DpiScaleY;
+        if (!host.IsVisible) host.Show();
+        host.Activate();
+        var hostHwnd = new WindowInteropHelper(host).Handle;
+        NativeHost.ClaimForeground(hostHwnd);
+
+        var menu = CreateMenu();
+        menu.Items.Add(Item("打开 Lensing", ShowFromTray));
+        menu.Items.Add(Item("新建下载…", OpenAddDialog));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("全部暂停", () => App.Manager.PauseAll()));
+        menu.Items.Add(Item("全部开始", () => App.Manager.ResumeAll()));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("退出", ExitApp));
+        menu.Placement = PlacementMode.MousePoint;
+        menu.PlacementTarget = host;
+        menu.Closed += (_, _) =>
+        {
+            NativeHost.EndMenuForeground(hostHwnd);
+            _trayMenu = null;
+            host.Hide();
+        };
+        _trayMenu = menu;
+        menu.IsOpen = true;
+        _ = CloseTrayTooltipWhileOpenAsync(menu);
+    }
+
+    // 资源管理器的托盘图标提示有时在菜单弹出后才出现并盖在菜单上，菜单开着时
+    // 盯着关几次；菜单收起就停。
+    private static async Task CloseTrayTooltipWhileOpenAsync(ContextMenu menu)
+    {
+        for (int i = 0; i < 8 && menu.IsOpen; i++)
+        {
+            await Task.Delay(200);
+            if (menu.IsOpen) NativeHost.CloseTrayTooltip();
+        }
     }
 
     private static Drawing.Icon LoadAppIcon()
@@ -540,14 +605,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
 
     private void ShowTaskMenu(TaskItem task, FrameworkElement? target)
     {
-        var menu = new ContextMenu
-        {
-            // The "..." trigger uses the Fluent icon font; without an explicit
-            // family the popup inherits it and Chinese labels turn into boxes.
-            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"),
-            FontSize = 12,
-            Foreground = TaskItem.BrushOf("#2B2B2B")
-        };
+        var menu = CreateMenu();
         if (!string.IsNullOrEmpty(task.OutputPath) && File.Exists(task.OutputPath))
         {
             menu.Items.Add(Item("打开文件", () =>
@@ -588,6 +646,15 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             menu.Placement = PlacementMode.MousePoint;
         menu.IsOpen = true;
     }
+
+    private static ContextMenu CreateMenu() => new()
+    {
+        // The "..." trigger uses the Fluent icon font; without an explicit
+        // family the popup inherits it and Chinese labels turn into boxes.
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"),
+        FontSize = 12,
+        Foreground = TaskItem.BrushOf("#2B2B2B")
+    };
 
     private static MenuItem Item(string header, Action action)
     {
@@ -673,16 +740,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             e.Cancel = true;
             Hide();
-            if (!_trayHintShown)
-            {
-                _trayHintShown = true;
-                try
-                {
-                    _tray.ShowBalloonTip(2500, Loc.T("Lensing 仍在运行"),
-                        Loc.T("窗口已隐藏到托盘，右键图标可以退出。"), Forms.ToolTipIcon.Info);
-                }
-                catch { }
-            }
+            // 这里原本会弹「已隐藏到托盘」的气泡通知，但 Win11 会把它画成右下角的
+            // 系统 toast，正好压住托盘右键菜单并吞掉那一块的点击，所以不再弹。
         }
     }
 
@@ -703,6 +762,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             _tray.Visible = false;
             _tray.Dispose();
+        }
+        catch { }
+        try
+        {
+            if (_trayMenu != null) _trayMenu.IsOpen = false;
+            _trayMenuHost?.Close();
+            _trayMenuHost = null;
         }
         catch { }
         try { App.Config.Save(); } catch { }

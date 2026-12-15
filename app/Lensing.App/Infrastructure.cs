@@ -704,6 +704,27 @@ public static class NativeHost
     private static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(IntPtr h, StringBuilder buf, int n);
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    private delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT pt);
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int L, T, R, B; }
 
     // Posted by a second instance to ask the running app to show/activate its
     // WPF window in-process. Calling Win32 ShowWindow from another process can
@@ -832,6 +853,66 @@ public static class NativeHost
         if (h != IntPtr.Zero)
         {
             PostMessageW(h, ShowWindowMessage, IntPtr.Zero, IntPtr.Zero);
+        }
+    }
+
+    // 托盘弹层菜单沿用经典做法（KB Q135788）：弹出前让本进程窗口取得前台，
+    // 关闭后再发一条 WM_NULL，下一次点别处才会正常激活。
+    public static void ClaimForeground(IntPtr h) => SetForegroundWindow(h);
+    public static void EndMenuForeground(IntPtr h) => PostMessageW(h, 0, IntPtr.Zero, IntPtr.Zero);
+
+    // 托盘图标的悬停提示是资源管理器的 XAML 弹出窗（Xaml_WindowedPopupClass /
+    // “主机弹出窗口”）。右键菜单弹出后它可能才冒出来并压在菜单上，这里只隐藏
+    // 光标附近那一个，不碰任务栏/开始菜单其它弹出层。用隐藏而不是 WM_CLOSE：
+    // 让资源管理器销毁这个窗会扰动前台，导致菜单弹层的鼠标输入被吞掉。
+    public static void CloseTrayTooltip()
+    {
+        try
+        {
+            IntPtr tray = FindWindowW("Shell_TrayWnd", null);
+            if (tray == IntPtr.Zero) return;
+            GetWindowThreadProcessId(tray, out uint shellPid);
+            if (!GetCursorPos(out POINT pt)) return;
+            EnumWindows((h, _) =>
+            {
+                if (!IsWindowVisible(h)) return true;
+                GetWindowThreadProcessId(h, out uint pid);
+                if (pid != shellPid) return true;
+                var cls = new StringBuilder(64);
+                GetClassNameW(h, cls, cls.Capacity);
+                if (!string.Equals(cls.ToString(), "Xaml_WindowedPopupClass", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (!GetWindowRect(h, out RECT r)) return true;
+                if (r.R < pt.X - 420 || r.L > pt.X + 420 || r.B < pt.Y - 420 || r.T > pt.Y + 420)
+                    return true;
+                ShowWindow(h, 0); // SW_HIDE
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch
+        {
+            // the tooltip is cosmetic; failing to hide it is harmless
+        }
+    }
+
+    // Windows 11 的托盘溢出面板（XAML 岛窗口）右键托盘图标后不会自己收起，
+    // 会和我们的弹出菜单叠在一起、还会冒出图标提示；它在前台时先发一个 Esc 让它关闭。
+    // 只在确认前台是溢出面板时才发，不会碰到用户正在用的别的窗口。
+    public static void DismissTrayFlyout()
+    {
+        try
+        {
+            IntPtr fg = GetForegroundWindow();
+            if (fg == IntPtr.Zero) return;
+            var cls = new StringBuilder(64);
+            GetClassNameW(fg, cls, cls.Capacity);
+            if (!cls.ToString().Contains("Overflow", StringComparison.OrdinalIgnoreCase)) return;
+            keybd_event(0x1B, 0, 0, UIntPtr.Zero);
+            keybd_event(0x1B, 0, 2, UIntPtr.Zero);
+        }
+        catch
+        {
+            // dismissing the flyout is cosmetic; the menu still works without it
         }
     }
 }
