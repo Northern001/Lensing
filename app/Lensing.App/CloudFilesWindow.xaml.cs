@@ -17,7 +17,7 @@ public sealed class CloudRow
     public string Icon => IsDir ? "\uE8B7" : "\uE7C3";
 }
 
-public partial class CloudFilesWindow : Window
+public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly ObservableCollection<CloudRow> _rows = new();
     private readonly Stack<(string Id, string Name)> _stack = new();
@@ -30,6 +30,7 @@ public partial class CloudFilesWindow : Window
     public CloudFilesWindow()
     {
         InitializeComponent();
+        TitleBarControl.Title = Loc.T("网盘文件");
         List.ItemsSource = _rows;
         PopulateServices();
         _stack.Push(("", "根目录"));
@@ -37,7 +38,7 @@ public partial class CloudFilesWindow : Window
     }
 
     private static string ServiceName(string key) =>
-        PanServices.All.FirstOrDefault(s => s.Key == key)?.Name ?? key;
+        Loc.T(PanServices.All.FirstOrDefault(s => s.Key == key)?.Name ?? key);
 
     private void PopulateServices(string? selectKey = null)
     {
@@ -53,7 +54,7 @@ public partial class CloudFilesWindow : Window
                             && !string.IsNullOrWhiteSpace(saved);
             var item = new ComboBoxItem
             {
-                Content = loggedIn ? label : label + "（未登录）",
+                Content = loggedIn ? label : label + Loc.T("（未登录）"),
                 Tag = key
             };
             ServiceBox.Items.Add(item);
@@ -99,7 +100,6 @@ public partial class CloudFilesWindow : Window
         ServiceBox.IsEnabled = !busy;
         UpButton.IsEnabled = !busy && _stack.Count > 1;
         RefreshButton.IsEnabled = !busy;
-        RefreshBottomButton.IsEnabled = !busy;
         UpdateSelectionButtons();
     }
 
@@ -120,6 +120,7 @@ public partial class CloudFilesWindow : Window
         if (cookie.Length == 0)
         {
             _rows.Clear();
+            EmptyPanel.Visibility = Visibility.Collapsed;
             SetStatus("还没有登录" + ServiceName(_service) + "：请点右上角「管理网盘登录…」登录。", true);
             SetBusy(false);
             return;
@@ -127,6 +128,7 @@ public partial class CloudFilesWindow : Window
         string command = Resolver.Command();
         if (command.Length == 0)
         {
+            EmptyPanel.Visibility = Visibility.Collapsed;
             SetStatus("还没有配置网盘解析器。", true);
             return;
         }
@@ -139,6 +141,7 @@ public partial class CloudFilesWindow : Window
             if (!ok)
             {
                 _rows.Clear();
+                EmptyPanel.Visibility = Visibility.Collapsed;
                 SetStatus("读取失败：" + error, true);
                 return;
             }
@@ -156,11 +159,13 @@ public partial class CloudFilesWindow : Window
                     ModifiedText = FormatTime(e.Modified)
                 });
             }
+            EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             SetStatus($"共 {_rows.Count} 项" + (current.Id.Length > 0 ? " · 双击文件夹进入" : ""));
         }
         catch (Exception ex)
         {
             _rows.Clear();
+            EmptyPanel.Visibility = Visibility.Collapsed;
             SetStatus("读取失败：" + ex.Message, true);
         }
         finally

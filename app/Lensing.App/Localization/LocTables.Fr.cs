@@ -234,5 +234,15 @@ internal static partial class LocTables
         ["py -3 ...\\extractors\\ytdlp.py（留空自动查找）"] = "py -3 ...\\extractors\\ytdlp.py (vide : recherche automatique)",
         ["网盘文件"] = "Fichiers cloud",
         ["网盘文件 · Lensing"] = "Fichiers cloud · Lensing",
+        ["上一级"] = "Niveau supérieur",
+        ["刷新"] = "Actualiser",
+        ["下载所选"] = "Télécharger la sélection",
+        ["删除所选"] = "Supprimer la sélection",
+        ["名称"] = "Nom",
+        ["大小"] = "Taille",
+        ["修改时间"] = "Date de modification",
+        ["根目录"] = "Racine",
+        ["这个文件夹是空的"] = "Ce dossier est vide",
+        ["（未登录）"] = " (non connecté)",
     };
 }

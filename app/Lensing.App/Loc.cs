@@ -371,5 +371,15 @@ public static class Loc
             "py -3 ...\\extractors\\ytdlp.py (leave empty to search automatically)",
         ["网盘文件"] = "Cloud files",
         ["网盘文件 · Lensing"] = "Cloud files · Lensing",
+        ["上一级"] = "Up",
+        ["刷新"] = "Refresh",
+        ["下载所选"] = "Download selected",
+        ["删除所选"] = "Delete selected",
+        ["名称"] = "Name",
+        ["大小"] = "Size",
+        ["修改时间"] = "Modified",
+        ["根目录"] = "Root",
+        ["这个文件夹是空的"] = "This folder is empty",
+        ["（未登录）"] = " (not signed in)",
     };
 }

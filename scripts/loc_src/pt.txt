@@ -222,3 +222,13 @@ py -3 D:\\resolvers\\resolve.py (vazio: procura automaticamente a pasta resolver
 py -3 ...\\extractors\\ytdlp.py (vazio: pesquisar automaticamente)
 Arquivos na nuvem
 Arquivos na nuvem · Lensing
+Pasta acima
+Atualizar
+Baixar selecionados
+Excluir selecionados
+Nome
+Tamanho
+Data de modificação
+Raiz
+Esta pasta está vazia
+ (não conectado)

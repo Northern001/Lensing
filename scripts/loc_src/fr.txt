@@ -222,3 +222,13 @@ py -3 D:\\resolvers\\resolve.py (vide : recherche automatique du dossier resolve
 py -3 ...\\extractors\\ytdlp.py (vide : recherche automatique)
 Fichiers cloud
 Fichiers cloud · Lensing
+Niveau supérieur
+Actualiser
+Télécharger la sélection
+Supprimer la sélection
+Nom
+Taille
+Date de modification
+Racine
+Ce dossier est vide
+ (non connecté)

@@ -51,6 +51,7 @@
         <Style x:Key="LangComboStyle" TargetType="ComboBox">
             <Setter Property="Width" Value="300" />
             <Setter Property="Height" Value="36" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="#2B2B2B" />
             <Setter Property="Cursor" Value="Hand" />

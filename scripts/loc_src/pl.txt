@@ -222,3 +222,13 @@ py -3 D:\\resolvers\\resolve.py (puste: automatyczne wyszukiwanie folderu resolv
 py -3 ...\\extractors\\ytdlp.py (puste: szukaj automatycznie)
 Pliki w chmurze
 Pliki w chmurze · Lensing
+Poziom wyżej
+Odśwież
+Pobierz wybrane
+Usuń wybrane
+Nazwa
+Rozmiar
+Data modyfikacji
+Katalog główny
+Ten folder jest pusty
+ (niezalogowano)

@@ -222,3 +222,13 @@ py -3 D:\\resolvers\\resolve.py (vuoto: cerca automaticamente la cartella resolv
 py -3 ...\\extractors\\ytdlp.py (vuoto: ricerca automatica)
 File cloud
 File cloud · Lensing
+Livello superiore
+Aggiorna
+Scarica selezionati
+Elimina selezionati
+Nome
+Dimensione
+Data modifica
+Radice
+Questa cartella è vuota
+ (non connesso)
