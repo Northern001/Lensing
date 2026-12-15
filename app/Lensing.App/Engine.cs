@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace Lensing.App;
 
@@ -103,6 +104,67 @@ public sealed partial class DownloadEngine
         }
     }
 
+    // Windows 的系统代理（Clash 等）可能在程序启动之后才打开/关闭。
+    // HttpClient 默认代理在进程里缓存第一次读到的设置，这里每次建连接时
+    // 重新读环境变量 / 注册表，避免“浏览器能下、Lensing 连接超时”。
+    private static IWebProxy? DetectSystemProxy()
+    {
+        try
+        {
+            string? env = Environment.GetEnvironmentVariable("HTTPS_PROXY")
+                ?? Environment.GetEnvironmentVariable("https_proxy")
+                ?? Environment.GetEnvironmentVariable("HTTP_PROXY")
+                ?? Environment.GetEnvironmentVariable("http_proxy")
+                ?? Environment.GetEnvironmentVariable("ALL_PROXY")
+                ?? Environment.GetEnvironmentVariable("all_proxy");
+            if (!string.IsNullOrWhiteSpace(env))
+            {
+                env = env.Trim();
+                if (!env.Contains("://", StringComparison.Ordinal)) env = "http://" + env;
+                if (Uri.TryCreate(env, UriKind.Absolute, out var envUri))
+                    return new WebProxy(envUri) { BypassProxyOnLocal = true };
+            }
+        }
+        catch { }
+
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
+            if (key != null)
+            {
+                object? enabled = key.GetValue("ProxyEnable");
+                bool on = enabled is int i && i != 0;
+                string server = (key.GetValue("ProxyServer") as string ?? "").Trim();
+                if (on && server.Length > 0)
+                {
+                    string picked = server;
+                    if (server.Contains('=', StringComparison.Ordinal))
+                    {
+                        picked = "";
+                        foreach (string part in server.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            int eq = part.IndexOf('=');
+                            if (eq <= 0) continue;
+                            string proto = part.Substring(0, eq).Trim().ToLowerInvariant();
+                            if (proto == "https") { picked = part.Substring(eq + 1).Trim(); break; }
+                            if (proto == "http" && picked.Length == 0)
+                                picked = part.Substring(eq + 1).Trim();
+                        }
+                    }
+                    if (picked.Length > 0)
+                    {
+                        string spec = picked.Contains("://", StringComparison.Ordinal) ? picked : "http://" + picked;
+                        if (Uri.TryCreate(spec, UriKind.Absolute, out var pu))
+                            return new WebProxy(pu) { BypassProxyOnLocal = true };
+                    }
+                }
+            }
+        }
+        catch { }
+        return null;
+    }
+
     private static HttpClient CreateClient(DownloadOptions o, int maxConn)
     {
         var handler = new SocketsHttpHandler
@@ -132,6 +194,20 @@ public sealed partial class DownloadEngine
                 }
                 handler.Proxy = webProxy;
                 handler.UseProxy = true;
+            }
+        }
+        else
+        {
+            var systemProxy = DetectSystemProxy();
+            if (systemProxy != null)
+            {
+                handler.Proxy = systemProxy;
+                handler.UseProxy = true;
+            }
+            else
+            {
+                // 不要沿用进程启动时缓存下来的默认代理（系统代理后来关掉了）。
+                handler.UseProxy = false;
             }
         }
 

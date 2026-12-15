@@ -641,19 +641,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "tg-panel") {
     const tabId = sender && sender.tab ? sender.tab.id : -1;
+    const pageUrl = sender.tab && sender.tab.url;
     mediaReady
       .then(async () => {
+        // YouTube/X 等提取站点优先走 yt-dlp：页面嗅探到的 googlevideo 等
+        // 单条流常常只有视频轨（没声音），而且绑定抓包时的代理出口 IP、很快过期。
+        let extractError = "";
+        if (pageUrl && isExtractorPage(pageUrl)) {
+          try {
+            const data = await extractPage(pageUrl);
+            sendResponse({ ok: true, id: data.ids[0] });
+            return;
+          } catch (e) {
+            extractError = `外部提取失败：${e.message}`;
+          }
+        }
         const m = tabMedia.get(tabId);
         const best = m ? pickBestMedia([...m.values()]) : null;
         if (!best) {
-          const pageUrl = sender.tab && sender.tab.url;
-          if (pageUrl && isExtractorPage(pageUrl)) {
-            try {
-              const data = await extractPage(pageUrl);
-              sendResponse({ ok: true, id: data.ids[0] });
-            } catch (e) {
-              sendResponse({ ok: false, error: `外部提取失败：${e.message}` });
-            }
+          if (extractError) {
+            sendResponse({ ok: false, error: extractError });
             return;
           }
           sendResponse({ ok: false, error: "还没抓到可下载的媒体，先播放一下视频再点" });
