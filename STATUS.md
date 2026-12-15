@@ -4,15 +4,23 @@
 
 ## 快照
 
-- 版本：**1.2.3**（2026-12-15：主界面工具栏新增「网盘文件」按钮（不再放设置里）；「管理网盘登录…」移到网盘文件窗口右上角；修复设置页语言下拉框滚轮穿透导致弹层与控件「分裂」以及宽度只有文字宽的问题；CLI 54/54；CI 49486671935 绿）
+- 版本：**1.2.4**（2026-12-15：设置页语言下拉框左对齐；「网盘文件」窗口按主界面 Fluent 风格重做：自定义标题栏、自绘下拉框/面包屑/列表行与空状态、蓝色主按钮；本地化 234 条；CLI 54/54；CI 49489637059 绿）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.2.3（正式版，id 482816700），附带 `Lensing-1.2.3-setup.exe`（51,282,376 B）、`Lensing-1.2.3-win64.zip`（72,150,575 B）、`Lensing-extension-1.2.3.zip`（44,324 B）与 `SHA256SUMS.txt`（439 B）；CI run 49486671935 绿；release commit 8221889、tag v1.2.3；安装包未签名，SmartScreen 提示见 README。v1.2.2 及更早资产保留为历史
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
+- 最新 Release：v1.2.4（正式版，id 482835599），附带 `Lensing-1.2.4-setup.exe`（51,294,168 B）、`Lensing-1.2.4-win64.zip`（72,154,514 B）、`Lensing-extension-1.2.4.zip`（44,324 B）与 `SHA256SUMS.txt`（439 B）；CI run 49489637059 绿；release commit f022319、tag v1.2.4；安装包未签名，SmartScreen 提示见 README。v1.2.3 及更早资产保留为历史
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 CLI + .NET 8 发布 C# 桌面端 + 54 用例 + 便携包 + Inno Setup 安装包）
 - 测试：CLI `py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）。1.1 GUI 实测：24 MiB 分段哈希一致、暂停/继续（限速服务器 512 KiB/s×4）与取消清理、HLS master/media 串接哈希一致、ffmpeg 配对合并 h264+aac、API 令牌 401/200 与 DPAPI 重启、Host/Origin 403、native host `ensure`、托盘关闭/单实例激活、剪贴板自动建任务、自包含 exe 冷启动；1.1.14 网盘 E2E：fake resolver 两文件（含 per-file Cookie/UA）下载大小/哈希一致、`/api/resolve` ok/error/unhandled、403→自动重解析→完成（解析器调用 2 次）、自动勾选与 `?pwd=` 回填、安装目录 `resolvers\resolve.py` 自动发现
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.38**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
+
+## 1.2.4 界面打磨：语言下拉框左对齐 + 网盘文件窗口重做（已发布，2026-12-15）
+
+- **语言下拉框左对齐**：用户截图反馈语言 ComboBox 在卡片里居中、与「界面语言」标签不对齐。`LangComboStyle` 增加 `HorizontalAlignment=Left`；PrintWindow 截图确认其左边缘与标签/输入框左边缘齐平。
+- **网盘文件窗口重做**（用户反馈“好老，和主界面一点都不搭”）：`CloudFilesWindow` 根改为 `ui:FluentWindow`，`ExtendsContentIntoTitleBar=True` + `ui:TitleBar`（标题「网盘文件」，TrailingContent 放 `AccountsButton`「管理网盘登录…」）；背景 `WindowBrush`、白色圆角 12 卡片、960×680（Min 760×520）。窗口资源新增 `ServiceComboStyle`/`ServiceItemStyle`（自绘圆角下拉框+阴影弹层+选中勾）、`CloudRowStyle`、`ColumnHeaderText`；工具栏用自绘下拉框 + 带图标「上一级」(`E74A`)/「刷新」(`E72C`) + 圆角面包屑路径条；列表从 `GridView` 改为自绘列头 + `ListView` `ItemTemplate`（46px 行、文件夹 `#EEF5FC` 底蓝色图标块/文件 `#F2F2F2` 底灰色图标块、悬停 `#F8F8F8`、多选 `#EEF5FC`），空目录显示 `EmptyPanel`（图标 + “这个文件夹是空的”）；底栏 Status + 删除所选/关闭文字按钮 + 蓝色主按钮「下载所选」（去掉底部重复刷新按钮；`SetBusy` 移除 `RefreshBottomButton`）。代码隐藏 `CloudFilesWindow : Wpf.Ui.Controls.FluentWindow`；`EmptyPanel` 在无登录/错误时折叠、成功读取空目录时显示；`ServiceName`/未登录后缀/TitleBar 标题改用 `Loc.T`。
+- **本地化**：Loc.cs + 10 loc_src 追加 10 条（224→234）：上一级、刷新、下载所选、删除所选、名称、大小、修改时间、根目录、这个文件夹是空的、（未登录）。
+- **验证**：安装版 1.2.4 截图目检空目录空状态、115 文件夹行/子目录 2 文件行；UIA 实测选中文件夹 Delete 可用/Download 禁用，选中文件两者均可用，双击进入「最近接收」路径/状态正确，标题栏 AccountsButton 可开关登录窗口；CLI 54/54（102.1s）；静默安装 1.2.4 exit=0、`/api/ping` 1.2.4、安装目录解析器同步（`3b800089…`）。
+- 资产：setup 51,294,168 B（1fe990dc…）、win64 zip 72,154,514 B（99df0586…）、extension 44,324 B（aaae665b…）、SHA256SUMS 439 B；release commit f022319；tag v1.2.4；CI 49489637059 绿。
 
 ## 1.2.3 工具栏入口 + 语言下拉框修复（已发布，2026-12-15）
 
