@@ -1,14 +1,19 @@
 # Lensing — Windows 桌面下载管理器
 
-**多连接分段加速 · 断点续传 · 浏览器接管 · HLS/网页媒体嗅探 · FTP/FTPS · SOCKS5 · 4K 画质 · 音视频合并 · 站点抓取**
+[![Release](https://img.shields.io/github/v/release/Northern001/Lensing)](https://github.com/Northern001/Lensing/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](#)
+[![CLI tests](https://img.shields.io/badge/CLI%20tests-54%2F54-brightgreen)](#)
 
-Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。日常双击 `lensing-gui.exe` 即可使用；命令行只用于脚本或无桌面环境。
+**多连接分段加速 · 断点续传 · 浏览器扩展接管 · 网页媒体嗅探与音视频合并 · yt-dlp 外部提取 · 十家网盘分享解析 · HLS/DASH · FTP/FTPS · SOCKS5 · 站点抓取 · 12 语言界面**
+
+Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。桌面端用 C# / .NET 8 + WPF 写成自包含单文件 `lensing-gui.exe`（双击即用，不需要另装 .NET），配 Edge / Chrome 扩展与内置本地 API；还能解析十家网盘分享链接、把 YouTube 等站点交给 yt-dlp 提取，并支持 HLS/DASH、FTP/FTPS、SOCKS5 与 12 种界面语言。命令行 `lensing.exe` 保留给脚本、DASH、站点抓取等高级用法。
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.1.30** · Windows 10/11 x64（win64） · 桌面 C# / .NET 8 + CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md)
+> 当前版本 **1.2.0**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 8 + WPF + 扩展 · CLI C++17 · MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
 >
-> **1.1 桌面端全面重写**：C# / .NET 8 + WPF（Fluent UI），下载内核改为托管实现；`lensing-gui.exe` 为自包含单文件，不需要另装 .NET。旧 C++ 命令行保留，FTP/DASH/站点抓取仍由 CLI 提供；网盘解析 GUI 已接入。安装包尚未代码签名（正在申请 SignPath Foundation 免费 OSS 签名），SmartScreen 说明见下文。
+> **1.2.0 更新**：十家网盘（夸克 / UC / 123 / 阿里 / 115 / 百度 / 迅雷 / 移动 / 天翼 / 蓝奏）分享解析全部接入并实测；蓝奏公开分享免登录；系统代理在每次连接重建时动态读取；YouTube/X 等提取站点的悬浮「Lensing」按钮优先走 yt-dlp 音视频合并。1.1 起桌面端为 **C# / .NET 8 + WPF（Fluent UI）** 重写，`lensing-gui.exe` 为自包含单文件，不需要另装 .NET；旧 C++ 命令行保留（FTP/DASH/站点抓取）。安装包尚未代码签名（正在申请 SignPath Foundation 免费 OSS 签名），SmartScreen 说明见下文。
 
 ## 项目背景与目标
 
@@ -45,8 +50,11 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
 | FTP/FTPS（0.21.0）：`ftp://` 与隐式 TLS 的 `ftps://`，PASV、REST 断点续传、`--user` 或 URL 内嵌凭据、限速/进度/哈希；走系统 `curl.exe`（Schannel），单流下载 | ✅ |
 | SOCKS5（0.21.0）：`--proxy socks5://[user:pass@]host:port`；内置回环 CONNECT 桥让 WinHTTP 的 HTTP/HTTPS 走 SOCKS5，主机名由代理解析；FTP 由 curl 直连 SOCKS5 | ✅ |
-| 外部提取器（1.1.17）：YouTube / X 等签名站点交给 yt-dlp；内置 `extractors\ytdlp.py` 包装器，视频+音频自动合并；API `/api/extract`；命令只来自设置/自动发现 | ✅ |
-| 网盘分享链接（1.1.14 GUI/API，1.1.15 登录一次，1.1.31 内嵌登录，1.1.32 十家全接入，CLI 1.0.x）：粘贴分享链接自动识别夸克/UC/百度/阿里/115/123/迅雷/移动/蓝奏/天翼；提取码从 `?pwd=` 自动填；任一识别到的网盘缺少登录态时都会先弹内嵌登录窗口（WebView2），登录一次即加密记住；设置里的「网盘登录」也能统一管理 Cookie（DPAPI）；解析后文件勾选批量建任务；403 自动重解析；CLI `lensing resolve` / `--resolve`，API `/api/resolve`；协议见 docs/netdisk.md | ✅ 夸克/UC/阿里云盘/115 |
+| 外部提取器（1.1.17→1.2.0）：YouTube / X / Instagram / TikTok 等签名站点交给 yt-dlp（内置 `extractors\ytdlp.py` 包装器），视频+音频自动合并；API `/api/extract`；扩展悬浮按钮优先走外部提取，失败才回退页面嗅探；命令只来自设置/自动发现 | ✅ |
+| 网盘分享解析（1.2.0 十家全实测）：粘贴夸克/UC/百度/阿里/115/123/迅雷/移动/天翼/蓝奏分享链接自动识别、提取码（`?pwd=` 或输入框）、文件勾选批量建任务、403 自动重解析；除蓝奏云公开分享免登录外，缺登录态时先弹内嵌 WebView2 登录窗口，登录一次 DPAPI 记住（设置里也能管理），扩展自动同步登录态；解析器是独立插件（协议见 [docs/netdisk.md](docs/netdisk.md)，模板 `resolvers/example.py`，仓库不包含各网盘私有解析器） | ✅ 十家 |
+| 系统代理动态读取（1.2.0）：每次创建下载/探测连接重新读取 Windows 系统代理（`ProxyEnable`/`ProxyServer`）与 `HTTPS_PROXY` 等环境变量，Clash 等代理开关/切换/关闭不需要重启 Lensing | ✅ |
+| 应用内网盘登录（1.1.31→1.2.0）：WebView2 登录窗口；百度校验 `BDUSS`、迅雷同时保存 Cookie 与 OAuth `Authorization`、移动云盘改用移动版登录页、天翼直达登录页；登录态只在 Windows DPAPI 本机保存 | ✅ |
+| 扩展悬浮「Lensing」按钮（0.10→1.2.0）：在视频角上一键把当前页最佳媒体交给 Lensing；YouTube / X / Instagram / TikTok 等提取站点优先调用 yt-dlp（视频+音频合并，避免无声音的单轨直链/过期链接），失败才回退页面嗅探 | ✅ |
 | 1.0 稳定性：每用户安装包/卸载项（1.1.36 起为 Inno Setup 7 向导）；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
@@ -69,8 +77,8 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.1.30
-# 日常使用：直接双击 dist\app-1.1.30\lensing-gui.exe
+  -p:PublishSingleFile=true -o dist/app-1.2.0
+# 日常使用：直接双击 dist\app-1.2.0\lensing-gui.exe（或从 Releases 下载安装包）
 ```
 
 **命令行（CLI，C++17）：** MinGW-w64 g++，`make` 生成 `lensing.exe`；网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
@@ -120,9 +128,9 @@ make            # 生成 lensing.exe（C++ CLI）
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`6` 媒体协议/分片错误（HLS/DASH 解析或分片失败），`130` 被中断（重跑可续传）。
 
-## 桌面应用（1.1 全新重写）
+## 桌面应用（C# / .NET 8 + WPF）
 
-1.1 的桌面端用 **C# / .NET 8 + WPF（WPF-UI Fluent）** 重写，下载内核也是托管实现；`lensing-gui.exe` 是自包含单文件，双击即可，不需要安装 .NET。旧版 C++ GUI 已由它取代。
+1.1 起桌面端用 **C# / .NET 8 + WPF（WPF-UI Fluent）** 重写，下载内核也是托管实现；`lensing-gui.exe` 是自包含单文件，双击即可，不需要安装 .NET。1.2.0 在此基础上补齐十家网盘解析、系统代理动态读取与扩展外部提取，旧版 C++ GUI 已由它取代。
 
 ![GUI 主界面](docs/screenshots/gui-main.png)
 
@@ -139,7 +147,25 @@ make            # 生成 lensing.exe（C++ CLI）
 - **数据**：设置保存在 exe 同目录 `Lensing.ini`，任务在 `Lensing.tasks.json`；令牌、带账号代理与任务 Cookie 用 Windows DPAPI 加密。首次启动会导入旧版 `Lensing.tasks` / `TurboGet.tasks`。
 - **能力边界**：HTTP(S) 分段、HLS（含 AES-128）、配对合并与网盘分享链接解析在 GUI 内完成；FTP/FTPS、DASH 与站点抓取仍用 `lensing.exe` CLI。
 
-> 说明：下文 0.x–1.0 章节保留了历史功能与 CLI 用法；其中标为「GUI」的站点抓取、下载后处理、界面语言、完成后动作、通配符批量等，1.1 桌面端尚未内置，可继续使用 `lensing.exe`（或旧版 1.0 GUI）。
+> 说明：下文 0.x–1.0 章节保留了历史功能与 CLI 用法；1.1+ 桌面端已内置网盘解析、外部提取器、12 语言界面等现代功能，个别旧版 GUI 专属功能（如完成后动作、逐任务后处理勾选）仍以 `lensing.exe` CLI / 本地 API 为准。
+
+## 网盘分享解析（1.2.0）
+
+桌面端粘贴分享链接即可识别网盘并解析，解析结果里勾选文件后批量下载；下载直链过期/403 会自动重新解析。各网盘接口、登录要求与限制详见 [docs/netdisk.md](docs/netdisk.md)。
+
+| 网盘 | 分享列表 | 下载直链 | 备注 |
+| :--- | :--- | :--- | :--- |
+| 夸克 / UC | 匿名可读 | 需登录 Cookie | 提取码、文件夹递归、分页 |
+| 123 云盘 | 匿名可读 | 小文件匿名；大文件/风控分享需登录 | 提取码、文件夹递归 |
+| 阿里云盘 | 匿名可读 | 登录后转存到本人云盘再换直链，下载完成自动清理副本 | `refresh_token` 自动续期，失效需重登 |
+| 115 网盘 | 匿名可读 | 需登录 Cookie | 大文件可能要求云盘有足够空间 |
+| 百度网盘 | 匿名可读 | 需登录（`BDUSS` 等） | `share/tplconfig` 取签名；大文件/额度受网页端限制会明确提示 |
+| 迅雷云盘 | 匿名可读 | 普通文件匿名直链；压缩包等登录后自动转存、按需改名、下载后清理 | 应用内登录同时保存 Cookie 与 `Authorization` |
+| 移动云盘（139） | 匿名可读 | 需登录 Cookie（`authorization` + `mcloud-sign`） | 应用内登录用移动版登录页 |
+| 天翼云盘 | 匿名可读 | 需登录 Cookie（`getFileDownloadUrl.action`） | 登录态绑定出口 IP，解析器优先直连 |
+| 蓝奏云 | 匿名可读 | **免登录** | 单文件 / 提取码 / 文件夹分页；本地解 `acw_sc__v2` 挑战 |
+
+> 仓库不包含各网盘的私有解析器脚本：Lensing 只负责识别链接、应用内登录/登录库与调用外部解析器（协议 v1，见 [docs/netdisk.md](docs/netdisk.md) 与模板 `resolvers/example.py`）。已发布的安装包/便携包里不含 `resolversesolve.py`；需要自备可信的本地解析器并放到程序目录的 `resolvers\` 下（或在设置 → 连接 → 网盘解析器命令里配置）。
 
 ## 下载与 SmartScreen
 
@@ -180,6 +206,8 @@ Get-FileHash .\Lensing-1.2.0-win64.zip -Algorithm SHA256
    - 现在也可用开发者模式加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；
    - 商店上传包：`dist/Lensing-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）
 3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 Lensing（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）。0.11.2 起扩展提交时会自动带上目标站点在本机的 Cookie（含页面脚本看不到的 HttpOnly 登录态），GitHub `settings/...` 这类私有链接无需手工复制 Cookie；接管前会先用同样的 Cookie 调 `/api/probe` 预检，探测失败就保留浏览器原下载并提示原因，不再出现「取消后才发现下载不了」
+
+4. 网页视频角上的悬浮「Lensing」按钮：YouTube / X / Instagram / TikTok 等提取站点会调用 yt-dlp 外部提取（视频+音频合并成完整 MP4，避免抓到无声音的单轨直链）；其他站点提交当前标签页嗅探到的最佳媒体。
 
 **控制 API（GET，参数 URL 编码）：**
 
@@ -649,7 +677,7 @@ Lensing/
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
 ├── app/Lensing.App/      # 1.1 桌面端（C# / .NET 8 / WPF，托管下载引擎与本地 API）
-├── VERSION               # 版本号单一来源（1.1.30）
+├── VERSION               # 版本号单一来源（1.2.0）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 构建 C++ CLI（旧 Win32 GUI 也一并生成，发布不再使用）
 ├── README.md
