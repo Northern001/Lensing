@@ -1,0 +1,260 @@
+Yeni indirme · Lensing
+Lensing İndirme Yöneticisi
+Bulut diski girişi · Lensing
+Bulut diski girişi · Lensing
+Çözümleme sonuçları · Lensing
+Ayarlar · Lensing
+Yeni indirme (Ctrl+N)
+Yeni indirme
+Tümünü duraklat
+Tümünü sürdür
+Görev ara
+Tümü
+Etkin
+Tamamlandı
+Ayarlar
+Uzantı
+Sürdür
+Duraklat
+İçeren klasörü aç
+Diğer işlemler
+Henüz indirme yok
+Bağlantıyı Lensing'e yapıştırın veya tarayıcı uzantısının indirmeleri otomatik devralmasına izin verin
+0 görev
+{0} görev · {1} etkin · {2}
+  ·  C# / .NET 8 ·  Parçalı indirme motoru
+Bu cihaz
+Sırada
+İndiriliyor
+Duraklatıldı
+Başarısız
+İptal edildi
+Başlamayı bekliyor
+İndirme tamamlandı
+Lensing'e eklendi
+API başlatılamadı
+Bağlantı noktası kullanımda olabilir
+\nAyarlar'dan başka bir bağlantı noktası seçin veya API'yi kapatın
+Eşleşen görev yok
+Başka bir anahtar kelime veya filtre deneyin
+Lensing'i aç
+Yeni indirme…
+Çıkış
+Dosyayı aç
+İndirme klasörünü aç
+İndirme adresini kopyala
+SHA-256'yı kopyala
+Yeniden dene / Sürdür
+İptal
+Görevi kaldır
+Görevi ve dosyayı kaldır
+Lensing hâlâ çalışıyor
+Pencere sistem tepsisine gizlendi; çıkmak için simgeye sağ tıklayın.
+Arayüz dili değişti ve Lensing yeniden başlatıldıktan sonra uygulanacak. Şimdi yeniden başlatılsın mı?
+Gelişmiş seçenekler
+HTTP/HTTPS, m3u8 ve bulut diski paylaşım bağlantılarını destekler; toplu eklemek için her satıra bir bağlantı yazın.
+İndirme bağlantıları
+Bulut diski paylaşım bağlantısı (önce doğrudan bağlantıya çözümlenir)
+Erişim kodu (isteğe bağlı)
+Harici çıkarıcı (YouTube / X gibi imzalı siteler)
+yt-dlp gerekli
+Kaydetme konumu
+Klasöre göz at…
+Dosya adı (isteğe bağlı)
+Boş bırakırsanız sunucu yanıtına göre otomatik adlandırılır
+Bağlantı sayısı
+Yönlendiren sayfa Referer
+Bazı siteler kaynak sayfayı ister
+Yalnızca girişten sonra indirilebilen sayfalar
+Ayna adresleri (her satıra bir tane)
+Parça başarısız olursa diğer kaynakları otomatik dene
+Aynı adlı dosyaların üzerine yaz (varsayılan: otomatik yeniden adlandır, üzerine yazma)
+Tüm veriler yalnızca bu cihazda kullanılır.
+Görev hemen kuyruğa eklenir
+İndirmeyi başlat
+Çözümleniyor…
+Varsayılan kayıt klasörünü seç
+Önce en az bir indirme bağlantısı yapıştırın.
+{0}. bağlantı http/https değil (1.1'in yönetilen motoru henüz FTP desteklemiyor).
+Bağlantı çok uzun: {0}.
+Lütfen bir kayıt klasörü seçin.
+Kayıt klasörü kullanılamıyor: {0}
+Bağlantı sayısı 1 ile 32 arasında olmalıdır.
+Ayna adresi http/https olmalıdır: {0}
+Harici çıkarıcı aynı anda yalnızca bir bağlantı işler.
+Bulut diski çözümleme aynı anda yalnızca bir paylaşım bağlantısı işler.
+İndirme için önce giriş gerekli. Giriş iptal edildi; yeniden giriş için İndirmeyi başlat'a tıklayın.
+{0} için önce giriş gerekli. Giriş iptal edildi; yeniden giriş için İndirmeyi başlat'a tıklayın.
+Harici çıkarıcı yapılandırılmadı: yt-dlp kurulduysa program klasöründeki extractors\\ytdlp.py otomatik kullanılır veya Ayarlar → Bağlantılar bölümüne çıkarıcı komutunu yazın.
+Bulut diski çözümleyicisi yapılandırılmadı: resolve.py dosyasını program klasöründeki resolvers içine koyun veya Ayarlar → Bağlantılar bölümüne çözümleyici komutunu yazın.
+Çözümleme başarısız: 
+Harici çıkarıcı bu bağlantıyı tanımıyor (yt-dlp de bu siteyi desteklemiyor).
+Çözümleyici bu bulut diski bağlantısını tanımıyor; çözümleyicinin bu siteyi destekleyip desteklemediğini kontrol edin.
+Çözümleyici dosya döndürmedi.
+En az bir dosya seçin.
+Çözümleyici doğrudan indirme bağlantısı döndürmedi
+Doğrudan bağlantı alınamadı ({0}): {1}
+İndirmeler, bağlantılar ve yerel API; değişiklikler hemen geçerli olur.
+İndirmeler
+Varsayılan kayıt klasörü
+Görev başına bağlantı (1–32)
+Eşzamanlı görev sayısı (1–8)
+Görev başına hız sınırı (KiB/s, 0 = sınırsız)
+Bağlantılar
+Proxy (isteğe bağlı)
+Doğrudan bağlantı için boş bırakın. Hesap varsa http://user:pass@host:port yazın; parola DPAPI ile şifrelenerek saklanır.
+Bulut diski çözümleyici komutu (isteğe bağlı)
+Çözümleyici bu cihazdaki bir programdır; yalnızca güvendiğiniz betikleri kullanın. Paylaşım bağlantıları ve oturum bilgileri yalnızca bu cihazda kullanılır.
+Harici çıkarıcı komutu (isteğe bağlı)
+YouTube / X gibi imzalı siteler için; sarmalayıcı yt-dlp çıktısını Lensing'in FILE protokolüne dönüştürür.
+Bulut diski girişlerini yönet…
+Yerel API ve tarayıcı uzantısı
+Yerel API'yi başlat (127.0.0.1)
+Bağlantı noktası
+Erişim belirteci (boş bırakılabilir)
+Oluştur
+Uzantı ve masaüstü uygulaması aynı bağlantı noktasını ve belirteci kullanmalıdır; belirteç bu cihazdan dışarı çıkmaz.
+Davranış
+Panoyu izle ve bağlantı kopyalandığında otomatik görev oluştur
+Pencere kapatıldığında sistem tepsisine küçült
+İndirme tamamlandığında bildirim göster
+Ayarlar Lensing.ini dosyasında saklanır
+Kaydet
+Kayıt klasörü boş olamaz.
+Görev başına bağlantı sayısı 1 ile 32 arasında olmalıdır.
+Eşzamanlı görev sayısı 1 ile 8 arasında olmalıdır.
+Hız sınırı 0 veya pozitif bir tam sayı olmalıdır (KiB/s).
+API bağlantı noktası 1 ile 65535 arasında olmalıdır.
+Proxy adresinin biçimi geçersiz.
+Başlangıç ve dil
+Windows ile başlat (girişten sonra sistem tepsisine küçültülmüş)
+Geçerli Windows kullanıcısı oturum açtığında başlar; kapatmak kayıt defteri girdisini kaldırır.
+Arayüz dili
+Sistemi izle
+Basitleştirilmiş Çince
+Yeni dilin geçerli olması için Lensing'i yeniden başlatın.
+İndirilecek dosyaları seçin
+Tümünü seç
+Çözümleme ve giriş bilgileri yalnızca bu cihazda kullanılır
+Görev ekle
+(adsız dosya)
+Boyut bilinmiyor
+Yerel çözümleyiciden toplam {0} dosya.
+  ·  {0} dosya
+{0} / {1} seçildi
+{0} görev ekle
+Bulut diski girişi
+Her hizmet için Cookie'yi bir kez girin; çözümleme sırasında paylaşım bağlantısına göre otomatik kullanılır. Yalnızca bu cihazda saklanır ve DPAPI ile şifrelenir.
+Cookie hesap parolası gibidir, kimseyle paylaşmayın
+Aşağıdaki sayfada giriş yapın, ardından sağ alttaki “Girişi tamamla” düğmesine tıklayın. Oturum bu cihazda şifrelenerek saklanır; bir daha giriş yapmanız gerekmez.
+Giriş sayfası açılıyor…
+Girişi tamamla
+Lütfen bu sayfada giriş yapın, ardından “Girişi tamamla” düğmesine tıklayın.
+WebView2 başlatılamadı: 
+Kullanılabilir WebView2 çalışma zamanı bulunamadı (Edge genellikle içerir).\nMicrosoft Edge WebView2 Runtime'ı yükleyip yeniden deneyin.\n\n
+Oturum okunuyor…
+Henüz oturum algılanmadı: önce sayfada giriş yapın, ardından “Girişi tamamla” düğmesine tekrar tıklayın.
+Oturum kaydedildi ({0} karakter).
+Oturum okunamadı: 
+Temizle
+Tarayıcı Cookie'sini yapıştırın (boş bırakılabilir)
+ Giriş yap
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+__puus gibi giriş Cookie'leri
+Giriş Cookie'si
+BDUSS gibi giriş Cookie'leri
+UID/CID/SEID/KID gibi giriş Cookie'leri
+Giriş Cookie'si (çoğu herkese açık paylaşımda gerekmez)
+Hazırlanıyor
+Video izi
+Ses izi
+Ses ve video birleştiriliyor
+Ses/video birleştirme başarısız ({0})
+ffmpeg bulunamadı, ses birleştirilmedi
+; ses ayrı olarak {0} adıyla kaydedildi
+Doğrudan bağlantının süresi doldu, yeniden çözümleniyor…
+Doğrudan bağlantı yenilendi, yeniden indiriliyor…
+Duraklatıldı (uygulama kapatıldı)
+Yalnızca http/https bağlantıları desteklenir
+Bağlantı zaman aşımına uğradı
+Burada yalnızca http/https bağlantıları desteklenir (FTP ve DASH için lensing.exe komut satırını kullanın)
+DASH (.mpd) şu an komut satırı CLI ile destekleniyor: lensing.exe <url>
+Bağlantı alınamadı ({0})
+Kaydedilecek dosya adı belirlenemedi
+Sunucu geçerli bir boyut döndürmedi
+Parça verisi eksik: {0}
+Parçalar birleştirilemedi: {0}
+Sunucu 416 döndürdü
+Sunucu parça Range isteğini yok saydı
+Parça indirilemedi ({0})
+Çalma listesinde indirilebilir parça yok
+Canlı çalma listesi: görünen {0} parça kaydedildi
+Boş parça
+Parça Range uzunluğu uyuşmuyor
+AES-128 anahtarı 16 bayt değil
+Parça indirilemedi: {0}
+Çözümleyici çıktı üretmedi
+Çözümleyici hata döndürdü
+Çözümleyici protokol hatası: 
+Çözümleyici çok fazla dosya döndürdü (>500)
+FILE satırında URL yok
+Çözümleyici desteklenmeyen bir URL döndürdü (GUI yalnızca http/https destekler): 
+Çözümleyici dosya döndürmedi
+Bulut diski çözümleyicisi yapılandırılmadı
+Çözümleyici komutu boş
+Çözümleyici giriş dosyası yazılamadı: 
+Çözümleyici başlatılamadı
+Çözümleyici başlatılamadı: 
+Çözümleyici çıktısı çok büyük (>4 MiB)
+Çözümleyici zaman aşımına uğradı (120 sn)
+{0} girişi
+http://127.0.0.1:7897 veya socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (boş bırakılırsa program klasöründeki resolvers otomatik aranır)
+py -3 ...\\extractors\\ytdlp.py (boş bırakılırsa otomatik aranır)
+Bulut diski dosyaları
+Bulut diski dosyaları · Lensing
+Üst düzey
+Yenile
+Seçilenleri indir
+Seçilenleri sil
+Ad
+Boyut
+Değiştirilme
+Kök klasör
+Bu klasör boş
+ (giriş yapılmadı)
+Bulut diski girişlerini yönet
+Sil
+Bulut diski dosyalarını sil
+Bulut diski dosyalarını sil · Lensing
+Seçilen {0} öğe silinsin mi?
+Silindikten sonra bulut diskinin geri dönüşüm kutusuna taşınır ve ilgili diskten geri getirilebilir.
+… ve toplam {0} öğe
+Web ile giriş
+Pencerede bir kez giriş yapmak için “Web ile giriş”e tıklayın veya doğrudan Cookie yapıştırın; yalnızca bu cihazda saklanır ve DPAPI ile şifrelenir.
+Aşağıdaki sayfada giriş yapın; oturum algılandığında otomatik kaydedilir ve pencere kapanır. Oturum yalnızca bu cihazda saklanır ve DPAPI ile şifrelenir.
+Geri dönüşüm kutusu
+Seçilenleri geri yükle
+Kalıcı olarak sil
+Geri dönüşüm kutusunu boşalt
+Silinme zamanı
+Geri dönüşüm kutusu boş
+Geri dönüşüm kutusundaki {0} öğe boşaltılsın mı?
+Boşaltıldıktan sonra dosyalar kalıcı olarak silinir ve kurtarılamaz.
+Dosyaları kalıcı olarak sil
+Seçilen {0} öğe kalıcı olarak silinsin mi?
+Kalıcı olarak silindikten sonra kurtarılamaz; dosyalar bulut diskinden kalıcı olarak kaldırılır.
+Aç
+Baidu güvenlik doğrulaması gerekli
+Baidu Drive kalıcı silme öncesi güvenlik doğrulaması ister
+Bu, Baidu Drive'ın bir sınırlamasıdır ve Lensing sizin adınıza doğrulama yapamaz; Baidu Drive'ın web sürümündeki geri dönüşüm kutusunu açıp öğeleri elle kalıcı olarak silebilirsiniz.
+Baidu Drive geri dönüşüm kutusunu aç

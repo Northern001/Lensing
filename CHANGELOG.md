@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.21] - 2026-12-16
+
+**界面语言更新：去掉日语，新增越南语、泰语、印尼语、印地语、土耳其语、荷兰语，共 17 种。**
+
+### Changed
+
+- `Loc.Choices` 移除 `ja`（日本語），删除 `scripts/loc_src/ja.txt` 与 `Localization/LocTables.Ja.cs`。
+- 新增 6 种常用语言（与现有语言同样为手写翻译表，各 260 条）：Tiếng Việt（vi）、ไทย（th）、Bahasa Indonesia（id）、हिन्दी（hi）、Türkçe（tr）、Nederlands（nl）；菜单顺序：简体中文 / 繁體中文 / English / 한국어 / Tiếng Việt / ไทย / Bahasa Indonesia / हिन्दी / Türkçe / Nederlands / Français / Deutsch / Español / Italiano / Polski / Português / Русский。`Loc.Initialize` 与 `scripts/gen_loc.py` 同步注册新语言表；`auto` 跟随系统按两字母代码自动识别。
+- 设置里的语言下拉框由 `Loc.Choices` 动态生成，自动出现 6 个新选项、不再有日语；主窗口/设置/托盘菜单/对话框与所有提示均随新语言表翻译（含占位符、换行与反斜杠路径）。
+
+### Verified
+
+- 开发构建逐语言实测（`tmp/verify_1221_lang.ps1`，PrintWindow 截图 `tmp/lang_<code>_main.png` / `lang_<code>_settings.png`）：6 种新语言主窗口与设置窗口标题、工具栏、筛选、设置分组、语言下拉框均正确显示，无截断/乱码；越南语托盘右键菜单为 5 项本地化文案（`tmp/tray_menu_vi_1221.png`）。
+- `py -3 scripts/gen_loc.py`：15 张表 × 260 条全部通过行数与占位符校验；CLI 54/54；静默安装 1.2.21 exit=0，`/api/ping` 返回 1.2.21。
+
 ## [1.2.20] - 2026-12-16
 
 **系统托盘的右键菜单重做：换成和主界面任务列表同一套 WPF-UI Fluent 圆角菜单，并修掉被系统通知/托盘提示盖住、点不动的问题。**

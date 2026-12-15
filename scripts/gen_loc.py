@@ -16,8 +16,13 @@ OUT = ROOT / "app" / "Lensing.App" / "Localization"
 
 LANGUAGES = {
     "zh-TW": "ZhTw",
-    "ja": "Ja",
     "ko": "Ko",
+    "vi": "Vi",
+    "th": "Th",
+    "id": "Id",
+    "hi": "Hi",
+    "tr": "Tr",
+    "nl": "Nl",
     "fr": "Fr",
     "de": "De",
     "es": "Es",

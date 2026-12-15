@@ -1,0 +1,260 @@
+Tải xuống mới · Lensing
+Trình quản lý tải xuống Lensing
+Đăng nhập đám mây · Lensing
+Đăng nhập đám mây · Lensing
+Kết quả phân giải · Lensing
+Cài đặt · Lensing
+Tải xuống mới (Ctrl+N)
+Tải xuống mới
+Tạm dừng tất cả
+Tiếp tục tất cả
+Tìm tác vụ
+Tất cả
+Đang chạy
+Đã xong
+Cài đặt
+Tiện ích
+Tiếp tục
+Tạm dừng
+Mở thư mục chứa tệp
+Thao tác khác
+Chưa có tác vụ tải xuống
+Dán liên kết vào Lensing hoặc để tiện ích trình duyệt tự động tiếp quản các lượt tải xuống
+0 tác vụ
+{0} tác vụ · {1} đang chạy · {2}
+  ·  C# / .NET 8 ·  Bộ máy tải phân đoạn
+Máy này
+Trong hàng đợi
+Đang tải
+Đã tạm dừng
+Thất bại
+Đã hủy
+Chờ bắt đầu
+Tải xuống hoàn tất
+Đã thêm vào Lensing
+Không khởi động được API
+Có thể cổng đang bị chiếm dụng
+\nHãy đổi cổng khác hoặc tắt API trong Cài đặt
+Không có tác vụ phù hợp
+Hãy thử từ khóa hoặc bộ lọc khác
+Mở Lensing
+Tải xuống mới…
+Thoát
+Mở tệp
+Mở thư mục tải xuống
+Sao chép địa chỉ tải xuống
+Sao chép SHA-256
+Thử lại / Tiếp tục
+Hủy
+Xóa tác vụ
+Xóa tác vụ và xóa tệp
+Lensing vẫn đang chạy
+Cửa sổ đã được ẩn xuống khay hệ thống; nhấp chuột phải vào biểu tượng để thoát.
+Ngôn ngữ giao diện đã thay đổi và sẽ có hiệu lực sau khi khởi động lại Lensing. Khởi động lại ngay bây giờ?
+Tùy chọn nâng cao
+Hỗ trợ liên kết HTTP/HTTPS, m3u8 và liên kết chia sẻ đám mây; mỗi dòng một liên kết để thêm hàng loạt.
+Liên kết tải xuống
+Liên kết chia sẻ đám mây (phân giải thành liên kết trực tiếp trước)
+Mã trích xuất (tùy chọn)
+Trình trích xuất bên ngoài (YouTube / X và các trang có chữ ký khác)
+Cần yt-dlp
+Lưu vào
+Duyệt thư mục…
+Tên tệp (tùy chọn)
+Để trống để tự đặt tên theo phản hồi của máy chủ
+Số kết nối
+Trang tham chiếu Referer
+Một số trang yêu cầu trang nguồn
+Các trang chỉ cho phép tải xuống sau khi đăng nhập
+Địa chỉ máy chủ sao chép (mỗi dòng một địa chỉ)
+Tự động thử nguồn khác khi phân đoạn gặp lỗi
+Ghi đè tệp trùng tên (mặc định tự đổi tên, không ghi đè)
+Mọi dữ liệu chỉ được dùng trên máy này.
+Tác vụ sẽ được thêm vào hàng đợi ngay lập tức
+Bắt đầu tải xuống
+Đang phân giải…
+Chọn thư mục lưu mặc định
+Hãy dán ít nhất một liên kết tải xuống trước.
+Liên kết thứ {0} không phải http/https (bộ máy được quản lý của 1.1 chưa hỗ trợ FTP).
+Liên kết quá dài: liên kết thứ {0}.
+Hãy chọn thư mục lưu.
+Thư mục lưu không dùng được: {0}
+Số kết nối phải nằm trong khoảng từ 1 đến 32.
+Địa chỉ máy chủ sao chép phải là http/https: {0}
+Trình trích xuất bên ngoài chỉ xử lý một liên kết mỗi lần.
+Phân giải đám mây chỉ xử lý một liên kết chia sẻ mỗi lần.
+Cần đăng nhập trước khi tải xuống. Đã hủy đăng nhập; hãy nhấn Bắt đầu tải xuống để đăng nhập lại.
+{0} cần đăng nhập trước khi tải xuống. Đã hủy đăng nhập; hãy nhấn Bắt đầu tải xuống để đăng nhập lại.
+Chưa cấu hình trình trích xuất bên ngoài: sau khi cài yt-dlp, Lensing sẽ tự dùng extractors\\ytdlp.py trong thư mục chương trình, hoặc nhập lệnh trích xuất trong Cài đặt → Kết nối.
+Chưa cấu hình trình phân giải đám mây: đặt resolve.py vào thư mục resolvers cạnh chương trình, hoặc nhập lệnh phân giải trong Cài đặt → Kết nối.
+Phân giải thất bại: 
+Trình trích xuất bên ngoài không nhận ra liên kết này (yt-dlp cũng không hỗ trợ trang này).
+Trình phân giải không nhận ra liên kết đám mây này; hãy kiểm tra xem trình phân giải có hỗ trợ trang đó không.
+Trình phân giải không trả về tệp nào.
+Hãy chọn ít nhất một tệp.
+Trình phân giải không trả về liên kết tải trực tiếp
+Không lấy được liên kết trực tiếp ({0}): {1}
+Tải xuống, kết nối và giao diện lập trình cục bộ; thay đổi có hiệu lực ngay.
+Tải xuống
+Thư mục lưu mặc định
+Số kết nối mỗi tác vụ (1–32)
+Số tác vụ tải cùng lúc (1–8)
+Giới hạn tốc độ mỗi tác vụ (KiB/s, 0 = không giới hạn)
+Kết nối
+Máy chủ ủy quyền (tùy chọn)
+Để trống để kết nối trực tiếp. Khi có tài khoản, nhập http://user:pass@host:port; mật khẩu được mã hóa bằng DPAPI.
+Lệnh trình phân giải đám mây (tùy chọn)
+Trình phân giải là chương trình trên máy này; chỉ dùng tập lệnh bạn tin cậy. Liên kết chia sẻ và phiên đăng nhập chỉ được dùng trên máy này.
+Lệnh trình trích xuất bên ngoài (tùy chọn)
+Dùng cho YouTube / X và các trang có chữ ký khác; trình bao chuyển đầu ra của yt-dlp thành giao thức FILE của Lensing.
+Quản lý đăng nhập đám mây…
+API cục bộ và tiện ích trình duyệt
+Bật API cục bộ (127.0.0.1)
+Cổng
+Mã truy cập (có thể để trống)
+Tạo
+Tiện ích và ứng dụng máy tính phải dùng cùng cổng và mã truy cập; mã truy cập không rời khỏi máy này.
+Hành vi
+Theo dõi bảng nháp và tự tạo tác vụ khi sao chép liên kết
+Thu nhỏ xuống khay hệ thống khi đóng cửa sổ
+Hiển thị thông báo khi tải xong
+Cài đặt được lưu trong Lensing.ini
+Lưu
+Thư mục lưu không được để trống.
+Số kết nối mỗi tác vụ phải nằm trong khoảng từ 1 đến 32.
+Số tác vụ tải cùng lúc phải nằm trong khoảng từ 1 đến 8.
+Giới hạn tốc độ phải là 0 hoặc số nguyên dương (KiB/s).
+Cổng API phải nằm trong khoảng từ 1 đến 65535.
+Địa chỉ máy chủ ủy quyền không đúng định dạng.
+Khởi động và ngôn ngữ
+Tự khởi động cùng Windows (thu nhỏ xuống khay sau khi đăng nhập)
+Khởi động khi người dùng Windows hiện tại đăng nhập; tắt tùy chọn này sẽ xóa mục trong sổ đăng ký.
+Ngôn ngữ giao diện
+Theo hệ thống
+Tiếng Trung giản thể
+Khởi động lại Lensing để áp dụng ngôn ngữ mới.
+Chọn tệp cần tải xuống
+Chọn tất cả
+Dữ liệu phân giải và đăng nhập chỉ được dùng trên máy này
+Thêm tác vụ
+(tệp chưa đặt tên)
+Không rõ kích thước
+Tổng cộng {0} tệp, từ trình phân giải trên máy này.
+  ·  {0} tệp
+Đã chọn {0} / {1}
+Thêm {0} tác vụ
+Đăng nhập đám mây
+Nhập Cookie một lần cho mỗi dịch vụ; khi phân giải sẽ tự dùng theo liên kết chia sẻ. Chỉ lưu trên máy này và mã hóa bằng DPAPI.
+Cookie tương đương mật khẩu tài khoản, đừng chia sẻ cho người khác
+Đăng nhập trên trang bên dưới, rồi nhấn “Hoàn tất đăng nhập” ở góc dưới bên phải. Phiên đăng nhập được mã hóa và lưu trên máy này, lần sau không cần đăng nhập lại.
+Đang mở trang đăng nhập…
+Hoàn tất đăng nhập
+Hãy đăng nhập trên trang này, rồi nhấn “Hoàn tất đăng nhập”.
+Khởi tạo WebView2 thất bại: 
+Không tìm thấy trình chạy WebView2 khả dụng (Edge thường đi kèm).\nHãy cài Microsoft Edge WebView2 Runtime rồi thử lại.\n\n
+Đang đọc phiên đăng nhập…
+Chưa phát hiện phiên đăng nhập. Hãy đăng nhập trên trang, rồi nhấn “Hoàn tất đăng nhập” lần nữa.
+Đã lưu phiên đăng nhập ({0} ký tự).
+Không đọc được phiên đăng nhập: 
+Xóa
+Dán Cookie từ trình duyệt (có thể để trống)
+ Đăng nhập
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Cookie đăng nhập như __puus
+Cookie đăng nhập
+Cookie đăng nhập như BDUSS
+Cookie đăng nhập như UID/CID/SEID/KID
+Cookie đăng nhập (hầu hết liên kết chia sẻ công khai không cần)
+Đang chuẩn bị
+Luồng video
+Luồng âm thanh
+Đang ghép âm thanh và video
+Ghép âm thanh và video thất bại ({0})
+Không tìm thấy ffmpeg, âm thanh chưa được ghép
+; âm thanh đã được lưu riêng thành {0}
+Liên kết trực tiếp đã hết hạn, đang phân giải lại…
+Đã làm mới liên kết trực tiếp, đang tải lại…
+Đã tạm dừng (ứng dụng đã thoát)
+Chỉ hỗ trợ liên kết http/https
+Hết thời gian kết nối
+Ở đây chỉ hỗ trợ liên kết http/https (FTP và DASH vui lòng dùng dòng lệnh lensing.exe)
+DASH (.mpd) hiện được hỗ trợ bằng CLI dòng lệnh: lensing.exe <url>
+Không lấy được liên kết ({0})
+Không xác định được tên tệp lưu
+Máy chủ không trả về kích thước hợp lệ
+Dữ liệu phân đoạn không đầy đủ: {0}
+Ghép các phân đoạn thất bại: {0}
+Máy chủ trả về 416
+Máy chủ đã bỏ qua yêu cầu Range cho phân đoạn
+Tải phân đoạn thất bại ({0})
+Danh sách phát không có phân đoạn nào có thể tải
+Danh sách phát trực tiếp: đã lưu {0} phân đoạn hiện thấy
+Phân đoạn rỗng
+Độ dài Range của phân đoạn không khớp
+Khóa AES-128 không phải 16 byte
+Tải phân đoạn thất bại: {0}
+Trình phân giải không có đầu ra
+Trình phân giải trả về lỗi
+Lỗi giao thức trình phân giải: 
+Trình phân giải trả về quá nhiều tệp (>500)
+Dòng FILE thiếu URL
+Trình phân giải trả về URL không được hỗ trợ (GUI chỉ hỗ trợ http/https): 
+Trình phân giải không trả về tệp nào
+Chưa cấu hình trình phân giải đám mây
+Lệnh trình phân giải trống
+Không ghi được tệp đầu vào của trình phân giải: 
+Không khởi chạy được trình phân giải
+Không khởi chạy được trình phân giải: 
+Đầu ra của trình phân giải quá lớn (>4 MiB)
+Trình phân giải quá thời gian chờ (120 giây)
+Đăng nhập {0}
+http://127.0.0.1:7897 hoặc socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (để trống để tự tìm thư mục resolvers cạnh chương trình)
+py -3 ...\\extractors\\ytdlp.py (để trống để tự tìm)
+Tệp trên đám mây
+Tệp trên đám mây · Lensing
+Lên trên
+Làm mới
+Tải mục đã chọn
+Xóa mục đã chọn
+Tên
+Kích thước
+Thời gian sửa đổi
+Thư mục gốc
+Thư mục này trống
+ (chưa đăng nhập)
+Quản lý đăng nhập đám mây
+Xóa
+Xóa tệp trên đám mây
+Xóa tệp trên đám mây · Lensing
+Xóa {0} mục đã chọn?
+Sau khi xóa, các mục sẽ được chuyển vào thùng rác của dịch vụ đám mây và có thể khôi phục trong dịch vụ tương ứng.
+… và tổng cộng {0} mục
+Đăng nhập qua web
+Nhấn “Đăng nhập qua web” để đăng nhập một lần trong cửa sổ, hoặc dán Cookie trực tiếp; chỉ lưu trên máy này và mã hóa bằng DPAPI.
+Đăng nhập trên trang bên dưới; khi nhận diện được phiên đăng nhập, ứng dụng sẽ tự lưu và đóng cửa sổ. Phiên đăng nhập chỉ lưu trên máy này và mã hóa bằng DPAPI.
+Thùng rác
+Khôi phục mục đã chọn
+Xóa vĩnh viễn
+Dọn sạch thùng rác
+Thời gian xóa
+Thùng rác trống
+Dọn sạch {0} mục trong thùng rác?
+Sau khi dọn sạch, các tệp sẽ bị xóa vĩnh viễn và không thể khôi phục.
+Xóa tệp vĩnh viễn
+Xóa vĩnh viễn {0} mục đã chọn?
+Sau khi xóa vĩnh viễn sẽ không thể khôi phục; các tệp sẽ bị gỡ khỏi đám mây mãi mãi.
+Mở
+Cần xác minh bảo mật Baidu
+Baidu Drive yêu cầu xác minh bảo mật trước khi xóa vĩnh viễn
+Đây là giới hạn của Baidu Drive và Lensing không thể xác minh thay bạn; bạn có thể mở thùng rác của Baidu Drive trên web để tự xóa vĩnh viễn.
+Mở thùng rác Baidu Drive

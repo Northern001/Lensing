@@ -1,0 +1,260 @@
+Nieuwe download · Lensing
+Lensing Downloadbeheer
+Clouddrive-login · Lensing
+Clouddrive-login · Lensing
+Resolutieresultaten · Lensing
+Instellingen · Lensing
+Nieuwe download (Ctrl+N)
+Nieuwe download
+Alles pauzeren
+Alles hervatten
+Taken zoeken
+Alles
+Actief
+Voltooid
+Instellingen
+Extensie
+Hervatten
+Pauzeren
+Bevindende map openen
+Meer acties
+Nog geen downloads
+Plak een link in Lensing of laat de browserextensie downloads automatisch overnemen
+0 taken
+{0} taken · {1} actief · {2}
+  ·  C# / .NET 8 ·  Gesegmenteerde engine
+Dit apparaat
+In wachtrij
+Downloaden
+Gepauzeerd
+Mislukt
+Geannuleerd
+Wachten op start
+Download voltooid
+Toegevoegd aan Lensing
+API starten mislukt
+De poort is mogelijk in gebruik
+\nKies een andere poort of schakel de API uit in Instellingen
+Geen overeenkomende taken
+Probeer een ander trefwoord of filter
+Lensing openen
+Nieuwe download…
+Afsluiten
+Bestand openen
+Downloadmap openen
+Download-URL kopiëren
+SHA-256 kopiëren
+Opnieuw proberen / Hervatten
+Annuleren
+Taak verwijderen
+Taak en bestand verwijderen
+Lensing wordt nog uitgevoerd
+Het venster is verborgen in het systeemvak; klik met de rechtermuisknop op het pictogram om af te sluiten.
+De interfacetaal is gewijzigd en wordt van kracht na het opnieuw starten van Lensing. Nu opnieuw starten?
+Geavanceerde opties
+Ondersteunt HTTP/HTTPS-, m3u8- en clouddrive-deellinks; één link per regel om meerdere tegelijk toe te voegen.
+Downloadlinks
+Clouddrive-deellink (eerst omgezet naar directe link)
+Toegangscode (optioneel)
+Externe extractor (YouTube / X en andere ondertekende sites)
+yt-dlp vereist
+Opslaan in
+Map kiezen…
+Bestandsnaam (optioneel)
+Leeg laten om automatisch te benoemen op basis van het serverantwoord
+Verbindingen
+Verwijzende pagina Referer
+Sommige sites vereisen de bronpagina
+Pagina's die alleen na inloggen mogen worden gedownload
+Mirror-URL's (één per regel)
+Probeer automatisch andere bronnen als een segment mislukt
+Bestanden met dezelfde naam overschrijven (standaard: automatisch hernoemen, niet overschrijven)
+Alle gegevens blijven op dit apparaat.
+De taak wordt direct aan de wachtrij toegevoegd
+Download starten
+Bezig met omzetten…
+Standaard opslagmap kiezen
+Plak eerst minstens één downloadlink.
+Link {0} is geen http/https (de beheerde engine van 1.1 ondersteunt nog geen FTP).
+Link te lang: nummer {0}.
+Kies een opslagmap.
+Opslagmap niet bruikbaar: {0}
+Verbindingen moeten tussen 1 en 32 liggen.
+Mirror-URL moet http/https zijn: {0}
+De externe extractor verwerkt één link per keer.
+Clouddrive-omzetting verwerkt één deellink per keer.
+Downloaden vereist eerst inloggen. Inloggen geannuleerd; klik op Download starten om opnieuw in te loggen.
+{0} vereist eerst inloggen. Inloggen geannuleerd; klik op Download starten om opnieuw in te loggen.
+Geen externe extractor geconfigureerd: na installatie van yt-dlp wordt automatisch extractors\\ytdlp.py in de programmamap gebruikt, of vul de extractor-opdracht in bij Instellingen → Verbindingen.
+Geen clouddrive-resolver geconfigureerd: plaats resolve.py in de map resolvers naast het programma, of vul de resolver-opdracht in bij Instellingen → Verbindingen.
+Omzetten mislukt: 
+De externe extractor herkent deze link niet (yt-dlp ondersteunt deze site ook niet).
+De resolver herkent deze clouddrive-link niet; controleer of de resolver deze site ondersteunt.
+De resolver heeft geen bestanden teruggegeven.
+Selecteer minstens één bestand.
+De resolver heeft geen directe downloadlink teruggegeven
+Directe link ophalen mislukt ({0}): {1}
+Downloads, verbindingen en lokale API; wijzigingen gelden direct.
+Downloads
+Standaard opslagmap
+Verbindingen per taak (1–32)
+Gelijktijdige taken (1–8)
+Snelheidslimiet per taak (KiB/s, 0 = onbeperkt)
+Verbindingen
+Proxy (optioneel)
+Laat leeg voor directe verbinding. Met account: http://user:pass@host:port; het wachtwoord wordt versleuteld opgeslagen met DPAPI.
+Opdracht clouddrive-resolver (optioneel)
+De resolver is een lokaal programma; gebruik alleen scripts die u vertrouwt. Deellinks en inlogsessies blijven op dit apparaat.
+Opdracht externe extractor (optioneel)
+Voor YouTube / X en andere ondertekende sites; de wrapper zet de uitvoer van yt-dlp om naar het FILE-protocol van Lensing.
+Clouddrive-logins beheren…
+Lokale API en browserextensie
+Lokale API starten (127.0.0.1)
+Poort
+Toegangstoken (mag leeg blijven)
+Genereren
+Extensie en desktop-app moeten dezelfde poort en hetzelfde token gebruiken; het token verlaat dit apparaat nooit.
+Gedrag
+Klembord volgen en automatisch taken aanmaken na kopiëren van links
+Bij sluiten van het venster minimaliseren naar systeemvak
+Melding tonen wanneer downloads klaar zijn
+Instellingen worden opgeslagen in Lensing.ini
+Opslaan
+De opslagmap mag niet leeg zijn.
+Verbindingen per taak moeten tussen 1 en 32 liggen.
+Gelijktijdige taken moeten tussen 1 en 8 liggen.
+De snelheidslimiet moet 0 of een positief geheel getal zijn (KiB/s).
+De API-poort moet tussen 1 en 65535 liggen.
+De proxy-indeling is ongeldig.
+Opstarten en taal
+Starten met Windows (na inloggen geminimaliseerd naar systeemvak)
+Start wanneer de huidige Windows-gebruiker inlogt; uitschakelen verwijdert de registervermelding.
+Interfacetaal
+Systeem volgen
+Vereenvoudigd Chinees
+Start Lensing opnieuw om de nieuwe taal toe te passen.
+Kies de bestanden om te downloaden
+Alles selecteren
+Omzettings- en login-gegevens blijven op dit apparaat
+Taken toevoegen
+(naamloos bestand)
+Grootte onbekend
+{0} bestanden van de lokale resolver.
+  ·  {0} bestanden
+{0} / {1} geselecteerd
+{0} taken toevoegen
+Clouddrive-login
+Vul één keer per dienst een Cookie in; bij het omzetten wordt die automatisch gebruikt op basis van de deellink. Alleen op dit apparaat opgeslagen en versleuteld met DPAPI.
+Een Cookie is net als een accountwachtwoord; deel het niet met anderen
+Log in op de pagina hieronder en klik rechtsonder op “Login voltooien”. De sessie wordt versleuteld op dit apparaat opgeslagen; de volgende keer hoeft u niet opnieuw in te loggen.
+Loginpagina wordt geopend…
+Login voltooien
+Log op deze pagina in en klik op “Login voltooien”.
+WebView2 initialiseren mislukt: 
+Geen bruikbare WebView2-runtime gevonden (Edge bevat er meestal een).\nInstalleer Microsoft Edge WebView2 Runtime en probeer het opnieuw.\n\n
+Sessie wordt gelezen…
+Nog geen sessie gevonden: log eerst in op de pagina en klik nogmaals op “Login voltooien”.
+Sessie opgeslagen ({0} tekens).
+Sessie lezen mislukt: 
+Wissen
+Browser-Cookie plakken (mag leeg blijven)
+ Inloggen
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Login-Cookie zoals __puus
+Login-Cookie
+Login-Cookie zoals BDUSS
+Login-Cookie zoals UID/CID/SEID/KID
+Login-Cookie (niet nodig voor de meeste openbare deellinks)
+Voorbereiden
+Videospoor
+Audiospoor
+Audio en video samenvoegen
+Samenvoegen van audio/video mislukt ({0})
+ffmpeg niet gevonden, audio niet samengevoegd
+; audio apart opgeslagen als {0}
+Directe link verlopen, opnieuw omzetten…
+Directe link vernieuwd, opnieuw downloaden…
+Gepauzeerd (app afgesloten)
+Alleen http/https-links worden ondersteund
+Verbinding time-out
+Hier alleen http/https-links (gebruik lensing.exe-opdrachtregel voor FTP en DASH)
+DASH (.mpd) wordt voorlopig ondersteund via de CLI: lensing.exe <url>
+Kan link niet ophalen ({0})
+Kan de naam van het opgeslagen bestand niet bepalen
+De server heeft geen geldige grootte teruggegeven
+Segmentgegevens onvolledig: {0}
+Segmenten samenvoegen mislukt: {0}
+Server gaf 416 terug
+De server negeerde het Range-verzoek van het segment
+Segmentdownload mislukt ({0})
+De afspeellijst bevat geen downloadbare segmenten
+Live-afspeellijst: {0} zichtbare segmenten opgeslagen
+Leeg segment
+Range-lengte van segment komt niet overeen
+AES-128-sleutel is geen 16 bytes
+Segmentdownload mislukt: {0}
+De resolver leverde geen uitvoer
+De resolver gaf een fout terug
+Protocolfout van de resolver: 
+De resolver gaf te veel bestanden terug (>500)
+FILE-regel mist een URL
+De resolver gaf een niet-ondersteunde URL terug (de GUI ondersteunt alleen http/https): 
+De resolver gaf geen bestanden terug
+Geen clouddrive-resolver geconfigureerd
+De resolver-opdracht is leeg
+Kan het invoerbestand van de resolver niet schrijven: 
+De resolver kon niet worden gestart
+De resolver kon niet worden gestart: 
+Uitvoer van de resolver is te groot (>4 MiB)
+De resolver is verlopen (time-out na 120 s)
+Inloggen bij {0}
+http://127.0.0.1:7897 of socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (leeg laten om de map resolvers naast het programma automatisch te zoeken)
+py -3 ...\\extractors\\ytdlp.py (leeg laten om automatisch te zoeken)
+Clouddrive-bestanden
+Clouddrive-bestanden · Lensing
+Omhoog
+Vernieuwen
+Geselecteerde downloaden
+Geselecteerde verwijderen
+Naam
+Grootte
+Gewijzigd
+Hoofdmap
+Deze map is leeg
+ (niet ingelogd)
+Clouddrive-logins beheren
+Verwijderen
+Clouddrive-bestanden verwijderen
+Clouddrive-bestanden verwijderen · Lensing
+{0} geselecteerde items verwijderen?
+Na verwijderen worden ze naar de prullenbak van de clouddrive verplaatst en kunnen ze daar worden hersteld.
+… en in totaal {0} items
+Weblogin
+Klik op “Weblogin” om één keer in het venster in te loggen, of plak direct een Cookie; alleen op dit apparaat opgeslagen en versleuteld met DPAPI.
+Log in op de pagina hieronder; zodra een sessie wordt herkend, wordt die automatisch opgeslagen en sluit het venster. De sessie wordt alleen op dit apparaat opgeslagen en versleuteld met DPAPI.
+Prullenbak
+Geselecteerde herstellen
+Definitief verwijderen
+Prullenbak legen
+Verwijderd op
+De prullenbak is leeg
+Alle {0} items in de prullenbak legen?
+Na legen worden de bestanden definitief verwijderd en kunnen ze niet worden hersteld.
+Bestanden definitief verwijderen
+{0} geselecteerde items definitief verwijderen?
+Na definitief verwijderen kunnen ze niet worden hersteld; de bestanden worden voorgoed van de clouddrive verwijderd.
+Openen
+Baidu-veiligheidsverificatie vereist
+Baidu Drive vereist een veiligheidsverificatie vóór definitief verwijderen
+Dit is een beperking van Baidu Drive en Lensing kan de verificatie niet voor u doen; u kunt de prullenbak van Baidu Drive op het web openen en de items daar handmatig definitief verwijderen.
+Prullenbak van Baidu Drive openen

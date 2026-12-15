@@ -1,0 +1,260 @@
+Unduhan baru · Lensing
+Pengelola Unduhan Lensing
+Login cloud drive · Lensing
+Login cloud drive · Lensing
+Hasil resolusi · Lensing
+Pengaturan · Lensing
+Unduhan baru (Ctrl+N)
+Unduhan baru
+Jeda semua
+Lanjutkan semua
+Cari tugas
+Semua
+Aktif
+Selesai
+Pengaturan
+Ekstensi
+Lanjutkan
+Jeda
+Buka folder berisi
+Tindakan lainnya
+Belum ada unduhan
+Tempel tautan ke Lensing, atau biarkan ekstensi browser mengambil alih unduhan secara otomatis
+0 tugas
+{0} tugas · {1} aktif · {2}
+  ·  C# / .NET 8 ·  Mesin bersegmen
+Perangkat ini
+Dalam antrean
+Mengunduh
+Dijeda
+Gagal
+Dibatalkan
+Menunggu
+Unduhan selesai
+Ditambahkan ke Lensing
+API gagal dimulai
+Port mungkin sedang digunakan
+\nGanti port lain atau nonaktifkan API di Pengaturan
+Tidak ada tugas yang cocok
+Coba kata kunci atau filter lain
+Buka Lensing
+Unduhan baru…
+Keluar
+Buka berkas
+Buka folder unduhan
+Salin alamat unduhan
+Salin SHA-256
+Coba lagi / Lanjutkan
+Batal
+Hapus tugas
+Hapus tugas dan berkas
+Lensing masih berjalan
+Jendela disembunyikan ke baki sistem; klik kanan ikon untuk keluar.
+Bahasa antarmuka telah berubah dan akan berlaku setelah Lensing dimulai ulang. Mulai ulang sekarang?
+Opsi lanjutan
+Mendukung tautan HTTP/HTTPS, m3u8, dan tautan berbagi cloud drive; satu tautan per baris untuk menambah banyak sekaligus.
+Tautan unduhan
+Tautan berbagi cloud drive (di-resolve ke tautan langsung terlebih dahulu)
+Kode akses (opsional)
+Ekstraktor eksternal (YouTube / X dan situs bertanda tangan lainnya)
+Memerlukan yt-dlp
+Simpan ke
+Telusuri folder…
+Nama berkas (opsional)
+Kosongkan untuk penamaan otomatis sesuai respons server
+Koneksi
+Halaman referensi Referer
+Beberapa situs memerlukan halaman sumber
+Halaman yang hanya bisa diunduh setelah login
+Alamat mirror (satu per baris)
+Coba sumber lain secara otomatis saat segmen gagal
+Timpa berkas bernama sama (bawaan: ganti nama otomatis, tidak menimpa)
+Semua data hanya digunakan di perangkat ini.
+Tugas langsung masuk antrean
+Mulai unduh
+Meresolve…
+Pilih folder simpan bawaan
+Tempel setidaknya satu tautan unduhan.
+Tautan ke-{0} bukan http/https (mesin terkelola 1.1 belum mendukung FTP).
+Tautan terlalu panjang: ke-{0}.
+Pilih folder simpan.
+Folder simpan tidak dapat digunakan: {0}
+Jumlah koneksi harus antara 1 dan 32.
+Alamat mirror harus http/https: {0}
+Ekstraktor eksternal hanya menangani satu tautan sekaligus.
+Resolusi cloud drive hanya menangani satu tautan berbagi sekaligus.
+Unduhan memerlukan login. Login dibatalkan; klik Mulai unduh untuk login kembali.
+{0} memerlukan login. Login dibatalkan; klik Mulai unduh untuk login kembali.
+Ekstraktor eksternal belum dikonfigurasi: setelah yt-dlp terpasang, Lensing akan memakai extractors\\ytdlp.py di folder program, atau isi perintah ekstraktor di Pengaturan → Koneksi.
+Resolver cloud drive belum dikonfigurasi: letakkan resolve.py di folder resolvers dekat program, atau isi perintah resolver di Pengaturan → Koneksi.
+Gagal meresolve: 
+Ekstraktor eksternal tidak mengenali tautan ini (yt-dlp juga tidak mendukung situs ini).
+Resolver tidak mengenali tautan cloud drive ini; periksa apakah resolver mendukung situs tersebut.
+Resolver tidak mengembalikan berkas.
+Pilih setidaknya satu berkas.
+Resolver tidak mengembalikan tautan unduhan langsung
+Gagal mendapatkan tautan langsung ({0}): {1}
+Unduhan, koneksi, dan API lokal; perubahan langsung berlaku.
+Unduhan
+Folder simpan bawaan
+Koneksi per tugas (1–32)
+Tugas yang diunduh bersamaan (1–8)
+Batas kecepatan per tugas (KiB/s, 0 = tanpa batas)
+Koneksi
+Proksi (opsional)
+Kosongkan untuk koneksi langsung. Jika memakai akun, tulis http://user:pass@host:port; kata sandi disimpan terenkripsi dengan DPAPI.
+Perintah resolver cloud drive (opsional)
+Resolver adalah program di perangkat ini; hanya gunakan skrip yang Anda percaya. Tautan berbagi dan sesi login hanya digunakan di perangkat ini.
+Perintah ekstraktor eksternal (opsional)
+Untuk YouTube / X dan situs bertanda tangan lainnya; pembungkus mengubah keluaran yt-dlp menjadi protokol FILE milik Lensing.
+Kelola login cloud drive…
+API lokal dan ekstensi browser
+Aktifkan API lokal (127.0.0.1)
+Port
+Token akses (boleh kosong)
+Buat
+Ekstensi dan aplikasi desktop harus memakai port dan token yang sama; token tidak pernah meninggalkan perangkat ini.
+Perilaku
+Pantau papan klip dan buat tugas otomatis setelah menyalin tautan
+Perkecil ke baki sistem saat jendela ditutup
+Tampilkan notifikasi setelah unduhan selesai
+Pengaturan disimpan di Lensing.ini
+Simpan
+Folder simpan tidak boleh kosong.
+Koneksi per tugas harus antara 1 dan 32.
+Tugas yang diunduh bersamaan harus antara 1 dan 8.
+Batas kecepatan harus 0 atau bilangan bulat positif (KiB/s).
+Port API harus antara 1 dan 65535.
+Format alamat proksi tidak valid.
+Mulai & bahasa
+Mulai bersama Windows (diperkecil ke baki setelah login)
+Berjalan saat pengguna Windows saat ini login; mematikannya akan menghapus entri registri.
+Bahasa antarmuka
+Ikuti sistem
+Tionghoa Sederhana
+Mulai ulang Lensing agar bahasa baru berlaku.
+Pilih berkas yang akan diunduh
+Pilih semua
+Data resolusi dan login hanya digunakan di perangkat ini
+Tambah tugas
+(berkas tanpa nama)
+Ukuran tidak diketahui
+Total {0} berkas, dari resolver lokal.
+  ·  {0} berkas
+{0} / {1} dipilih
+Tambah {0} tugas
+Login cloud drive
+Isi Cookie sekali per layanan; saat resolve, resolver memakainya otomatis sesuai tautan berbagi. Hanya disimpan di perangkat ini dan dienkripsi dengan DPAPI.
+Cookie sama seperti kata sandi akun, jangan dibagikan
+Login di halaman di bawah, lalu klik “Selesai login” di kanan bawah. Sesi login dienkripsi dan disimpan di perangkat ini, sehingga tidak perlu login lagi lain kali.
+Membuka halaman login…
+Selesai login
+Silakan login di halaman ini, lalu klik “Selesai login”.
+Inisialisasi WebView2 gagal: 
+Runtime WebView2 tidak ditemukan (Edge biasanya menyertakannya).\nPasang Microsoft Edge WebView2 Runtime lalu coba lagi.\n\n
+Membaca sesi login…
+Belum ada sesi login yang terdeteksi: silakan login di halaman, lalu klik “Selesai login” lagi.
+Sesi login disimpan ({0} karakter).
+Gagal membaca sesi login: 
+Hapus
+Tempel Cookie browser (boleh kosong)
+ Login
+Quark Drive
+UC Drive
+Baidu Drive
+Aliyun Drive
+115 Drive
+123 Drive
+Xunlei Drive
+China Mobile Drive
+Lanzou Cloud
+Tianyi Drive
+Cookie login seperti __puus
+Cookie login
+Cookie login seperti BDUSS
+Cookie login seperti UID/CID/SEID/KID
+Cookie login (sebagian besar tautan berbagi publik tidak memerlukannya)
+Menyiapkan
+Trek video
+Trek audio
+Menggabungkan audio dan video
+Gagal menggabungkan audio dan video ({0})
+ffmpeg tidak ditemukan, audio tidak digabungkan
+; audio disimpan terpisah sebagai {0}
+Tautan langsung kedaluwarsa, meresolve ulang…
+Tautan langsung diperbarui, mengunduh ulang…
+Dijeda (aplikasi ditutup)
+Hanya mendukung tautan http/https
+Koneksi habis waktu
+Di sini hanya mendukung tautan http/https (gunakan baris perintah lensing.exe untuk FTP dan DASH)
+DASH (.mpd) untuk saat ini didukung lewat CLI: lensing.exe <url>
+Tidak dapat mengambil tautan ({0})
+Tidak dapat menentukan nama berkas simpanan
+Server tidak mengembalikan ukuran yang valid
+Data segmen tidak lengkap: {0}
+Gagal menggabungkan segmen: {0}
+Server mengembalikan 416
+Server mengabaikan permintaan Range segmen
+Unduhan segmen gagal ({0})
+Playlist tidak memiliki segmen yang dapat diunduh
+Playlist langsung: {0} segmen yang terlihat telah disimpan
+Segmen kosong
+Panjang Range segmen tidak cocok
+Kunci AES-128 bukan 16 byte
+Unduhan segmen gagal: {0}
+Resolver tidak menghasilkan keluaran
+Resolver mengembalikan kesalahan
+Kesalahan protokol resolver: 
+Resolver mengembalikan terlalu banyak berkas (>500)
+Baris FILE tidak memiliki URL
+Resolver mengembalikan URL yang tidak didukung (GUI hanya mendukung http/https): 
+Resolver tidak mengembalikan berkas
+Resolver cloud drive belum dikonfigurasi
+Perintah resolver kosong
+Tidak dapat menulis berkas masukan resolver: 
+Resolver gagal dimulai
+Resolver gagal dimulai: 
+Keluaran resolver terlalu besar (>4 MiB)
+Resolver habis waktu (120 detik)
+Login {0}
+http://127.0.0.1:7897 atau socks5://127.0.0.1:7890
+py -3 D:\\resolvers\\resolve.py (kosongkan untuk mencari folder resolvers di dekat aplikasi)
+py -3 ...\\extractors\\ytdlp.py (kosongkan untuk mencari otomatis)
+Berkas cloud drive
+Berkas cloud drive · Lensing
+Naik satu tingkat
+Segarkan
+Unduh yang dipilih
+Hapus yang dipilih
+Nama
+Ukuran
+Diubah
+Folder root
+Folder ini kosong
+ (belum login)
+Kelola login cloud drive
+Hapus
+Hapus berkas cloud drive
+Hapus berkas cloud drive · Lensing
+Hapus {0} item yang dipilih?
+Setelah dihapus, item akan dipindahkan ke tempat sampah cloud drive dan bisa dipulihkan di drive tersebut.
+… dan total {0} item
+Login lewat web
+Klik “Login lewat web” untuk login sekali di jendela, atau tempel Cookie langsung; hanya disimpan di perangkat ini dan dienkripsi dengan DPAPI.
+Login di halaman di bawah; setelah sesi login terdeteksi, sesi disimpan otomatis dan jendela ditutup. Sesi login hanya disimpan di perangkat ini dan dienkripsi dengan DPAPI.
+Tempat sampah
+Pulihkan yang dipilih
+Hapus permanen
+Kosongkan tempat sampah
+Waktu dihapus
+Tempat sampah kosong
+Kosongkan {0} item di tempat sampah?
+Setelah dikosongkan, berkas akan dihapus permanen dan tidak dapat dipulihkan.
+Hapus berkas permanen
+Hapus permanen {0} item yang dipilih?
+Setelah dihapus permanen tidak dapat dipulihkan; berkas akan dihapus dari cloud drive selamanya.
+Buka
+Verifikasi keamanan Baidu diperlukan
+Baidu Drive memerlukan verifikasi keamanan sebelum menghapus permanen
+Ini batasan Baidu Drive dan Lensing tidak dapat memverifikasi atas nama Anda; Anda dapat membuka tempat sampah Baidu Drive di web untuk menghapus permanen secara manual.
+Buka tempat sampah Baidu Drive

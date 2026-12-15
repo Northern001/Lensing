@@ -4,7 +4,7 @@ namespace Lensing.App;
 
 /// <summary>
 /// The source UI is Chinese; lookups are by the exact Chinese string. English
-/// lives in this file, the other eleven languages are hand-written tables in
+/// lives in this file, the other languages are hand-written tables in
 /// Localization/LocTables.*.cs (generated from scripts/loc_src). A language
 /// change is applied on restart.
 /// </summary>
@@ -18,8 +18,13 @@ public static class Loc
         new Choice("zh", "简体中文"),
         new Choice("zh-TW", "繁體中文"),
         new Choice("en", "English"),
-        new Choice("ja", "日本語"),
         new Choice("ko", "한국어"),
+        new Choice("vi", "Tiếng Việt"),
+        new Choice("th", "ไทย"),
+        new Choice("id", "Bahasa Indonesia"),
+        new Choice("hi", "हिन्दी"),
+        new Choice("tr", "Türkçe"),
+        new Choice("nl", "Nederlands"),
         new Choice("fr", "Français"),
         new Choice("de", "Deutsch"),
         new Choice("es", "Español"),
@@ -53,8 +58,13 @@ public static class Loc
         {
             "zh-TW" => LocTables.ZhTw,
             "en" => null, // En below is the table
-            "ja" => LocTables.Ja,
             "ko" => LocTables.Ko,
+            "vi" => LocTables.Vi,
+            "th" => LocTables.Th,
+            "id" => LocTables.Id,
+            "hi" => LocTables.Hi,
+            "tr" => LocTables.Tr,
+            "nl" => LocTables.Nl,
             "fr" => LocTables.Fr,
             "de" => LocTables.De,
             "es" => LocTables.Es,

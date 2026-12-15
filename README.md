@@ -45,7 +45,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 站点抓取（GUI 0.18.0，CLI `grab` 0.13.0）：填写起始网址、深度、文件类型与大小上限，按目录整批镜像静态站点；任务带「扫描中/抓取中」、文件进度、速度，可暂停继续、持久化。CLI `lensing grab` 支持 `--accept/--reject/--min-size/--max-size/--any-host` 等完整参数 | ✅ |
 | 自适应连接数（0.13.0）：`--threads-min/--threads-max`，按吞吐探测增开连接、错误/骤降回退（1–32）；固定 `-t` 行为不变 | ✅ |
-| 多语言界面（0.14.0）：12 种语言（含简繁中文、英日韩、德法西葡俄意波），设置里即时切换、可跟随系统；按钮/列宽按文字自适应 | ✅ |
+| 多语言界面（0.14.0；1.2.21 起 17 种）：简体中文 / 繁體中文 / English / 한국어 / Tiếng Việt / ไทย / Bahasa Indonesia / हिन्दी / Türkçe / Nederlands / Français / Deutsch / Español / Italiano / Polski / Português / Русский，可跟随系统；设置里切换、重启生效；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
 | 多源镜像下载（0.20.0）：同一文件从多个镜像并发分段，按最少在途请求选源、失败冷却换源；CLI `--mirror`、API `mirror=`、GUI 镜像输入框，源统计可输出 | ✅ |
 | FTP/FTPS（0.21.0）：`ftp://` 与隐式 TLS 的 `ftps://`，PASV、REST 断点续传、`--user` 或 URL 内嵌凭据、限速/进度/哈希；走系统 `curl.exe`（Schannel），单流下载 | ✅ |
@@ -171,17 +171,17 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.2.20-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选），完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.2.20-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing`。
+**安装版（推荐）**：运行 `Lensing-1.2.21-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选），完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.2.21-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing`。
 
-**便携版**：`Lensing-1.2.20-win64.zip` 解压即用。
+**便携版**：`Lensing-1.2.21-win64.zip` 解压即用。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.2.20-setup.exe
+Unblock-File .\Lensing-1.2.21-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.2.20-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.2.20-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.2.21-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.2.21-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。
@@ -236,9 +236,9 @@ Get-FileHash .\Lensing-1.2.20-win64.zip -Algorithm SHA256
 
 ## 界面语言（0.14.0 新增）
 
-设置 →「界面语言」可选 **跟随系统 / 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Français / Español / Português / Русский / Italiano / Polski**（12 种）。选择立即作用于主窗口、菜单、列表头、托盘与提示，已打开的对话框在下次打开时更新；选择写入 `Lensing.ini` 的 `lang=`（`auto` 跟随 Windows 显示语言）。
+设置 →「界面语言」可选 **跟随系统 / 简体中文 / 繁體中文 / English / 한국어 / Tiếng Việt / ไทย / Bahasa Indonesia / हिन्दी / Türkçe / Nederlands / Français / Deutsch / Español / Italiano / Polski / Português / Русский**（17 种）。选择立即作用于主窗口、菜单、列表头、托盘与提示，已打开的对话框在下次打开时更新；选择写入 `Lensing.ini` 的 `lang=`（`auto` 跟随 Windows 显示语言）。
 
-- 字符串以中文源串为键：`src/lang/zh-CN.txt` + `src/lang/<code>.tsv`（每行 `源串<TAB>译文`），`py scripts/gen_i18n.py` 生成 `src/i18n.cpp`；新增语言只需补一份 148 行的 TSV
+- 字符串以中文源串为键：英文表在 `app/Lensing.App/Loc.cs`，其余语言的翻译在 `scripts/loc_src/<code>.txt`（每行一条，顺序与英文表一致），`py -3 scripts/gen_loc.py` 生成 `Localization/LocTables.*.cs` 并校验行数与 `{0}` 占位符；新增语言补一份 260 行的文本并在 `Loc.Choices` 与 `gen_loc.py` 注册即可
 - 缺项自动回退英文，再回退中文；工具条按钮与列表列宽按实际文字测量，长语言不会被省略号截断
 - 暂不含阿拉伯语/希伯来语等 RTL 语言（需要镜像布局）；CLI 输出不随此设置变化
 
@@ -523,7 +523,7 @@ py tests/run_tests.py
 
 ## 版本与路线图
 
-版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF，`1.1.1` 是安装与 HLS 补丁，`1.1.2` 收敛标题栏 API 状态，`1.1.3` 修复压缩单文件白屏并移除置顶闪烁，`1.1.4` 修复托盘恢复白屏，`1.1.5` 把 API 状态做成悬停弹性展开，`1.1.6` 修正空闲圆点被裁成半圆，`1.1.7` 重做新建下载的高级选项并消除卡顿，`1.1.8` 给高级选项加弹性展开并重做滚动条，`1.1.9` 把对话框滚动改成平滑滚动，`1.1.10` 修复滚到底后收起高级选项的跳动，`1.1.11` 用缓存和更短的收起动画让折叠更跟手，`1.1.12` 统一设置与新建下载的滚动条并让两者都平滑滚动，`1.1.13` 修复搜索框光标与占位文字重叠，`1.1.14` 把网盘分享链接解析接入 GUI（自动识别/提取码/文件勾选/403 重解析）并新增 `/api/resolve`；`1.1.15` 新增网盘登录库（每家 Cookie 存一次、按域名自动取用）与十家网盘识别；`1.1.16` 修复任务「更多」菜单中文显示成方块；`1.1.17` 新增通用外部提取器（yt-dlp 包装器）与 `/api/extract`，YouTube/X 等签名站点交给 yt-dlp，音视频自动合并；`1.1.18` 让扩展浮动条直接调用外部提取器（`add=1`），点一下即可建任务；`1.1.19` 扩展自动同步网盘登录态，阿里云盘分享改为勾选后自动转存、换直链、下完清理；`1.1.20` 修复图标按钮提示文字变方框，搜索框去掉聚焦粗蓝线；`1.1.21` 任务列表改像素级平滑滚动；`1.1.22` 设置与新建下载同样平滑；`1.1.23` 滑块改为滚到顶/底才压缩回弹（正常滚动保持原长）；`1.1.24` 修复滚轮边界处理顺序；`1.1.25` 滚轮目标越过边界就压缩（不必停稳/点滚动条），压缩 10% 更柔；`1.1.26` 点击别处自动收起搜索框聚焦边框；`1.1.27` 点上边框/标题栏也清除搜索焦点；`1.1.28` 任务行中键移除、右键菜单；`1.1.29` 边界压缩 16%；`1.1.30` 改成 iOS 式软弹簧（约 10% 压缩、180ms 保持、自然回弹）；`1.1.31` 网盘登录内嵌化（WebView2 登录窗口，登录一次记住）并接入 115 网盘解析；`1.1.32` 内嵌登录扩展到全部十家已识别网盘（百度校验 BDUSS）；`1.1.33` 恢复硬件渲染并把滚动改成逐帧缓动，滚动条缩到 4 px；`1.1.34` 滚动条空闲自动淡出、悬停整条热区展开到 6 px，缓动再放慢到约 260 ms；`1.1.35` 目录选择改成文件夹图标并去掉 ScrollViewer/ListBox 的焦点黑框；`1.1.36` 安装程序换成 Inno Setup 7 现代向导（可选路径/快捷方式/运行）；`1.1.37` 设置里新增开机自启与界面语言；`1.1.38` 语言扩展到 12 种（跟随系统 + 简体中文/繁體中文/English/日本語/한국어/Français/Deutsch/Español/Italiano/Polski/Português/Русский），语言改为下拉框；`1.2.0` 十家网盘分享解析全部接入并实测（夸克/UC/123/阿里/115/百度/迅雷/移动/天翼/蓝奏，蓝奏公开分享免登录），系统代理在每次连接重建时动态读取，扩展悬浮按钮在 YouTube 等提取站点优先走 yt-dlp，并修复大文件/代理出口 IP 相关提示。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、代码签名、CLI 统一与跨平台仍为后续计划（见 [ROADMAP.md](ROADMAP.md)）。
+版本号在仓库根目录的 [`VERSION`](VERSION) 文件里单点维护（CLI 的 Makefile 通过 `-DTG_VERSION` 注入，C# 项目在 `Lensing.App.csproj` 同步；页面/API 版本号从常量读取）。版本策略：`0.x-demo` 是历史预览版；`1.0.0` 起为 Windows 单机稳定版（`1.0.1` 更名 Lensing）；`1.1.0` 桌面端重写为 C#/WPF，`1.1.1` 是安装与 HLS 补丁，`1.1.2` 收敛标题栏 API 状态，`1.1.3` 修复压缩单文件白屏并移除置顶闪烁，`1.1.4` 修复托盘恢复白屏，`1.1.5` 把 API 状态做成悬停弹性展开，`1.1.6` 修正空闲圆点被裁成半圆，`1.1.7` 重做新建下载的高级选项并消除卡顿，`1.1.8` 给高级选项加弹性展开并重做滚动条，`1.1.9` 把对话框滚动改成平滑滚动，`1.1.10` 修复滚到底后收起高级选项的跳动，`1.1.11` 用缓存和更短的收起动画让折叠更跟手，`1.1.12` 统一设置与新建下载的滚动条并让两者都平滑滚动，`1.1.13` 修复搜索框光标与占位文字重叠，`1.1.14` 把网盘分享链接解析接入 GUI（自动识别/提取码/文件勾选/403 重解析）并新增 `/api/resolve`；`1.1.15` 新增网盘登录库（每家 Cookie 存一次、按域名自动取用）与十家网盘识别；`1.1.16` 修复任务「更多」菜单中文显示成方块；`1.1.17` 新增通用外部提取器（yt-dlp 包装器）与 `/api/extract`，YouTube/X 等签名站点交给 yt-dlp，音视频自动合并；`1.1.18` 让扩展浮动条直接调用外部提取器（`add=1`），点一下即可建任务；`1.1.19` 扩展自动同步网盘登录态，阿里云盘分享改为勾选后自动转存、换直链、下完清理；`1.1.20` 修复图标按钮提示文字变方框，搜索框去掉聚焦粗蓝线；`1.1.21` 任务列表改像素级平滑滚动；`1.1.22` 设置与新建下载同样平滑；`1.1.23` 滑块改为滚到顶/底才压缩回弹（正常滚动保持原长）；`1.1.24` 修复滚轮边界处理顺序；`1.1.25` 滚轮目标越过边界就压缩（不必停稳/点滚动条），压缩 10% 更柔；`1.1.26` 点击别处自动收起搜索框聚焦边框；`1.1.27` 点上边框/标题栏也清除搜索焦点；`1.1.28` 任务行中键移除、右键菜单；`1.1.29` 边界压缩 16%；`1.1.30` 改成 iOS 式软弹簧（约 10% 压缩、180ms 保持、自然回弹）；`1.1.31` 网盘登录内嵌化（WebView2 登录窗口，登录一次记住）并接入 115 网盘解析；`1.1.32` 内嵌登录扩展到全部十家已识别网盘（百度校验 BDUSS）；`1.1.33` 恢复硬件渲染并把滚动改成逐帧缓动，滚动条缩到 4 px；`1.1.34` 滚动条空闲自动淡出、悬停整条热区展开到 6 px，缓动再放慢到约 260 ms；`1.1.35` 目录选择改成文件夹图标并去掉 ScrollViewer/ListBox 的焦点黑框；`1.1.36` 安装程序换成 Inno Setup 7 现代向导（可选路径/快捷方式/运行）；`1.1.37` 设置里新增开机自启与界面语言；`1.1.38` 语言扩展到 12 种（跟随系统 + 简体中文/繁體中文/English/日本語/한국어/Français/Deutsch/Español/Italiano/Polski/Português/Русский），语言改为下拉框；`1.2.0` 十家网盘分享解析全部接入并实测（夸克/UC/123/阿里/115/百度/迅雷/移动/天翼/蓝奏，蓝奏公开分享免登录），系统代理在每次连接重建时动态读取，扩展悬浮按钮在 YouTube 等提取站点优先走 yt-dlp，并修复大文件/代理出口 IP 相关提示；`1.2.20` 托盘右键菜单改为与主界面一致的 WPF-UI Fluent 菜单并去掉会压住菜单的系统气泡；`1.2.21` 界面语言去掉日语，新增越南语、泰语、印尼语、印地语、土耳其语、荷兰语（17 种）。CLI 行为以现有 54 个 E2E 为回归门槛；Core 服务化、SQLite/RPC、代码签名、CLI 统一与跨平台仍为后续计划（见 [ROADMAP.md](ROADMAP.md)）。
 
 完整路线与验收标准见 [ROADMAP.md](ROADMAP.md)，当前状态、环境坑与待办见 [STATUS.md](STATUS.md)。长期产品线与「一个 Core + 多种单体」的架构方向见 [docs/SUITE.md](docs/SUITE.md)。
 
@@ -628,7 +628,7 @@ py tests/run_tests.py
 - **SOCKS5：** 0.21.0 起可用 `--proxy socks5://[user:pass@]host:port`。WinHTTP 本身不支持 SOCKS，实现是 127.0.0.1 上的回环 CONNECT 桥；WinHTTP 对回环目标会自动绕过代理。FTP/FTPS 由 curl 直接走 SOCKS5。
 - **FTP/FTPS：** 复用系统 `curl.exe`，只支持被动模式；FTP 本身是单流，`-t` 无效；隐式 FTPS（`ftps://`）可用，显式 `AUTH TLS` 升级暂未暴露；FTP 续传依赖服务器的 `REST`/`SIZE` 支持（不支持时重建失败会从头重下一次）。
 - **扩展安装与权限：** 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过前可用开发者模式加载；只接管 http(s)，blob:/data: 不处理；接管后浏览器下载条目会被取消，进度看工具栏角标、弹窗或 GUI 列表（0.4.5 起扩展任务会出现在 GUI）。0.7.0 起嗅探到的媒体会把 Referer/User-Agent/Cookie 一并交给本机 Lensing（仅保存在扩展内存、只发往 127.0.0.1），因此需要 Referer/Cookie 的防盗链站点也可直接下载；0.11.2 起全部提交路径都会按目标 URL 读取浏览器 Cookie（`cookies` 权限，含 HttpOnly），同样只发往本机；命令行仍可用 `--cookie` / `--header` 手动指定。
-- **界面语言：** GUI 提供 12 种语言并可跟随系统；阿拉伯语/希伯来语等 RTL 语言与 CLI 本地化未做；翻译表在 `src/lang/*.tsv`，修正后运行 `py scripts/gen_i18n.py`。
+- **界面语言：** GUI 提供 17 种语言并可跟随系统；阿拉伯语/希伯来语等 RTL 语言与 CLI 本地化未做；翻译源在 `scripts/loc_src/*.txt` 与 `Loc.cs`，修正后运行 `py -3 scripts/gen_loc.py`。
 - **代理：** 默认沿用 WinHTTP 的系统代理设置（`netsh winhttp`），不读取 IE/第三方代理软件的分流规则；0.9.0 起可用 `--proxy host:port` / `http://host:port`，0.21.0 起支持 `socks5://[user:pass@]host:port`（GUI 设置同样填写，改动需重启）。
 - **探针测速有采样误差：** 256 KiB 采样只能代表当时链路；极不稳定网络下自适应分片可能偏大或偏小，可用 `-c` 固定。
 - **超大文件每次全量算 SHA-256：** 数百 GB 时会增加可观时间，可改为可选/分块校验。
