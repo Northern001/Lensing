@@ -381,5 +381,6 @@ public static class Loc
         ["根目录"] = "Root",
         ["这个文件夹是空的"] = "This folder is empty",
         ["（未登录）"] = " (not signed in)",
+        ["管理网盘登录"] = "Manage netdisk logins",
     };
 }

@@ -232,3 +232,4 @@ Data modyfikacji
 Katalog główny
 Ten folder jest pusty
  (niezalogowano)
+Zarządzaj logowaniami do chmury

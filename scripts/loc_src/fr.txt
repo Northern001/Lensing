@@ -232,3 +232,4 @@ Date de modification
 Racine
 Ce dossier est vide
  (non connecté)
+Gérer les connexions cloud

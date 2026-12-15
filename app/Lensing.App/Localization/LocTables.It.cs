@@ -244,5 +244,6 @@ internal static partial class LocTables
         ["根目录"] = "Radice",
         ["这个文件夹是空的"] = "Questa cartella è vuota",
         ["（未登录）"] = " (non connesso)",
+        ["管理网盘登录"] = "Gestisci accessi cloud",
     };
 }

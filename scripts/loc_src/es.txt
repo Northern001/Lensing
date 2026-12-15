@@ -232,3 +232,4 @@ Fecha de modificación
 Raíz
 Esta carpeta está vacía
  (sin iniciar sesión)
+Gestionar inicios de sesión en la nube

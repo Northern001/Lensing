@@ -244,5 +244,6 @@ internal static partial class LocTables
         ["根目录"] = "Katalog główny",
         ["这个文件夹是空的"] = "Ten folder jest pusty",
         ["（未登录）"] = " (niezalogowano)",
+        ["管理网盘登录"] = "Zarządzaj logowaniami do chmury",
     };
 }
