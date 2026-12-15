@@ -242,3 +242,14 @@ Eles serão movidos para a lixeira da nuvem e poderão ser restaurados no drive 
 Login na web
 Clique em «Login na web» para entrar uma vez na janela ou cole um Cookie; salvo apenas neste dispositivo e criptografado com DPAPI.
 Entre na página abaixo; quando sua sessão for detectada, ela será salva automaticamente e a janela será fechada. A sessão fica salva apenas neste dispositivo e criptografada com DPAPI.
+Lixeira
+Restaurar seleção
+Excluir permanentemente
+Esvaziar lixeira
+Excluído
+A lixeira está vazia
+Esvaziar os {0} item(ns) da lixeira?
+Os arquivos serão excluídos permanentemente e não poderão ser recuperados.
+Excluir arquivos permanentemente
+Excluir permanentemente os {0} item(ns) selecionado(s)?
+Após a exclusão permanente, não será possível recuperá-los e serão removidos da nuvem.

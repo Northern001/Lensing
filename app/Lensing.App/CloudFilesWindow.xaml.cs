@@ -9,6 +9,7 @@ namespace Lensing.App;
 public sealed class CloudRow
 {
     public bool IsDir { get; set; }
+    public bool IsDeleted { get; set; }
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public long Size { get; set; }
@@ -26,6 +27,10 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     private bool _ready;
     private bool _busy;
     private bool _rebuilding;
+    private bool _inTrash;
+    private bool _canRestore;
+    private bool _canDelete;
+    private string _capsService = "";
 
     public CloudFilesWindow()
     {
@@ -34,6 +39,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         List.ItemsSource = _rows;
         PopulateServices();
         _stack.Push(("", "根目录"));
+        ApplyMode();
         Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
     }
 
@@ -98,8 +104,9 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     {
         _busy = busy;
         ServiceBox.IsEnabled = !busy;
-        UpButton.IsEnabled = !busy && _stack.Count > 1;
+        UpButton.IsEnabled = !busy && !_inTrash && _stack.Count > 1;
         RefreshButton.IsEnabled = !busy;
+        TrashToggle.IsEnabled = !busy;
         UpdateSelectionButtons();
     }
 
@@ -107,15 +114,45 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (!_ready) return;
         var rows = List.SelectedItems.OfType<CloudRow>().ToList();
+        if (_inTrash)
+        {
+            RestoreButton.IsEnabled = !_busy && _canRestore && rows.Count > 0;
+            PurgeButton.IsEnabled = !_busy && _canDelete && rows.Count > 0;
+            EmptyTrashButton.IsEnabled = !_busy && _canDelete && _rows.Count > 0;
+            DeleteButton.IsEnabled = false;
+            DownloadButton.IsEnabled = false;
+            return;
+        }
         DeleteButton.IsEnabled = !_busy && rows.Count > 0;
         DownloadButton.IsEnabled = !_busy && rows.Any(r => !r.IsDir);
+    }
+
+    /// <summary>按文件/回收站模式切换路径图标、表头、空状态与底部按钮。</summary>
+    private void ApplyMode()
+    {
+        PathIcon.Text = _inTrash ? "\uE74D" : "\uE8B7";
+        TimeHeader.Text = Loc.T(_inTrash ? "删除时间" : "修改时间");
+        EmptyIcon.Text = _inTrash ? "\uE74D" : "\uE8B7";
+        EmptyLabel.Text = Loc.T(_inTrash ? "回收站是空的" : "此文件夹为空");
+        RestoreButton.Visibility = _inTrash && _canRestore ? Visibility.Visible : Visibility.Collapsed;
+        PurgeButton.Visibility = _inTrash && _canDelete ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTrashButton.Visibility = _inTrash && _canDelete ? Visibility.Visible : Visibility.Collapsed;
+        DeleteButton.Visibility = _inTrash ? Visibility.Collapsed : Visibility.Visible;
+        DownloadButton.Visibility = _inTrash ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async Task LoadAsync()
     {
         if (!_ready || _busy) return;
-        var current = _stack.Peek();
-        PathText.Text = string.Join(" / ", _stack.Reverse().Select(x => x.Name));
+        ApplyMode();
+        if (_inTrash)
+        {
+            PathText.Text = Loc.T("回收站");
+        }
+        else
+        {
+            PathText.Text = string.Join(" / ", _stack.Reverse().Select(x => x.Name));
+        }
         string cookie = Cookie();
         if (cookie.Length == 0)
         {
@@ -136,37 +173,88 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         SetStatus("正在读取…");
         try
         {
-            var (ok, error, entries) = await Resolver.CloudListAsync(
-                command, _service, current.Id, cookie, CancellationToken.None);
-            if (!ok)
+            if (_inTrash)
             {
-                _rows.Clear();
-                EmptyPanel.Visibility = Visibility.Collapsed;
-                SetStatus("读取失败：" + error, true);
-                return;
-            }
-            _rows.Clear();
-            foreach (var e in entries
-                         .OrderByDescending(x => x.IsDir)
-                         .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
-            {
-                _rows.Add(new CloudRow
+                if (_capsService != _service)
                 {
-                    IsDir = e.IsDir,
-                    Id = e.Id,
-                    Name = e.Name,
-                    Size = e.Size,
-                    ModifiedText = FormatTime(e.Modified)
-                });
+                    _canRestore = false;
+                    _canDelete = false;
+                    var caps = await Resolver.CloudTrashCapsAsync(command, _service, cookie, CancellationToken.None);
+                    if (!caps.Ok)
+                    {
+                        _rows.Clear();
+                        EmptyPanel.Visibility = Visibility.Collapsed;
+                        SetStatus("读取回收站失败：" + caps.Error, true);
+                        return;
+                    }
+                    _canRestore = caps.CanRestore;
+                    _canDelete = caps.CanDelete;
+                    _capsService = _service;
+                    ApplyMode();
+                }
+                var (ok, error, entries) = await Resolver.CloudTrashListAsync(
+                    command, _service, cookie, CancellationToken.None);
+                if (!ok)
+                {
+                    _rows.Clear();
+                    EmptyPanel.Visibility = Visibility.Collapsed;
+                    SetStatus("读取回收站失败：" + error, true);
+                    return;
+                }
+                _rows.Clear();
+                foreach (var e in entries
+                             .OrderByDescending(x => x.Modified, StringComparer.Ordinal)
+                             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    _rows.Add(new CloudRow
+                    {
+                        IsDir = e.IsDir,
+                        IsDeleted = true,
+                        Id = e.Id,
+                        Name = e.Name,
+                        Size = e.Size,
+                        ModifiedText = FormatTime(e.Modified)
+                    });
+                }
+                EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                string tail = _canDelete ? "" : " · 彻底删除请在" + ServiceName(_service) + "官方网页或 App 里操作";
+                SetStatus($"回收站 · 共 {_rows.Count} 项" + tail);
             }
-            EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SetStatus($"共 {_rows.Count} 项" + (current.Id.Length > 0 ? " · 双击文件夹进入" : ""));
+            else
+            {
+                var current = _stack.Peek();
+                var (ok, error, entries) = await Resolver.CloudListAsync(
+                    command, _service, current.Id, cookie, CancellationToken.None);
+                if (!ok)
+                {
+                    _rows.Clear();
+                    EmptyPanel.Visibility = Visibility.Collapsed;
+                    SetStatus("读取失败：" + error, true);
+                    return;
+                }
+                _rows.Clear();
+                foreach (var e in entries
+                             .OrderByDescending(x => x.IsDir)
+                             .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    _rows.Add(new CloudRow
+                    {
+                        IsDir = e.IsDir,
+                        Id = e.Id,
+                        Name = e.Name,
+                        Size = e.Size,
+                        ModifiedText = FormatTime(e.Modified)
+                    });
+                }
+                EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                SetStatus($"共 {_rows.Count} 项" + (current.Id.Length > 0 ? " · 双击文件夹进入" : ""));
+            }
         }
         catch (Exception ex)
         {
             _rows.Clear();
             EmptyPanel.Visibility = Visibility.Collapsed;
-            SetStatus("读取失败：" + ex.Message, true);
+            SetStatus((_inTrash ? "读取回收站失败：" : "读取失败：") + ex.Message, true);
         }
         finally
         {
@@ -188,15 +276,33 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         {
             if (service == _service) return;
             _service = service;
-            _stack.Clear();
-            _stack.Push(("", "根目录"));
+            if (!_inTrash)
+            {
+                _stack.Clear();
+                _stack.Push(("", "根目录"));
+            }
             await LoadAsync();
         }
     }
 
+    private async void TrashToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_ready) return;
+        bool want = TrashToggle.IsChecked == true;
+        if (_busy)
+        {
+            TrashToggle.IsChecked = _inTrash;
+            return;
+        }
+        if (want == _inTrash) return;
+        _inTrash = want;
+        List.SelectedItems.Clear();
+        await LoadAsync();
+    }
+
     private async void Up_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _stack.Count <= 1) return;
+        if (_busy || _inTrash || _stack.Count <= 1) return;
         _stack.Pop();
         await LoadAsync();
     }
@@ -209,7 +315,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
 
     private async void List_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || _inTrash) return;
         if (List.SelectedItem is CloudRow row && row.IsDir)
         {
             _stack.Push((row.Id, row.Name));
@@ -221,7 +327,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
 
     private async void Download_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || _inTrash) return;
         var rows = List.SelectedItems.OfType<CloudRow>().Where(r => !r.IsDir).ToList();
         if (rows.Count == 0)
         {
@@ -286,7 +392,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (_busy || _inTrash) return;
         var rows = List.SelectedItems.OfType<CloudRow>().ToList();
         if (rows.Count == 0) return;
         var dialog = new ConfirmDialog(
@@ -317,6 +423,119 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
             return;
         }
         SetStatus($"已删除 {rows.Count} 项（移入回收站）");
+        await LoadAsync();
+    }
+
+    private async void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_inTrash) return;
+        var rows = List.SelectedItems.OfType<CloudRow>().ToList();
+        if (rows.Count == 0) return;
+        if (!_canRestore)
+        {
+            SetStatus("当前网盘不支持在 Lensing 里恢复回收站文件", true);
+            return;
+        }
+        string command = Resolver.Command();
+        string cookie = Cookie();
+        SetBusy(true);
+        SetStatus("正在恢复…");
+        bool ok = false;
+        string error = "";
+        try
+        {
+            (ok, error) = await Resolver.CloudTrashRestoreAsync(
+                command, _service, rows.Select(r => r.Id).ToList(), cookie, CancellationToken.None);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        if (!ok)
+        {
+            SetStatus("恢复失败：" + error, true);
+            return;
+        }
+        SetStatus($"已恢复 {rows.Count} 项");
+        await LoadAsync();
+    }
+
+    private async void Purge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_inTrash) return;
+        var rows = List.SelectedItems.OfType<CloudRow>().ToList();
+        if (rows.Count == 0) return;
+        if (!_canDelete)
+        {
+            SetStatus("这个网盘的彻底删除需要官方安全验证，请到网页版或 App 的回收站里操作", true);
+            return;
+        }
+        var dialog = new ConfirmDialog(
+            "彻底删除文件",
+            Loc.F("彻底删除选中的 {0} 项？", rows.Count),
+            rows.Select(r => r.Name),
+            "彻底删除后无法恢复，文件将从网盘永久移除。",
+            "彻底删除") { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        string command = Resolver.Command();
+        string cookie = Cookie();
+        SetBusy(true);
+        SetStatus("正在彻底删除…");
+        bool ok = false;
+        string error = "";
+        try
+        {
+            (ok, error) = await Resolver.CloudTrashDeleteAsync(
+                command, _service, rows.Select(r => r.Id).ToList(), cookie, CancellationToken.None);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        if (!ok)
+        {
+            SetStatus("彻底删除失败：" + error, true);
+            return;
+        }
+        SetStatus($"已彻底删除 {rows.Count} 项");
+        await LoadAsync();
+    }
+
+    private async void EmptyTrash_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_inTrash || _rows.Count == 0) return;
+        if (!_canDelete)
+        {
+            SetStatus("这个网盘清空回收站需要官方安全验证，请到网页版或 App 的回收站里操作", true);
+            return;
+        }
+        var dialog = new ConfirmDialog(
+            "清空回收站",
+            Loc.F("清空回收站里的 {0} 项？", _rows.Count),
+            _rows.Select(r => r.Name),
+            "清空后文件将被彻底删除，无法恢复。",
+            "清空回收站") { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        string command = Resolver.Command();
+        string cookie = Cookie();
+        SetBusy(true);
+        SetStatus("正在清空回收站…");
+        bool ok = false;
+        string error = "";
+        try
+        {
+            (ok, error) = await Resolver.CloudTrashEmptyAsync(command, _service, cookie, CancellationToken.None);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        if (!ok)
+        {
+            SetStatus("清空回收站失败：" + error, true);
+            return;
+        }
+        SetStatus("回收站已清空");
         await LoadAsync();
     }
 

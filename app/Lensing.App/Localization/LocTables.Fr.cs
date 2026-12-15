@@ -254,5 +254,16 @@ internal static partial class LocTables
         ["网页登录"] = "Connexion web",
         ["点「网页登录」在窗口里登录一次，或直接粘贴 Cookie；只存本机，用 DPAPI 加密。"] = "Cliquez sur « Connexion web » pour vous connecter une fois dans la fenêtre, ou collez un Cookie ; stocké uniquement sur cet appareil et chiffré avec DPAPI.",
         ["在下面的网页里完成登录；识别到登录态会自动保存并关闭窗口。登录态只存本机，用 DPAPI 加密。"] = "Connectez-vous sur la page ci-dessous ; dès que votre session est détectée, elle est enregistrée automatiquement et la fenêtre se ferme. La session est stockée uniquement sur cet appareil et chiffrée avec DPAPI.",
+        ["回收站"] = "Corbeille",
+        ["恢复所选"] = "Restaurer la sélection",
+        ["彻底删除"] = "Supprimer définitivement",
+        ["清空回收站"] = "Vider la corbeille",
+        ["删除时间"] = "Supprimé",
+        ["回收站是空的"] = "La corbeille est vide",
+        ["清空回收站里的 {0} 项？"] = "Vider les {0} élément(s) de la corbeille ?",
+        ["清空后文件将被彻底删除，无法恢复。"] = "Les fichiers seront définitivement supprimés et ne pourront pas être récupérés.",
+        ["彻底删除文件"] = "Supprimer définitivement les fichiers",
+        ["彻底删除选中的 {0} 项？"] = "Supprimer définitivement {0} élément(s) sélectionné(s) ?",
+        ["彻底删除后无法恢复，文件将从网盘永久移除。"] = "Une fois supprimés définitivement, ils ne pourront pas être récupérés et seront retirés du cloud.",
     };
 }

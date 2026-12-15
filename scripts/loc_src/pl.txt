@@ -242,3 +242,14 @@ Zostaną przeniesione do kosza w chmurze i można je przywrócić z odpowiednieg
 Logowanie w przeglądarce
 Kliknij „Logowanie w przeglądarce”, aby zalogować się raz w oknie, lub wklej Cookie; dane są przechowywane tylko na tym urządzeniu i szyfrowane za pomocą DPAPI.
 Zaloguj się na poniższej stronie; po wykryciu sesji zostanie ona automatycznie zapisana i okno się zamknie. Sesja jest przechowywana tylko na tym urządzeniu i szyfrowana za pomocą DPAPI.
+Kosz
+Przywróć zaznaczone
+Usuń bezpowrotnie
+Opróżnij kosz
+Usunięto
+Kosz jest pusty
+Opróżnić wszystkie elementy ({0}) w koszu?
+Pliki zostaną trwale usunięte i nie będzie można ich odzyskać.
+Trwale usuń pliki
+Trwale usunąć zaznaczone elementy ({0})?
+Po trwałym usunięciu nie będzie można ich odzyskać.

@@ -2,6 +2,29 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.11] - 2026-12-15
+
+**网盘文件窗口新增「回收站」：普通删除先移入网盘回收站，回收站里可恢复、彻底删除或清空。**
+
+### Added
+
+- 网盘文件窗口工具栏新增「回收站」切换按钮（垃圾桶图标，激活时浅蓝底蓝字）：切到回收站后路径栏显示「回收站」、表头改为「删除时间」、行项目灰显并带删除时间；底部按钮切换为「恢复所选」「彻底删除」「清空回收站」；空回收站显示「回收站是空的」。
+- 解析器协议新增回收站操作：`cloud_trash_caps`（返回各服务能否恢复/彻底删除）、`cloud_trash_list`（`CDIR`/`CFILE` 行，格式同目录列表）、`cloud_trash_restore`、`cloud_trash_delete`、`cloud_trash_empty`。六家网盘均可在 Lensing 里查看回收站并恢复；阿里云盘 / 115 / 迅雷 / 移动云盘 / 天翼云盘支持在应用内彻底删除与清空回收站；百度网盘彻底删除/清空需要百度安全验证，界面会提示到百度网盘网页版或 App 中操作。
+- 彻底删除与清空回收站使用应用内 Fluent `ConfirmDialog` 红色危险按钮二次确认；`ConfirmDialog` 同时把窗口标题同步为对话框标题（如「彻底删除文件 · Lensing」）。
+- 新增本地化 11 条（244→255）：回收站、恢复所选、彻底删除、清空回收站、删除时间、回收站是空的、清空回收站里的 {0} 项？、清空后文件将被彻底删除，无法恢复。、彻底删除文件、彻底删除选中的 {0} 项？、彻底删除后无法恢复，文件将从网盘永久移除。
+
+### Changed
+
+- 迅雷云盘「删除」改为 `PATCH /drive/v1/files/{id}/trash` 移入回收站（之前用的 `files:batchDelete` 是彻底删除，会跳过回收站）；迅雷验证码令牌改为按接口动作申请并在 meta 中携带真实 user_id（从 OAuth JWT 的 sub 读取），写操作（移入回收站/恢复/彻底删除）才能通过验证。
+- 迅雷云盘回收站列表用 `filters={"trashed":{"eq":true}}` 读取，显示移入回收站时间（`modified_time`，不是 10 天后的自动清理时间）；恢复用 `PATCH files/{id}/untrash`，彻底删除用 `POST files:batchDelete`。
+- 115 回收站：`rb` 列表、`rb/revert` 恢复、`rb/clean` 按 rid 彻底删除（无需账号密码）；阿里云盘：`v2/recyclebin/list`、`v2/recyclebin/restore`、`adrive/v4/batch` 的 `/file/delete` 彻底删除；移动云盘：`recyclebin/list`、`recyclebin/batchRestore`、`file/batchDelete`；天翼云盘：`open/file/listRecycleBinFilesV3.action` 列表，`RESTORE` / `CLEAR_RECYCLE` / `EMPTY_RECYCLE` 批量任务恢复、彻底删除与清空；百度网盘：`api/recycle/list` 列表、`api/recycle/restore`（`fidlist=[...]`）恢复。
+
+### Verified
+
+- 解析器端到端（临时测试文件夹，用后即删）：迅雷 / 阿里云盘 / 天翼云盘 / 115 各跑通 移入回收站 → 回收站列表 → 恢复 → 再移入 → 彻底删除 → 确认消失；六家 `cloud_trash_list` 均正常返回；百度彻底删除/清空返回「需要百度安全验证」提示。
+- 安装版 1.2.11 UIA + PrintWindow：阿里云盘回收站 3 项灰显列表、「删除时间」表头、选中后恢复/彻底删除按钮启用；「彻底删除文件」确认框（690×339）、确认后 3→2 项；恢复后 2→1 项并回到根目录；「清空回收站」确认框确认后 1→0 项并显示「回收站是空的」；切换迅雷云盘回收站（2 项，删除时间 2026-12-15 17:52）、恢复 2→1、彻底删除 1→0；「回收站」切换按钮经 UIA Toggle 触发（Checked/Unchecked 事件）。
+- CLI 54/54（重建 CLI 二进制带 1.2.11 版本号后，101.0s）；静默安装 1.2.11 exit=0，`/api/ping` 返回 1.2.11。
+
 ## [1.2.10] - 2026-12-15
 
 **网盘登录：每个网盘加「网页登录」按钮，登录后自动记录所需凭据并自动保存关闭。**

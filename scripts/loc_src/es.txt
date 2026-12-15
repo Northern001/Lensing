@@ -242,3 +242,14 @@ Se moverán a la papelera de la nube y podrán restaurarse desde el drive corres
 Inicio de sesión web
 Haz clic en «Inicio de sesión web» para iniciar sesión una vez en la ventana o pega una Cookie; se guarda solo en este dispositivo y se cifra con DPAPI.
 Inicia sesión en la página inferior; cuando se detecte tu sesión se guardará automáticamente y la ventana se cerrará. La sesión se guarda solo en este dispositivo y se cifra con DPAPI.
+Papelera de reciclaje
+Restaurar selección
+Eliminar definitivamente
+Vaciar papelera
+Eliminado
+La papelera está vacía
+¿Vaciar los {0} elemento(s) de la papelera?
+Los archivos se eliminarán definitivamente y no se podrán recuperar.
+Eliminar archivos definitivamente
+¿Eliminar definitivamente los {0} elemento(s) seleccionado(s)?
+Una vez eliminados definitivamente no se podrán recuperar y se quitarán de la nube.

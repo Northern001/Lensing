@@ -391,5 +391,16 @@ public static class Loc
         ["网页登录"] = "Web sign-in",
         ["点「网页登录」在窗口里登录一次，或直接粘贴 Cookie；只存本机，用 DPAPI 加密。"] = "Click \"Web sign-in\" to sign in once in the window, or paste a Cookie; stored only on this device and encrypted with DPAPI.",
         ["在下面的网页里完成登录；识别到登录态会自动保存并关闭窗口。登录态只存本机，用 DPAPI 加密。"] = "Sign in on the page below; when your session is detected it is saved automatically and the window closes. The session is stored only on this device and encrypted with DPAPI.",
+        ["回收站"] = "Recycle bin",
+        ["恢复所选"] = "Restore selected",
+        ["彻底删除"] = "Delete permanently",
+        ["清空回收站"] = "Empty recycle bin",
+        ["删除时间"] = "Deleted",
+        ["回收站是空的"] = "The recycle bin is empty",
+        ["清空回收站里的 {0} 项？"] = "Empty all {0} item(s) in the recycle bin?",
+        ["清空后文件将被彻底删除，无法恢复。"] = "The files will be permanently deleted and cannot be recovered.",
+        ["彻底删除文件"] = "Delete files permanently",
+        ["彻底删除选中的 {0} 项？"] = "Permanently delete {0} selected item(s)?",
+        ["彻底删除后无法恢复，文件将从网盘永久移除。"] = "They cannot be recovered once permanently deleted; the files will be removed from the cloud forever.",
     };
 }

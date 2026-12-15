@@ -242,3 +242,14 @@ Verranno spostati nel cestino del cloud e potranno essere ripristinati dal drive
 Accesso web
 Fai clic su «Accesso web» per accedere una volta nella finestra o incolla un Cookie; salvato solo su questo dispositivo e crittografato con DPAPI.
 Accedi alla pagina sottostante; quando la sessione viene rilevata, viene salvata automaticamente e la finestra si chiude. La sessione è salvata solo su questo dispositivo e crittografata con DPAPI.
+Cestino
+Ripristina selezionati
+Elimina definitivamente
+Svuota cestino
+Eliminato
+Il cestino è vuoto
+Svuotare tutti i {0} elemento/i nel cestino?
+I file verranno eliminati definitivamente e non potranno essere recuperati.
+Elimina definitivamente i file
+Eliminare definitivamente i {0} elemento/i selezionato/i?
+Dopo l'eliminazione definitiva non potranno essere recuperati e verranno rimossi dal cloud.

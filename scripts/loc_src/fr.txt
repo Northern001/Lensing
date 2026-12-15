@@ -242,3 +242,14 @@ Ils seront déplacés vers la corbeille du cloud et pourront être restaurés de
 Connexion web
 Cliquez sur « Connexion web » pour vous connecter une fois dans la fenêtre, ou collez un Cookie ; stocké uniquement sur cet appareil et chiffré avec DPAPI.
 Connectez-vous sur la page ci-dessous ; dès que votre session est détectée, elle est enregistrée automatiquement et la fenêtre se ferme. La session est stockée uniquement sur cet appareil et chiffrée avec DPAPI.
+Corbeille
+Restaurer la sélection
+Supprimer définitivement
+Vider la corbeille
+Supprimé
+La corbeille est vide
+Vider les {0} élément(s) de la corbeille ?
+Les fichiers seront définitivement supprimés et ne pourront pas être récupérés.
+Supprimer définitivement les fichiers
+Supprimer définitivement {0} élément(s) sélectionné(s) ?
+Une fois supprimés définitivement, ils ne pourront pas être récupérés et seront retirés du cloud.

@@ -10,6 +10,7 @@ public partial class ConfirmDialog : Wpf.Ui.Controls.FluentWindow
     {
         InitializeComponent();
         TitleBarControl.Title = Loc.T(title);
+        Title = Loc.T(title) + " · Lensing";
         HeadlineText.Text = headline;
         var list = items.ToList();
         var lines = list.Take(4).Select(x => "· " + x).ToList();

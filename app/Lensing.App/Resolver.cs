@@ -169,6 +169,25 @@ public static class Resolver
             ["userAgent"] = "Lensing/" + App.Version
         }, ct);
         if (error.Length > 0) return (false, error, new List<CloudEntry>());
+        return ParseCloudEntries(output);
+    }
+
+    public static async Task<(bool Ok, string Error, List<CloudEntry> Entries)> CloudTrashListAsync(
+        string command, string service, string cookie, CancellationToken ct)
+    {
+        var (output, error) = await RunRawAsync(command, new Dictionary<string, object?>
+        {
+            ["op"] = "cloud_trash_list",
+            ["service"] = service,
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, ct);
+        if (error.Length > 0) return (false, error, new List<CloudEntry>());
+        return ParseCloudEntries(output);
+    }
+
+    private static (bool Ok, string Error, List<CloudEntry> Entries) ParseCloudEntries(string output)
+    {
         var entries = new List<CloudEntry>();
         bool ok = false;
         foreach (var raw in output.Split('\n'))
@@ -204,17 +223,63 @@ public static class Resolver
         return (true, "", entries);
     }
 
-    public static async Task<(bool Ok, string Error)> CloudDeleteAsync(
-        string command, string service, IReadOnlyList<string> ids, string cookie, CancellationToken ct)
+    /// <summary>回收站能力：能否恢复、能否彻底删除/清空。</summary>
+    public static async Task<(bool Ok, string Error, bool CanRestore, bool CanDelete)> CloudTrashCapsAsync(
+        string command, string service, string cookie, CancellationToken ct)
     {
         var (output, error) = await RunRawAsync(command, new Dictionary<string, object?>
         {
-            ["op"] = "cloud_delete",
+            ["op"] = "cloud_trash_caps",
             ["service"] = service,
-            ["ids"] = ids.ToArray(),
             ["cookie"] = cookie,
             ["userAgent"] = "Lensing/" + App.Version
         }, ct);
+        if (error.Length > 0) return (false, error, false, false);
+        bool ok = false, canRestore = false, canDelete = false;
+        foreach (var raw in output.Split('\n'))
+        {
+            string line = TrimLine(raw);
+            if (line.StartsWith("ERROR", StringComparison.Ordinal))
+                return (false, TrimLine(line.Substring(5)), false, false);
+            if (line == "OK") { ok = true; continue; }
+            var fields = line.Split('\t');
+            if (fields.Length >= 3 && fields[0] == "CAPS")
+            {
+                canRestore = fields[1] == "1";
+                canDelete = fields[2] == "1";
+            }
+        }
+        return ok ? (true, "", canRestore, canDelete) : (false, "解析器没有返回 OK", false, false);
+    }
+
+    public static Task<(bool Ok, string Error)> CloudDeleteAsync(
+        string command, string service, IReadOnlyList<string> ids, string cookie, CancellationToken ct)
+        => CloudCommandAsync(command, service, "cloud_delete", ids, cookie, ct);
+
+    public static Task<(bool Ok, string Error)> CloudTrashRestoreAsync(
+        string command, string service, IReadOnlyList<string> ids, string cookie, CancellationToken ct)
+        => CloudCommandAsync(command, service, "cloud_trash_restore", ids, cookie, ct);
+
+    public static Task<(bool Ok, string Error)> CloudTrashDeleteAsync(
+        string command, string service, IReadOnlyList<string> ids, string cookie, CancellationToken ct)
+        => CloudCommandAsync(command, service, "cloud_trash_delete", ids, cookie, ct);
+
+    public static Task<(bool Ok, string Error)> CloudTrashEmptyAsync(
+        string command, string service, string cookie, CancellationToken ct)
+        => CloudCommandAsync(command, service, "cloud_trash_empty", null, cookie, ct);
+
+    private static async Task<(bool Ok, string Error)> CloudCommandAsync(
+        string command, string service, string op, IReadOnlyList<string>? ids, string cookie, CancellationToken ct)
+    {
+        var request = new Dictionary<string, object?>
+        {
+            ["op"] = op,
+            ["service"] = service,
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        };
+        if (ids != null) request["ids"] = ids.ToArray();
+        var (output, error) = await RunRawAsync(command, request, ct);
         if (error.Length > 0) return (false, error);
         foreach (var raw in output.Split('\n'))
         {

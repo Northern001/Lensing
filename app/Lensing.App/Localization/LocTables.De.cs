@@ -254,5 +254,16 @@ internal static partial class LocTables
         ["网页登录"] = "Web-Anmeldung",
         ["点「网页登录」在窗口里登录一次，或直接粘贴 Cookie；只存本机，用 DPAPI 加密。"] = "Klicken Sie auf „Web-Anmeldung“, um sich einmal im Fenster anzumelden, oder fügen Sie ein Cookie ein; nur auf diesem Gerät gespeichert und mit DPAPI verschlüsselt.",
         ["在下面的网页里完成登录；识别到登录态会自动保存并关闭窗口。登录态只存本机，用 DPAPI 加密。"] = "Melden Sie sich auf der untenstehenden Seite an; sobald Ihre Sitzung erkannt wird, wird sie automatisch gespeichert und das Fenster geschlossen. Die Sitzung wird nur auf diesem Gerät gespeichert und mit DPAPI verschlüsselt.",
+        ["回收站"] = "Papierkorb",
+        ["恢复所选"] = "Auswahl wiederherstellen",
+        ["彻底删除"] = "Endgültig löschen",
+        ["清空回收站"] = "Papierkorb leeren",
+        ["删除时间"] = "Gelöscht",
+        ["回收站是空的"] = "Der Papierkorb ist leer",
+        ["清空回收站里的 {0} 项？"] = "Alle {0} Element(e) im Papierkorb leeren?",
+        ["清空后文件将被彻底删除，无法恢复。"] = "Die Dateien werden endgültig gelöscht und können nicht wiederhergestellt werden.",
+        ["彻底删除文件"] = "Dateien endgültig löschen",
+        ["彻底删除选中的 {0} 项？"] = "{0} ausgewählte Element(e) endgültig löschen?",
+        ["彻底删除后无法恢复，文件将从网盘永久移除。"] = "Nach dem endgültigen Löschen können die Dateien nicht wiederhergestellt werden.",
     };
 }
