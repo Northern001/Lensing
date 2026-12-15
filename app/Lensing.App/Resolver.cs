@@ -145,7 +145,7 @@ public static class Resolver
         }
         try
         {
-            return (await ExecuteAsync(argv, input, ct, false), "");
+            return (await RunProcessAsync(argv, input, ct, false), "");
         }
         catch (ResolverException ex)
         {
@@ -353,7 +353,7 @@ public static class Resolver
         string output;
         try
         {
-            output = await ExecuteAsync(argv, input, ct, useProxy);
+            output = await RunProcessAsync(argv, input, ct, useProxy);
         }
         catch (ResolverException ex)
         {
@@ -367,6 +367,149 @@ public static class Resolver
 
         Parse(output, result);
         return result;
+    }
+
+    // ---- 常驻解析器进程：resolve.py --worker，省去每次请求重启 Python 的 0.2 秒 ----
+    private static readonly SemaphoreSlim WorkerGate = new(1, 1);
+    private static Process? _workerProcess;
+    private static StreamWriter? _workerInput;
+    private static StreamReader? _workerOutput;
+    private static string _workerKey = "";
+    private const string WorkerEndMarker = "@@LENSING-END@@";
+
+    static Resolver()
+    {
+        try { AppDomain.CurrentDomain.ProcessExit += (_, _) => KillWorker(); } catch { }
+    }
+
+    private static bool CanUseWorker(List<string> argv)
+    {
+        if (argv.Count < 2) return false;
+        string exe = Path.GetFileNameWithoutExtension(argv[0]).ToLowerInvariant();
+        if (exe != "py" && exe != "python" && exe != "python3" && exe != "pythonw") return false;
+        return argv[argv.Count - 1].EndsWith("resolve.py", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<string> RunProcessAsync(List<string> argv, string input, CancellationToken ct, bool useProxy)
+    {
+        string proxy = useProxy ? (App.Config.Proxy ?? "").Trim() : "";
+        if (proxy.Length == 0 && CanUseWorker(argv))
+        {
+            string? workerResult;
+            try
+            {
+                workerResult = await TryRunInWorkerAsync(argv, input, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                if (ct.IsCancellationRequested) throw new ResolverException("已取消");
+                workerResult = null;
+            }
+            if (workerResult != null) return workerResult;
+        }
+        return await ExecuteAsync(argv, input, ct, useProxy).ConfigureAwait(false);
+    }
+
+    private static async Task<string?> TryRunInWorkerAsync(List<string> argv, string input, CancellationToken ct)
+    {
+        string key = string.Join("\u0001", argv) + "\u0001" + App.AppDir;
+        await WorkerGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_workerProcess == null || _workerProcess.HasExited || _workerKey != key)
+                StartWorker(argv, key);
+            try
+            {
+                await _workerInput!.WriteLineAsync(input).ConfigureAwait(false);
+                await _workerInput.FlushAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                KillWorker();
+                return null;
+            }
+            var sb = new StringBuilder();
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(Timeout);
+            try
+            {
+                while (true)
+                {
+                    string? line = await _workerOutput!.ReadLineAsync(cts.Token).ConfigureAwait(false);
+                    if (line == null)
+                    {
+                        // 常驻进程中途退出：返回 null 让调用方回退到一次性进程再试一次。
+                        KillWorker();
+                        return null;
+                    }
+                    if (line == WorkerEndMarker) break;
+                    sb.Append(line).Append('\n');
+                    if (sb.Length > MaxOutputBytes)
+                    {
+                        KillWorker();
+                        throw new ResolverException("解析器输出过大（>4 MiB）");
+                    }
+                }
+                return sb.ToString();
+            }
+            catch (OperationCanceledException)
+            {
+                KillWorker();
+                if (ct.IsCancellationRequested) throw new ResolverException("已取消");
+                throw new ResolverException("解析器超时（120 秒）");
+            }
+        }
+        finally
+        {
+            WorkerGate.Release();
+        }
+    }
+
+    private static void StartWorker(List<string> argv, string key)
+    {
+        KillWorker();
+        var psi = new ProcessStartInfo
+        {
+            FileName = argv[0],
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+            StandardInputEncoding = new UTF8Encoding(false),
+            WorkingDirectory = App.AppDir
+        };
+        for (int i = 1; i < argv.Count; i++) psi.ArgumentList.Add(argv[i]);
+        psi.ArgumentList.Add("--worker");
+        Process? proc;
+        try
+        {
+            proc = Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            throw new ResolverException("解析器启动失败：" + ex.Message);
+        }
+        if (proc == null) throw new ResolverException("解析器启动失败");
+        _ = DrainAsync(proc);
+        _workerProcess = proc;
+        _workerInput = proc.StandardInput;
+        _workerOutput = proc.StandardOutput;
+        _workerKey = key;
+    }
+
+    private static void KillWorker()
+    {
+        var proc = _workerProcess;
+        _workerProcess = null;
+        _workerInput = null;
+        _workerOutput = null;
+        _workerKey = "";
+        if (proc == null) return;
+        try { if (!proc.HasExited) proc.Kill(true); } catch { }
+        try { proc.Dispose(); } catch { }
     }
 
     private static async Task<string> ExecuteAsync(List<string> argv, string input, CancellationToken ct, bool useProxy)

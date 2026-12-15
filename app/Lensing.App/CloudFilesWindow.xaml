@@ -373,6 +373,15 @@
                     <TextBlock x:Name="EmptyLabel" Text="此文件夹为空" FontSize="15" FontWeight="SemiBold"
                                Foreground="{StaticResource InkBrush}" HorizontalAlignment="Center" Margin="0,14,0,0" />
                 </StackPanel>
+
+                <StackPanel x:Name="LoadingPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Visibility="Collapsed" IsHitTestVisible="False">
+                    <ProgressBar x:Name="LoadingBar" Width="132" Height="4" IsIndeterminate="True"
+                                 Foreground="{StaticResource AccentBrush}" Background="#E8F1FB"
+                                 BorderThickness="0" />
+                    <TextBlock Text="正在读取…" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                               HorizontalAlignment="Center" Margin="0,10,0,0" />
+                </StackPanel>
             </Grid>
         </Border>
 
