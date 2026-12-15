@@ -2,6 +2,22 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.2] - 2026-12-15
+
+**网盘文件管理升级为统一窗口：一个界面切换六家网盘（阿里云盘 / 115 网盘 / 百度网盘 / 迅雷云盘 / 移动云盘 / 天翼云盘）。**
+
+### Added
+
+- 设置 → 连接 → 「网盘文件…」下拉框列出六家网盘，默认选中已登录的第一家，未登录的标注「未登录」；切换后自动回到根目录读取。六家统一支持目录浏览（多级文件夹）、多选文件「下载所选」（保留原名与扩展名）、多选文件/文件夹「删除所选」（二次确认后移入网盘回收站）。
+- 解析器 `cloud_list` / `cloud_delete` / `cloud_direct` 扩展到全部六家实现：阿里云盘（`adrive/v3/file/list`、`adrive/v2/file/get_download_url`、`v2/recyclebin/trash`，token 过期自动 refresh）；115 网盘（`webapi.115.com/files` 列表、`files/download?dl=1` → dl302 JSON + CDN cookie jar → Range 206、`rb/delete` 表单 `fid[n]`）；百度网盘（`api/list`、`api/filemetas`、`api/filemanager?opera=delete`，`bdstoken` 缓存）；移动云盘（`user-njs.yun.139.com/user/route/qryRoutePolicy` 取个人云 host、`/file/list`、`/file/getDownloadUrl`、`/recyclebin/batchTrash`，带 mcloud-sign）；天翼云盘（`open/file/listFiles.action`、`getFileDownloadUrl.action` + 302、`batch/createBatchTask.action` DELETE 任务并轮询 `checkBatchTask.action`）。
+- 需要附带元数据的文件使用不透明 id 令牌：天翼 `fileId|isFolder|name`、115 `fid|pickcode`、百度 `fsId|path`；窗口只透传，解析器在删除/下载时还原。天翼列表修正了文件夹 id 为 0 时被当作空值跳过的问题。
+
+### Verified
+
+- 六家 `cloud_list` 实测：阿里云盘根 0 项、115 根 1 文件夹（子目录 2 文件）、百度根 1 文件夹、迅雷根 61 项（18 文件夹 + 43 文件）、移动云盘根 2 文件夹、天翼根 8 项（6 文件夹 + 2 文件）。115 直链 Range 206（262 B `checklist.chk`）；天翼直链 Range 206（11,496,566 B `欢迎使用天翼云盘.pdf`）。
+- 删除接口用各网盘临时测试文件夹（`LensingTempTest115/TY/ALI/BD/139`）逐一验证：创建 → 列表确认 → 删除 → 列表确认消失，全部清理，未触碰用户原有文件；迅雷删除沿用 `files:batchDelete`。
+- CLI 54/54。
+
 ## [1.2.1] - 2026-12-15
 
 **迅雷网盘自动续期 + 网盘文件管理（查看 / 下载 / 删除）。**

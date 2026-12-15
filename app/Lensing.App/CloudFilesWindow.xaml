@@ -32,7 +32,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ComboBox x:Name="ServiceBox" Width="150" Height="32" VerticalAlignment="Center"
+            <ComboBox x:Name="ServiceBox" Width="190" Height="32" VerticalAlignment="Center"
                       SelectionChanged="Service_Changed" />
             <Button Grid.Column="1" x:Name="UpButton" Content="上一级"
                     Style="{StaticResource ToolButtonStyle}" Height="32" Padding="12,0"

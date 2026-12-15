@@ -21,7 +21,8 @@ public partial class CloudFilesWindow : Window
 {
     private readonly ObservableCollection<CloudRow> _rows = new();
     private readonly Stack<(string Id, string Name)> _stack = new();
-    private string _service = "xunlei";
+    private static readonly string[] SupportedServices = { "aliyun", "115", "baidu", "xunlei", "139", "tianyi" };
+    private string _service = "aliyun";
     private bool _ready;
     private bool _busy;
 
@@ -29,11 +30,34 @@ public partial class CloudFilesWindow : Window
     {
         InitializeComponent();
         List.ItemsSource = _rows;
-        ServiceBox.Items.Add(new ComboBoxItem { Content = "迅雷云盘", Tag = "xunlei" });
-        ServiceBox.SelectedIndex = 0;
+        ComboBoxItem? firstLogged = null;
+        ComboBoxItem? firstAny = null;
+        foreach (var key in SupportedServices)
+        {
+            string label = ServiceName(key);
+            bool loggedIn = App.Config.NetdiskCookies.TryGetValue(key, out var saved)
+                            && !string.IsNullOrWhiteSpace(saved);
+            var item = new ComboBoxItem
+            {
+                Content = loggedIn ? label : label + "（未登录）",
+                Tag = key
+            };
+            ServiceBox.Items.Add(item);
+            if (loggedIn && firstLogged == null) firstLogged = item;
+            if (firstAny == null) firstAny = item;
+        }
+        var pick = firstLogged ?? firstAny;
+        if (pick != null)
+        {
+            _service = (string)pick.Tag!;
+            ServiceBox.SelectedItem = pick;
+        }
         _stack.Push(("", "根目录"));
         Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
     }
+
+    private static string ServiceName(string key) =>
+        PanServices.All.FirstOrDefault(s => s.Key == key)?.Name ?? key;
 
     private string Cookie() =>
         App.Config.NetdiskCookies.TryGetValue(_service, out var c) ? c : "";
@@ -73,7 +97,7 @@ public partial class CloudFilesWindow : Window
         if (cookie.Length == 0)
         {
             _rows.Clear();
-            SetStatus("还没有登录迅雷云盘：请先在「管理网盘登录…」里登录。", true);
+            SetStatus("还没有登录" + ServiceName(_service) + "：请先在「管理网盘登录…」里登录。", true);
             SetBusy(false);
             return;
         }
