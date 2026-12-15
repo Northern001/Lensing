@@ -220,3 +220,5 @@ FILE 行に URL がありません
 http://127.0.0.1:7897 または socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py（空欄の場合はプログラムフォルダーの resolvers を自動検索）
 py -3 ...\\extractors\\ytdlp.py（空欄の場合は自動検索）
+クラウドドライブのファイル
+クラウドドライブのファイル · Lensing

@@ -25,13 +25,27 @@ public partial class CloudFilesWindow : Window
     private string _service = "aliyun";
     private bool _ready;
     private bool _busy;
+    private bool _rebuilding;
 
     public CloudFilesWindow()
     {
         InitializeComponent();
         List.ItemsSource = _rows;
+        PopulateServices();
+        _stack.Push(("", "根目录"));
+        Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
+    }
+
+    private static string ServiceName(string key) =>
+        PanServices.All.FirstOrDefault(s => s.Key == key)?.Name ?? key;
+
+    private void PopulateServices(string? selectKey = null)
+    {
+        _rebuilding = true;
+        ServiceBox.Items.Clear();
         ComboBoxItem? firstLogged = null;
         ComboBoxItem? firstAny = null;
+        ComboBoxItem? wanted = null;
         foreach (var key in SupportedServices)
         {
             string label = ServiceName(key);
@@ -45,19 +59,28 @@ public partial class CloudFilesWindow : Window
             ServiceBox.Items.Add(item);
             if (loggedIn && firstLogged == null) firstLogged = item;
             if (firstAny == null) firstAny = item;
+            if (string.Equals(key, selectKey, StringComparison.OrdinalIgnoreCase)) wanted = item;
         }
-        var pick = firstLogged ?? firstAny;
+        var pick = wanted ?? firstLogged ?? firstAny;
         if (pick != null)
         {
             _service = (string)pick.Tag!;
             ServiceBox.SelectedItem = pick;
         }
-        _stack.Push(("", "根目录"));
-        Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
+        _rebuilding = false;
     }
 
-    private static string ServiceName(string key) =>
-        PanServices.All.FirstOrDefault(s => s.Key == key)?.Name ?? key;
+    private async void Accounts_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new NetdiskAccountsWindow(App.Config.NetdiskCookies) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        App.Config.NetdiskCookies = new Dictionary<string, string>(dialog.Cookies, StringComparer.OrdinalIgnoreCase);
+        try { App.Config.Save(); } catch (Exception ex) { App.Log("accounts save: " + ex.Message); }
+        _stack.Clear();
+        _stack.Push(("", "根目录"));
+        PopulateServices(_service);
+        await LoadAsync();
+    }
 
     private string Cookie() =>
         App.Config.NetdiskCookies.TryGetValue(_service, out var c) ? c : "";
@@ -97,7 +120,7 @@ public partial class CloudFilesWindow : Window
         if (cookie.Length == 0)
         {
             _rows.Clear();
-            SetStatus("还没有登录" + ServiceName(_service) + "：请先在「管理网盘登录…」里登录。", true);
+            SetStatus("还没有登录" + ServiceName(_service) + "：请点右上角「管理网盘登录…」登录。", true);
             SetBusy(false);
             return;
         }
@@ -155,7 +178,7 @@ public partial class CloudFilesWindow : Window
 
     private async void Service_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!_ready) return;
+        if (!_ready || _rebuilding) return;
         if (ServiceBox.SelectedItem is ComboBoxItem item && item.Tag is string service)
         {
             if (service == _service) return;

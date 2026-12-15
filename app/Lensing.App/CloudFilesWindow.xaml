@@ -19,11 +19,21 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel>
-            <TextBlock Text="网盘文件" FontSize="22" FontWeight="SemiBold" Foreground="#1B1B1B" />
-            <TextBlock Text="查看已登录网盘里的文件，直接下载或删除（删除会移入网盘回收站）。"
-                       FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" TextWrapping="Wrap" />
-        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="网盘文件" FontSize="22" FontWeight="SemiBold" Foreground="#1B1B1B" />
+                <TextBlock Text="查看已登录网盘里的文件，直接下载或删除（删除会移入网盘回收站）。"
+                           FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" x:Name="AccountsButton" Content="管理网盘登录…"
+                    Style="{StaticResource ToolButtonStyle}" Height="32" Padding="12,0"
+                    VerticalAlignment="Top" Margin="12,2,0,0" Click="Accounts_Click"
+                    ToolTip="管理网盘登录…" />
+        </Grid>
 
         <Grid Grid.Row="1" Margin="0,14,0,10">
             <Grid.ColumnDefinitions>

@@ -232,5 +232,7 @@ internal static partial class LocTables
         ["http://127.0.0.1:7897 或 socks5://127.0.0.1:7890"] = "http://127.0.0.1:7897 ou socks5://127.0.0.1:7890",
         ["py -3 D:\\resolvers\\resolve.py（留空则自动查找程序目录的 resolvers）"] = "py -3 D:\\resolvers\\resolve.py (vazio: procura automaticamente a pasta resolvers)",
         ["py -3 ...\\extractors\\ytdlp.py（留空自动查找）"] = "py -3 ...\\extractors\\ytdlp.py (vazio: pesquisar automaticamente)",
+        ["网盘文件"] = "Arquivos na nuvem",
+        ["网盘文件 · Lensing"] = "Arquivos na nuvem · Lensing",
     };
 }

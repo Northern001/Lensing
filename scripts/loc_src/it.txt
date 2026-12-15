@@ -220,3 +220,5 @@ Accedi a {0}
 http://127.0.0.1:7897 o socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py (vuoto: cerca automaticamente la cartella resolvers)
 py -3 ...\\extractors\\ytdlp.py (vuoto: ricerca automatica)
+File cloud
+File cloud · Lensing

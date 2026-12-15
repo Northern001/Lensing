@@ -220,3 +220,5 @@ Zaloguj się do {0}
 http://127.0.0.1:7897 lub socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py (puste: automatyczne wyszukiwanie folderu resolvers)
 py -3 ...\\extractors\\ytdlp.py (puste: szukaj automatycznie)
+Pliki w chmurze
+Pliki w chmurze · Lensing

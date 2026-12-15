@@ -61,6 +61,7 @@
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
                             <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
@@ -101,8 +102,9 @@
                                     <Border.Effect>
                                         <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.14" Color="#000000" />
                                     </Border.Effect>
-                                    <ScrollViewer MaxHeight="452" VerticalScrollBarVisibility="Auto"
-                                                  HorizontalScrollBarVisibility="Disabled">
+                                    <ScrollViewer x:Name="LangListScroll" MaxHeight="452" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  PreviewMouseWheel="LangList_PreviewMouseWheel">
                                         <StackPanel IsItemsHost="True" Margin="2"
                                                     KeyboardNavigation.DirectionalNavigation="Contained" />
                                     </ScrollViewer>
@@ -234,14 +236,6 @@
                         <TextBlock Text="用于 YouTube / X 等签名站点；包装器把 yt-dlp 的输出转成 Lensing 的 FILE 协议。"
                                    Style="{StaticResource Hint}" />
 
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button x:Name="AccountsButton" Content="管理网盘登录…"
-                                    Style="{StaticResource ToolButtonStyle}" Height="32"
-                                    Click="Accounts_Click" />
-                            <Button x:Name="CloudFilesButton" Content="网盘文件…"
-                                    Style="{StaticResource ToolButtonStyle}" Height="32"
-                                    Margin="8,0,0,0" Click="CloudFiles_Click" />
-                        </StackPanel>
                     </StackPanel>
                 </Border>
 

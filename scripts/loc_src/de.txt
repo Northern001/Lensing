@@ -220,3 +220,5 @@ Bei {0} anmelden
 http://127.0.0.1:7897 oder socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py (leer: sucht automatisch im Ordner resolvers)
 py -3 ...\\extractors\\ytdlp.py (leer: automatisch suchen)
+Cloud-Dateien
+Cloud-Dateien · Lensing

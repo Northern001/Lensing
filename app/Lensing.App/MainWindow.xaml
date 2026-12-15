@@ -49,6 +49,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -63,19 +64,28 @@
                 </StackPanel>
             </Button>
 
-            <Button Grid.Column="1" x:Name="PauseAllButton" Style="{StaticResource ToolButtonStyle}"
+            <Button x:Name="NetdiskButton" Grid.Column="1" Style="{StaticResource ToolButtonStyle}" Click="Netdisk_Click"
+                    ToolTip="网盘文件" Height="36" Padding="12,0" Margin="8,0,0,0" Background="#F2F3F5">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons" FontSize="14" VerticalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Text="网盘文件" Margin="7,0,0,0" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+
+            <Button Grid.Column="2" x:Name="PauseAllButton" Style="{StaticResource ToolButtonStyle}"
                     Click="PauseAll_Click" ToolTip="全部暂停" Margin="8,0,0,0" Height="36" Width="36" Padding="0"
                     FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{StaticResource MutedBrush}">
                 <TextBlock Text="&#xE769;" />
             </Button>
 
-            <Button Grid.Column="2" x:Name="ResumeAllButton" Style="{StaticResource ToolButtonStyle}"
+            <Button Grid.Column="3" x:Name="ResumeAllButton" Style="{StaticResource ToolButtonStyle}"
                     Click="ResumeAll_Click" ToolTip="全部开始" Height="36" Width="36" Padding="0"
                     FontFamily="Segoe Fluent Icons" FontSize="14" Foreground="{StaticResource MutedBrush}">
                 <TextBlock Text="&#xE768;" />
             </Button>
 
-            <Border x:Name="SearchCard" Grid.Column="4" BorderThickness="1"
+            <Border x:Name="SearchCard" Grid.Column="5" BorderThickness="1"
                     CornerRadius="8" Height="36" Width="230" VerticalAlignment="Center">
                 <Border.Style>
                     <Style TargetType="Border">
@@ -109,7 +119,7 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Column="5" Background="#EFEFEF" CornerRadius="8" Padding="3" Margin="12,0,10,0"
+            <Border Grid.Column="6" Background="#EFEFEF" CornerRadius="8" Padding="3" Margin="12,0,10,0"
                     VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton x:Name="FilterAll" Style="{StaticResource SegmentStyle}" Content="全部" Tag="all"
@@ -121,7 +131,7 @@
                 </StackPanel>
             </Border>
 
-            <Button x:Name="SettingsButton" Grid.Column="6" Style="{StaticResource ToolButtonStyle}" Click="Settings_Click"
+            <Button x:Name="SettingsButton" Grid.Column="7" Style="{StaticResource ToolButtonStyle}" Click="Settings_Click"
                     ToolTip="设置" Height="36" Width="36" Padding="0" FontFamily="Segoe Fluent Icons" FontSize="15"
                     Foreground="{StaticResource MutedBrush}">
                 <TextBlock Text="&#xE713;" />

@@ -220,3 +220,5 @@ FILE 줄에 URL이 없습니다
 http://127.0.0.1:7897 또는 socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py(비워 두면 프로그램 폴더의 resolvers를 자동 검색)
 py -3 ...\\extractors\\ytdlp.py(비워 두면 자동 검색)
+클라우드 드라이브 파일
+클라우드 드라이브 파일 · Lensing

@@ -19,6 +19,8 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _smoother = new ScrollSmoother(Scroll, 48);
         _feel = new ScrollBarFeel(Scroll, _smoother);
+        Scroll.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(Scroll_ScrollChanged));
+        PreviewMouseWheel += Window_PreviewMouseWheel;
         Settings = settings;
         DirBox.Text = settings.Dir;
         ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();
@@ -69,16 +71,33 @@ public partial class SettingsWindow : Window
         TokenBox.Text = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
     }
 
-    private void Accounts_Click(object sender, RoutedEventArgs e)
+    private void Scroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        var dialog = new NetdiskAccountsWindow(Settings.NetdiskCookies) { Owner = this };
-        if (dialog.ShowDialog() == true) Settings.NetdiskCookies = dialog.Cookies;
+        // 弹层不会跟随 ScrollViewer 滚动；设置页滚动时直接收起语言下拉框，避免与控件错位。
+        if (e.VerticalChange != 0 && LangCombo.IsDropDownOpen)
+            LangCombo.IsDropDownOpen = false;
     }
 
-    private void CloudFiles_Click(object sender, RoutedEventArgs e)
+    private void LangList_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
     {
-        var dialog = new CloudFilesWindow { Owner = this };
-        dialog.ShowDialog();
+        ScrollLangList(e);
+    }
+
+    private void Window_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        // 弹层里的滚轮事件有时会穿透到后面的设置页；窗口级兜底，下拉打开时只滚语言列表并吃掉滚轮。
+        if (LangCombo.IsDropDownOpen)
+            ScrollLangList(e);
+    }
+
+    private void ScrollLangList(System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (LangCombo.Template?.FindName("LangListScroll", LangCombo) is ScrollViewer sv && sv.ScrollableHeight > 0)
+        {
+            double step = 68.0 * (e.Delta / 120.0);
+            sv.ScrollToVerticalOffset(Math.Clamp(sv.VerticalOffset - step, 0, sv.ScrollableHeight));
+        }
+        e.Handled = true;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

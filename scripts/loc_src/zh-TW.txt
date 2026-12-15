@@ -220,3 +220,5 @@ FILE 行缺少 URL
 http://127.0.0.1:7897 或 socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py（留空則自動尋找程式目錄的 resolvers）
 py -3 ...\\extractors\\ytdlp.py（留空自動尋找）
+雲端硬碟檔案
+雲端硬碟檔案 · Lensing

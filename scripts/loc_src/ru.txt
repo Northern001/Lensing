@@ -220,3 +220,5 @@ DASH (.mpd) сейчас поддерживается в CLI: lensing.exe <url>
 http://127.0.0.1:7897 или socks5://127.0.0.1:7890
 py -3 D:\\resolvers\\resolve.py (пусто: автоматический поиск папки resolvers)
 py -3 ...\\extractors\\ytdlp.py (пусто: искать автоматически)
+Файлы в облаке
+Файлы в облаке · Lensing

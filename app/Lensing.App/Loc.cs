@@ -369,5 +369,7 @@ public static class Loc
             "py -3 D:\\resolvers\\resolve.py (leave empty to search the resolvers folder next to the app)",
         ["py -3 ...\\extractors\\ytdlp.py（留空自动查找）"] =
             "py -3 ...\\extractors\\ytdlp.py (leave empty to search automatically)",
+        ["网盘文件"] = "Cloud files",
+        ["网盘文件 · Lensing"] = "Cloud files · Lensing",
     };
 }

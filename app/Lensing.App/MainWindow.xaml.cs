@@ -418,6 +418,12 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
     }
 
+    private void Netdisk_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new CloudFilesWindow { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SettingsWindow(App.Config.Clone()) { Owner = this };
