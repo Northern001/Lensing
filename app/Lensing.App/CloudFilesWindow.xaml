@@ -62,7 +62,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBox">
                         <Grid>
-                            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press"
+                            <ToggleButton x:Name="Toggle" Focusable="False" ClickMode="Press" Style="{x:Null}"
                                           HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                                 <ToggleButton.Template>
@@ -74,10 +74,9 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center"
-                                                                  HorizontalAlignment="Left"
-                                                                  Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
-                                                                  ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}" />
+                                                <TextBlock Grid.Column="0" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                           Text="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                           TextTrimming="CharacterEllipsis" />
                                                 <Path Grid.Column="1" Data="M 0 0 L 4 4 L 8 0"
                                                       Stroke="#6B6B6B" StrokeThickness="1.3"
                                                       Margin="0,1,12,0" VerticalAlignment="Center" />
