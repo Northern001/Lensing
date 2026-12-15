@@ -253,3 +253,4 @@ Pliki zostaną trwale usunięte i nie będzie można ich odzyskać.
 Trwale usuń pliki
 Trwale usunąć zaznaczone elementy ({0})?
 Po trwałym usunięciu nie będzie można ich odzyskać.
+Otwórz

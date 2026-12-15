@@ -253,3 +253,4 @@ Die Dateien werden endgültig gelöscht und können nicht wiederhergestellt werd
 Dateien endgültig löschen
 {0} ausgewählte Element(e) endgültig löschen?
 Nach dem endgültigen Löschen können die Dateien nicht wiederhergestellt werden.
+Öffnen

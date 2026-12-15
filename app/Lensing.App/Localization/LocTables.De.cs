@@ -265,5 +265,6 @@ internal static partial class LocTables
         ["彻底删除文件"] = "Dateien endgültig löschen",
         ["彻底删除选中的 {0} 项？"] = "{0} ausgewählte Element(e) endgültig löschen?",
         ["彻底删除后无法恢复，文件将从网盘永久移除。"] = "Nach dem endgültigen Löschen können die Dateien nicht wiederhergestellt werden.",
+        ["打开"] = "Öffnen",
     };
 }

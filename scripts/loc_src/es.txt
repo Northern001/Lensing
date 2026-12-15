@@ -253,3 +253,4 @@ Los archivos se eliminarán definitivamente y no se podrán recuperar.
 Eliminar archivos definitivamente
 ¿Eliminar definitivamente los {0} elemento(s) seleccionado(s)?
 Una vez eliminados definitivamente no se podrán recuperar y se quitarán de la nube.
+Abrir

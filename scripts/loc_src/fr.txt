@@ -253,3 +253,4 @@ Les fichiers seront définitivement supprimés et ne pourront pas être récupé
 Supprimer définitivement les fichiers
 Supprimer définitivement {0} élément(s) sélectionné(s) ?
 Une fois supprimés définitivement, ils ne pourront pas être récupérés et seront retirés du cloud.
+Ouvrir

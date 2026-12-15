@@ -253,3 +253,4 @@ I file verranno eliminati definitivamente e non potranno essere recuperati.
 Elimina definitivamente i file
 Eliminare definitivamente i {0} elemento/i selezionato/i?
 Dopo l'eliminazione definitiva non potranno essere recuperati e verranno rimossi dal cloud.
+Apri

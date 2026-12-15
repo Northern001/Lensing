@@ -344,26 +344,113 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         await LoadAsync(force: true);
     }
 
-    private async void List_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSelectionButtons();
+
+    /// <summary>双击文件夹进入：直接按鼠标下的那一行判断，不依赖 SelectedItem 是否已更新。</summary>
+    private async Task OpenFolderAsync(CloudRow row)
     {
-        if (_busy || _inTrash) return;
-        if (List.SelectedItem is CloudRow row && row.IsDir)
+        if (_busy || _inTrash || !row.IsDir) return;
+        _stack.Push((row.Id, row.Name));
+        await LoadAsync();
+    }
+
+    /// <summary>鼠标左键双击行内任意位置进入文件夹；鼠标中键点行：文件视图移入回收站，回收站视图确认后彻底删除。</summary>
+    private void List_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_busy || _loading) return;
+        var clicked = FindListRow(e.OriginalSource as DependencyObject)?.DataContext as CloudRow;
+        if (clicked == null) return;
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left && e.ClickCount == 2)
         {
-            _stack.Push((row.Id, row.Name));
-            await LoadAsync();
+            if (clicked.IsDir && !_inTrash)
+            {
+                e.Handled = true;
+                _ = OpenFolderAsync(clicked);
+            }
+            return;
+        }
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Middle)
+        {
+            e.Handled = true;
+            _ = MiddleDeleteAsync(clicked);
         }
     }
 
-    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSelectionButtons();
-
-    /// <summary>鼠标中键点在某一行上：文件视图直接移入回收站；回收站视图走确认框彻底删除。</summary>
-    private void List_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    /// <summary>右键点某一行时先选中它（多选状态下右键已选中的行则保留多选）。</summary>
+    private void List_PreviewMouseRightButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != System.Windows.Input.MouseButton.Middle) return;
-        if (_busy || _loading) return;
-        if (FindListRow(e.OriginalSource as DependencyObject)?.DataContext is not CloudRow row) return;
-        e.Handled = true;
-        _ = MiddleDeleteAsync(row);
+        var container = FindListRow(e.OriginalSource as DependencyObject);
+        if (container?.DataContext is not CloudRow) return;
+        if (!container.IsSelected)
+        {
+            List.SelectedItems.Clear();
+            container.IsSelected = true;
+        }
+    }
+
+    private void List_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        MenuOpen.Header = Loc.T("打开");
+        MenuDownload.Header = Loc.T("下载所选");
+        MenuDelete.Header = Loc.T("删除所选");
+        MenuRestore.Header = Loc.T("恢复所选");
+        MenuPurge.Header = Loc.T("彻底删除");
+        MenuEmpty.Header = Loc.T("清空回收站");
+        MenuRefresh.Header = Loc.T("刷新");
+        var rows = List.SelectedItems.OfType<CloudRow>().ToList();
+        bool idle = !_busy && !_loading;
+        if (_inTrash)
+        {
+            MenuOpen.Visibility = Visibility.Collapsed;
+            MenuDownload.Visibility = Visibility.Collapsed;
+            MenuDelete.Visibility = Visibility.Collapsed;
+            MenuRestore.Visibility = _canRestore ? Visibility.Visible : Visibility.Collapsed;
+            MenuRestore.IsEnabled = idle && _canRestore && rows.Count > 0;
+            MenuPurge.Visibility = _canDelete ? Visibility.Visible : Visibility.Collapsed;
+            MenuPurge.IsEnabled = idle && _canDelete && rows.Count > 0;
+            MenuEmpty.Visibility = _canDelete ? Visibility.Visible : Visibility.Collapsed;
+            MenuEmpty.IsEnabled = idle && _canDelete && _rows.Count > 0;
+        }
+        else
+        {
+            MenuOpen.Visibility = Visibility.Visible;
+            MenuOpen.IsEnabled = idle && rows.Any(r => r.IsDir);
+            MenuDownload.Visibility = Visibility.Visible;
+            MenuDownload.IsEnabled = idle && rows.Any(r => !r.IsDir);
+            MenuDelete.Visibility = Visibility.Visible;
+            MenuDelete.IsEnabled = idle && rows.Count > 0;
+            MenuRestore.Visibility = Visibility.Collapsed;
+            MenuPurge.Visibility = Visibility.Collapsed;
+            MenuEmpty.Visibility = Visibility.Collapsed;
+        }
+        MenuRefresh.IsEnabled = !_busy;
+    }
+
+    private async void MenuOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _inTrash) return;
+        var dir = List.SelectedItems.OfType<CloudRow>().FirstOrDefault(r => r.IsDir);
+        if (dir != null) await OpenFolderAsync(dir);
+    }
+
+    /// <summary>列表键盘操作：Enter 打开选中的文件夹，Backspace 返回上一级。</summary>
+    private async void List_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (_busy || _inTrash) return;
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            if (List.SelectedItem is CloudRow row && row.IsDir)
+            {
+                e.Handled = true;
+                await OpenFolderAsync(row);
+            }
+        }
+        else if (e.Key == System.Windows.Input.Key.Back && _stack.Count > 1)
+        {
+            e.Handled = true;
+            _stack.Pop();
+            await LoadAsync();
+        }
     }
 
     private static ListViewItem? FindListRow(DependencyObject? source)

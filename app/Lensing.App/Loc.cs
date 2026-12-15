@@ -402,5 +402,6 @@ public static class Loc
         ["彻底删除文件"] = "Delete files permanently",
         ["彻底删除选中的 {0} 项？"] = "Permanently delete {0} selected item(s)?",
         ["彻底删除后无法恢复，文件将从网盘永久移除。"] = "They cannot be recovered once permanently deleted; the files will be removed from the cloud forever.",
+        ["打开"] = "Open",
     };
 }

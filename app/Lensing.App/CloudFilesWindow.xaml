@@ -213,6 +213,51 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="RowMenuItemStyle" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="#2B2B2B" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" Margin="2,1">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="False" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#F2F2F2" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#B4B4B4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="RowMenuSeparatorStyle" TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="#EFEFEF" Margin="8,4" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="RowMenuStyle" TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="#FFFFFF" BorderBrush="#E0E0E0" BorderThickness="1"
+                                Padding="3" MinWidth="150">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </ui:FluentWindow.Resources>
 
     <Grid>
@@ -314,14 +359,29 @@
                 <ListView x:Name="List" Grid.Row="1" BorderThickness="0" Background="Transparent"
                           Padding="0,2,0,8" FocusVisualStyle="{x:Null}"
                           ItemContainerStyle="{StaticResource CloudRowStyle}"
-                          SelectionMode="Extended" MouseDoubleClick="List_MouseDoubleClick"
+                          SelectionMode="Extended"
                           PreviewMouseDown="List_PreviewMouseDown"
+                          PreviewMouseRightButtonDown="List_PreviewMouseRightButtonDown"
+                          ContextMenuOpening="List_ContextMenuOpening"
+                          KeyDown="List_KeyDown"
                           SelectionChanged="List_SelectionChanged"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           ScrollViewer.VerticalScrollBarVisibility="Auto">
                     <ListView.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBarStyle}" />
                     </ListView.Resources>
+                    <ListView.ContextMenu>
+                        <ContextMenu x:Name="RowMenu" Style="{StaticResource RowMenuStyle}">
+                            <MenuItem x:Name="MenuOpen" Style="{StaticResource RowMenuItemStyle}" Click="MenuOpen_Click" />
+                            <MenuItem x:Name="MenuDownload" Style="{StaticResource RowMenuItemStyle}" Click="Download_Click" />
+                            <MenuItem x:Name="MenuDelete" Style="{StaticResource RowMenuItemStyle}" Click="Delete_Click" />
+                            <MenuItem x:Name="MenuRestore" Style="{StaticResource RowMenuItemStyle}" Click="Restore_Click" />
+                            <MenuItem x:Name="MenuPurge" Style="{StaticResource RowMenuItemStyle}" Click="Purge_Click" />
+                            <MenuItem x:Name="MenuEmpty" Style="{StaticResource RowMenuItemStyle}" Click="EmptyTrash_Click" />
+                            <Separator x:Name="MenuSeparator" Style="{StaticResource RowMenuSeparatorStyle}" />
+                            <MenuItem x:Name="MenuRefresh" Style="{StaticResource RowMenuItemStyle}" Click="Refresh_Click" />
+                        </ContextMenu>
+                    </ListView.ContextMenu>
                     <ListView.ItemTemplate>
                         <DataTemplate>
                             <Grid Height="46" Margin="18,0,18,0">
