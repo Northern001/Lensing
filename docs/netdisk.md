@@ -58,7 +58,7 @@ GET /api/resolve?url=<分享链接>&cookie=...&password=...
 - Cookie 三种给法：GUI 高级选项（推荐，随任务 DPAPI 保存）、CLI `--cookie`、`resolvers/cookies.json` 或 `LENSING_RESOLVER_COOKIES` 指向的 JSON（`{"pan.quark.cn": "...", "drive.uc.cn": "..."}`，也认 `"quark"`/`"uc"` 两个键）。
 - Cookie 等同账号密码：不要提交仓库、不要贴聊天/截图；接口和签名会变，解析器坏了就更新 `resolve.py`。
 
-当前解析器接入状态（2026-12-15）：**夸克 / UC / 123 云盘 / 阿里云盘 / 115 网盘 / 迅雷云盘 / 移动云盘 / 天翼云盘 / 蓝奏云可用**，百度网盘列表已验、直链待登录实测。除蓝奏云公开分享完全不需要登录外，其余网盘的下载直链需要你自己的登录态（登录可在应用内完成并记住）。阿里云盘网页已经不再直接返回分享文件的下载直链：Lensing 会在你勾选文件后把它转存到你的云盘、换出 CDN 直链再下载，下载完成自动删除转存副本；阿里云 `access_token` 只有约 2 小时有效期，解析器会保留登录 JSON 里的 `refresh_token` 并自动换新（无需重新登录），只有刷新令牌本身过期/被撤销时才需要再登录 alipan.com。115 网盘用网页版 `share/snap` 递归列目录、`share/downurl` 换直链；小文件可直接下载，大文件可能要求账号云盘有足够空间。迅雷云盘分享用 `api-pan.xunlei.com/drive/v1/share` 递归列目录（本地生成短期验证码令牌）；分享内直接给直链的文件可匿名换直链，zip/rar/7z 等压缩包在应用内登录后自动转存、按需改名并向 `files/{id}` 取直链，下载完成清理转存副本。移动云盘分享用 AES 加密的匿名 `getOutLinkInfoV6` 递归列目录（`caLst` 文件夹 + `coLst` 文件/嵌套文件夹，支持提取码与分页）；直链 `dlFromOutLinkV3` 需要登录 Cookie 中的 `authorization`（或 `Os_SSo_Sid`+`RMKEY`）并带 `mcloud-sign`，应用内登录改用移动版登录页并合并 `mail.10086.cn` 与 `yun.139.com` 的 Cookie。天翼云盘分享用匿名 `getShareInfoByCodeV2.action` 读分享信息（需要提取码时先用 `checkAccessCode.action` 换 `shareId`），`listShareDir.action` 递归列目录（文件夹/文件、100 条/页）；直链用登录 Cookie 调 `getFileDownloadUrl.action`（`fileId`+`shareId`+`dt=1`）拿 `fileDownloadUrl`，再跟随 302 到 CDN。天翼云盘登录态绑定 IP，解析器对天翼接口优先直连（绕过系统代理），遇到 IP 校验失败再退回系统代理；应用内登录保存 `cloud.189.cn` 的 `COOKIE_LOGIN_USER` / `JSESSIONID` 等 Cookie。蓝奏云分享页（`/<id>`）可能先返回 `acw_sc__v2` JS 挑战，解析器在本地用置换 + XOR 算出 Cookie 后重试；单文件从页内 `/fn?...` iframe 取 `wp_sign`/`ajaxdata`，POST `ajaxfiles.php` 换 `dom`/`url`，再通过下载节点的 `acw_sc__v2` 挑战并跟随 302 取最终 CDN 直链；带提取码的单文件走 `apifile2.woozooo.com/ajaxfile.php`；文件夹（`/b...`）走 `filemoreajax.php` 分页（50 条/页，支持提取码），逐个文件按单文件流程换直链。蓝奏云不需要登录，应用里也不会弹蓝奏登录框（公开分享免登录）。
+当前解析器接入状态（2026-12-15）：**十家网盘（夸克 / UC / 123 云盘 / 阿里云盘 / 115 网盘 / 百度网盘 / 迅雷云盘 / 移动云盘 / 天翼云盘 / 蓝奏云）解析器均已接入并实测**。除蓝奏云公开分享完全不需要登录外，其余网盘的下载直链需要你自己的登录态（登录可在应用内完成并记住）。阿里云盘网页已经不再直接返回分享文件的下载直链：Lensing 会在你勾选文件后把它转存到你的云盘、换出 CDN 直链再下载，下载完成自动删除转存副本；阿里云 `access_token` 只有约 2 小时有效期，解析器会保留登录 JSON 里的 `refresh_token` 并自动换新（无需重新登录），只有刷新令牌本身过期/被撤销时才需要再登录 alipan.com。115 网盘用网页版 `share/snap` 递归列目录、`share/downurl` 换直链；小文件可直接下载，大文件可能要求账号云盘有足够空间。迅雷云盘分享用 `api-pan.xunlei.com/drive/v1/share` 递归列目录（本地生成短期验证码令牌）；分享内直接给直链的文件可匿名换直链，zip/rar/7z 等压缩包在应用内登录后自动转存、按需改名并向 `files/{id}` 取直链，下载完成清理转存副本。移动云盘分享用 AES 加密的匿名 `getOutLinkInfoV6` 递归列目录（`caLst` 文件夹 + `coLst` 文件/嵌套文件夹，支持提取码与分页）；直链 `dlFromOutLinkV3` 需要登录 Cookie 中的 `authorization`（或 `Os_SSo_Sid`+`RMKEY`）并带 `mcloud-sign`，应用内登录改用移动版登录页并合并 `mail.10086.cn` 与 `yun.139.com` 的 Cookie。天翼云盘分享用匿名 `getShareInfoByCodeV2.action` 读分享信息（需要提取码时先用 `checkAccessCode.action` 换 `shareId`），`listShareDir.action` 递归列目录（文件夹/文件、100 条/页）；直链用登录 Cookie 调 `getFileDownloadUrl.action`（`fileId`+`shareId`+`dt=1`）拿 `fileDownloadUrl`，再跟随 302 到 CDN。天翼云盘登录态绑定 IP，解析器对天翼接口优先直连（绕过系统代理），遇到 IP 校验失败再退回系统代理；应用内登录保存 `cloud.189.cn` 的 `COOKIE_LOGIN_USER` / `JSESSIONID` 等 Cookie。蓝奏云分享页（`/<id>`）可能先返回 `acw_sc__v2` JS 挑战，解析器在本地用置换 + XOR 算出 Cookie 后重试；单文件从页内 `/fn?...` iframe 取 `wp_sign`/`ajaxdata`，POST `ajaxfiles.php` 换 `dom`/`url`，再通过下载节点的 `acw_sc__v2` 挑战并跟随 302 取最终 CDN 直链；带提取码的单文件走 `apifile2.woozooo.com/ajaxfile.php`；文件夹（`/b...`）走 `filemoreajax.php` 分页（50 条/页，支持提取码），逐个文件按单文件流程换直链。蓝奏云不需要登录，应用里也不会弹蓝奏登录框（公开分享免登录）。百度网盘分享页（2026-12 版）从 `locals-data`/`yunData` 取 `shareid`/`share_uk`/`loginstate`/`file_list`，目录走 `/share/list`（根 `root=1`，子目录 `dir=<path>`）；带提取码的分享即使已登录也要先 `share/verify` 拿 `BDCLND`；直链用 `share/tplconfig` 取 `sign`/`timestamp`、页面内联脚本取 `jsToken`、`BDCLND` 得 `sekey`，`POST /api/sharedownload` 换 `d.pcs.baidu.com` 直链；百度对大文件/网页下载额度有限制（页面提示“下载内容超限，请使用百度网盘客户端下载”），遇到时解析器会如实提示。登录库/应用内登录/浏览器扩展同步登录态均只存本机 DPAPI。
 
 ## 插件协议 v1
 
@@ -115,9 +115,9 @@ NOTE	可选说明
 
 ## 接下来还缺的（按优先级）
 
-1. **百度网盘直链登录验证**：十家解析器的分享列表都已接入；百度列表匿名已验，直链仍需登录后实测（其余九家已实测）。
-2. **文件夹层级**：协议 v1 只有文件名，没有目录字段；要保留网盘文件夹结构需要给协议加字段。
-3. **扩展侧解析**：扩展目前只投递直链；可以在网页媒体旁边识别网盘分享页，转给 `/api/resolve`。
+1. **文件夹层级**：协议 v1 只有文件名，没有目录字段；要保留网盘文件夹结构需要给协议加字段。
+2. **扩展侧解析**：扩展目前只投递直链；可以在网页媒体旁边识别网盘分享页，转给 `/api/resolve`。
+3. **百度网盘大文件**：网页端对非会员/大文件有下载大小或额度限制（提示“下载内容超限，请使用百度网盘客户端下载”），解析器会明确提示；这是百度本身的限制。
 
 这些都可以在 resolver 协议不变的前提下逐步加。
 

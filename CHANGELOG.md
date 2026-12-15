@@ -11,6 +11,7 @@
 - 私有解析器接入移动云盘：AES 匿名列目录/子目录/提取码/分页；登录后带 `mcloud-sign` 换直链；应用内登录改用移动版登录页并合并 `mail.10086.cn`/`yun.139.com` Cookie。
 - 私有解析器接入天翼云盘：匿名 `getShareInfoByCodeV2` 读取分享信息、`checkAccessCode` 校验提取码并取 `shareId`、`listShareDir` 递归列目录（100 条/页）；登录 Cookie 调用 `getFileDownloadUrl.action` 拿 `fileDownloadUrl` 并跟随 302 到 CDN 直链；天翼接口优先直连（绕过系统代理），IP 校验失败时退回系统代理。
 - 私有解析器接入蓝奏云：分享页 iframe → `ajaxfiles.php` 换直链 / 带提取码单文件走 `ajaxfile.php` / 文件夹走 `filemoreajax.php` 分页（50 条/页）；本地解 `acw_sc__v2` JS 挑战并取最终 CDN 直链；公开分享免登录。
+- 私有解析器接入百度网盘直链：2026 版分享页登录后带提取码仍需先 `share/verify`（`BDCLND`），再用 `share/tplconfig` 取 `sign`/`timestamp`、页面内联脚本取 `jsToken`、`BDCLND` 得 `sekey`，`POST /api/sharedownload` 换 `d.pcs.baidu.com` 直链；登录后 `uk` 是登录者、必须用 `share_uk`。实测 31 个文件的公开分享、507,364 B pptx 在安装版下载完成；超限大文件返回明确提示。
 - 新建下载不再为蓝奏云强制登录（公开分享免登录）；天翼云盘应用内登录页改为直接打开 `https://cloud.189.cn/web/login.html`。
 - 修复：Windows 系统代理（如 Clash）在 Lensing 启动之后才开启/切换/关闭时，下载引擎仍按进程启动时缓存的设置直连，导致 YouTube 等需要代理的链接报「无法获取链接（连接超时）」；现在每次创建下载/探测连接都会重新读取系统代理（注册表 `ProxyEnable`/`ProxyServer`）与常见代理环境变量。
 - 扩展悬浮「Lensing」按钮：YouTube/X/Instagram/TikTok 等提取站点优先走 yt-dlp 外部提取（音视频合并、不会拿过期且绑定代理出口 IP 的无声音视频轨），提取失败才回退页面嗅探。
