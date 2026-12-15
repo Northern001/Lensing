@@ -323,6 +323,7 @@ public class TaskItem : INotifyPropertyChanged
     public List<string> Headers { get; set; } = new();
     public bool IsApi { get; set; }
     public bool ViaExtractor { get; set; }
+    public bool ExplicitName { get; set; }
     public int ApiId { get; set; }
     public int Pid { get; set; }
     public bool PauseRequested { get; set; }

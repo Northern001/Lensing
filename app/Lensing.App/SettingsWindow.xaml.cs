@@ -75,6 +75,12 @@ public partial class SettingsWindow : Window
         if (dialog.ShowDialog() == true) Settings.NetdiskCookies = dialog.Cookies;
     }
 
+    private void CloudFiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new CloudFilesWindow { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         ErrorText.Visibility = Visibility.Collapsed;

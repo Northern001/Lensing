@@ -615,6 +615,27 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: "no login state" });
           return;
         }
+        if (msg.service === "xunlei") {
+          const cookie = msg.url ? await cookieHeaderFor(msg.url) : "";
+          let auth = "";
+          let refresh = "";
+          if (value.startsWith("{")) {
+            try {
+              const j = JSON.parse(value);
+              auth = j.authorization || "";
+              refresh = j.refresh_token || "";
+            } catch (e) {}
+          }
+          if (auth) {
+            value = JSON.stringify({
+              cookie: cookie || "",
+              authorization: auth,
+              refresh_token: refresh,
+            });
+          } else if (cookie) {
+            value = cookie;
+          }
+        }
         const res = await fetch(await apiUrl("/api/netdisk-login", [
           ["service", msg.service],
           ["value", value],

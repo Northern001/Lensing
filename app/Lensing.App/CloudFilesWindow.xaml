@@ -1,0 +1,99 @@
+<Window x:Class="Lensing.App.CloudFilesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="网盘文件 · Lensing"
+        Width="780" Height="640"
+        MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="#F7F7F7"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"
+        FontSize="13"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <Grid Margin="24,18,24,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="网盘文件" FontSize="22" FontWeight="SemiBold" Foreground="#1B1B1B" />
+            <TextBlock Text="查看已登录网盘里的文件，直接下载或删除（删除会移入网盘回收站）。"
+                       FontSize="12" Foreground="#6B6B6B" Margin="0,6,0,0" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,14,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="ServiceBox" Width="150" Height="32" VerticalAlignment="Center"
+                      SelectionChanged="Service_Changed" />
+            <Button Grid.Column="1" x:Name="UpButton" Content="上一级"
+                    Style="{StaticResource ToolButtonStyle}" Height="32" Padding="12,0"
+                    Margin="10,0,0,0" Click="Up_Click" />
+            <TextBlock Grid.Column="2" x:Name="PathText" Text="根目录"
+                       VerticalAlignment="Center" Margin="12,0,8,0" Foreground="#4A4A4A"
+                       FontSize="12" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="3" x:Name="RefreshButton" Content="刷新"
+                    Style="{StaticResource ToolButtonStyle}" Height="32" Padding="12,0"
+                    Click="Refresh_Click" />
+        </Grid>
+
+        <Border Grid.Row="2" Background="White" BorderBrush="#E8E8E8" BorderThickness="1" CornerRadius="10">
+            <ListView x:Name="List" BorderThickness="0" Background="Transparent"
+                      SelectionMode="Extended" MouseDoubleClick="List_MouseDoubleClick"
+                      SelectionChanged="List_SelectionChanged"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.View>
+                    <GridView>
+                        <GridViewColumn Header="名称" Width="400">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Icon}"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="14" Foreground="#5B6B82"
+                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="340" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="大小" Width="100" DisplayMemberBinding="{Binding SizeText}" />
+                        <GridViewColumn Header="修改时间" Width="190" DisplayMemberBinding="{Binding ModifiedText}" />
+                    </GridView>
+                </ListView.View>
+            </ListView>
+        </Border>
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="12"
+                       Foreground="#6B6B6B" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+            <Button Grid.Column="1" x:Name="DeleteButton" Content="删除所选"
+                    Style="{StaticResource ToolButtonStyle}" Height="36" Padding="14,0"
+                    Margin="0,0,8,0" IsEnabled="False" Click="Delete_Click" />
+            <Button Grid.Column="2" x:Name="DownloadButton" Content="下载所选"
+                    Style="{StaticResource ToolButtonStyle}" Height="36" Padding="14,0"
+                    Margin="0,0,8,0" IsEnabled="False" Click="Download_Click" />
+            <Button Grid.Column="3" Content="关闭" Style="{StaticResource ToolButtonStyle}"
+                    Height="36" Padding="16,0" Margin="0,0,8,0" Click="Close_Click" />
+            <Button Grid.Column="4" x:Name="RefreshBottomButton" Content="刷新"
+                    Style="{StaticResource PrimaryButtonStyle}" Height="36" Padding="18,0"
+                    Click="Refresh_Click" />
+        </Grid>
+    </Grid>
+</Window>

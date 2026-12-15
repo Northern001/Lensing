@@ -27,6 +27,7 @@ public sealed class TaskRequest
     public bool Force { get; set; }
     public bool IsApi { get; set; }
     public bool ViaExtractor { get; set; }
+    public bool ExplicitName { get; set; }
     public bool Start { get; set; } = true;
 }
 
@@ -139,6 +140,7 @@ public sealed class DownloadManager
             Mirrors = new List<string>(r.Mirrors),
             IsApi = r.IsApi,
             ViaExtractor = r.ViaExtractor,
+            ExplicitName = r.ExplicitName,
             State = r.Start ? TaskState.Queued : TaskState.Paused,
             Message = ""
         };
@@ -508,7 +510,7 @@ public sealed class DownloadManager
     {
         string outputPath = task.OutputPath;
         if (string.IsNullOrWhiteSpace(outputPath) &&
-            (task.ViaExtractor || !string.IsNullOrWhiteSpace(task.ResolveUrl)) &&
+            (task.ViaExtractor || task.ExplicitName || !string.IsNullOrWhiteSpace(task.ResolveUrl)) &&
             !string.IsNullOrWhiteSpace(task.Name))
         {
             string dir = string.IsNullOrWhiteSpace(task.Dir) ? Settings.DefaultDownloadDir() : task.Dir;

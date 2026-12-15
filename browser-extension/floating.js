@@ -45,9 +45,27 @@
       } catch (e) {
         token = "";
       }
+    } else if (service === "xunlei") {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith("credentials_")) continue;
+          const v = JSON.parse(localStorage.getItem(k) || "{}");
+          if (v && v.access_token) {
+            token = JSON.stringify({
+              authorization: (v.token_type || "Bearer") + " " + v.access_token,
+              refresh_token: v.refresh_token || "",
+            });
+            break;
+          }
+        }
+      } catch (e) {
+        token = "";
+      }
     }
     const key = "tg-login-" + service;
-    const marker = token || "cookie";
+    // 每 10 分钟（或令牌变化时）重新同步一次，登录态续期后能尽快写回登录库。
+    const marker = (token || "cookie") + ":" + Math.floor(Date.now() / 600000);
     try {
       if (sessionStorage.getItem(key) === marker) return;
       sessionStorage.setItem(key, marker);
@@ -65,6 +83,10 @@
 
   setTimeout(syncLogin, 1800);
   setTimeout(syncLogin, 7000);
+  setInterval(syncLogin, 30000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) syncLogin();
+  });
 
   const MIN_W = 200;
   const MIN_H = 100;

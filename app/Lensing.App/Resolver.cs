@@ -30,6 +30,15 @@ public sealed class ResolveResult
     public List<ResolvedFile> Files { get; } = new();
 }
 
+public sealed class CloudEntry
+{
+    public bool IsDir { get; set; }
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public long Size { get; set; }
+    public string Modified { get; set; } = "";
+}
+
 /// <summary>
 /// Runs an external netdisk resolver plugin (protocol v1): the plugin gets a
 /// JSON input file path as its only argument and prints OK / UNHANDLED / ERROR
@@ -108,6 +117,123 @@ public static class Resolver
             ["pending"] = pending,
             ["cleanup"] = cleanup,
             ["name"] = fileName,
+            ["size"] = size,
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, ct, false);
+    }
+
+    /// <summary>云盘文件管理：列目录 / 删除 / 取直链（由解析器 op=cloud_* 实现）。</summary>
+    private static async Task<(string Output, string Error)> RunRawAsync(string command, object request, CancellationToken ct)
+    {
+        string cmd = (command ?? "").Trim();
+        if (cmd.Length == 0) return ("", "未配置网盘解析器");
+        var argv = SplitCommandLine(cmd);
+        if (argv.Count == 0 || string.IsNullOrWhiteSpace(argv[0])) return ("", "解析器命令为空");
+        string input = Path.Combine(Path.GetTempPath(),
+            "Lensing-resolve-" + Environment.ProcessId + "-" +
+            DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".json");
+        try
+        {
+            string payload = JsonSerializer.Serialize(request,
+                new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(input, payload, new UTF8Encoding(false));
+        }
+        catch (Exception ex)
+        {
+            return ("", "无法写入解析器输入文件：" + ex.Message);
+        }
+        try
+        {
+            return (await ExecuteAsync(argv, input, ct, false), "");
+        }
+        catch (ResolverException ex)
+        {
+            return ("", ex.Message);
+        }
+        finally
+        {
+            try { File.Delete(input); } catch { }
+        }
+    }
+
+    public static async Task<(bool Ok, string Error, List<CloudEntry> Entries)> CloudListAsync(
+        string command, string service, string parent, string cookie, CancellationToken ct)
+    {
+        var (output, error) = await RunRawAsync(command, new Dictionary<string, object?>
+        {
+            ["op"] = "cloud_list",
+            ["service"] = service,
+            ["parent"] = parent,
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, ct);
+        if (error.Length > 0) return (false, error, new List<CloudEntry>());
+        var entries = new List<CloudEntry>();
+        bool ok = false;
+        foreach (var raw in output.Split('\n'))
+        {
+            string line = TrimLine(raw);
+            if (line.Length == 0) continue;
+            var fields = line.Split('\t');
+            if (fields.Length == 0) continue;
+            if (fields[0] == "OK") { ok = true; continue; }
+            if (fields[0].StartsWith("ERROR", StringComparison.Ordinal))
+                return (false, TrimLine(line.Substring(5)), entries);
+            if (fields[0] == "CDIR" && fields.Length >= 3)
+            {
+                entries.Add(new CloudEntry
+                {
+                    IsDir = true, Id = fields[1], Name = fields[2],
+                    Modified = fields.Length > 3 ? fields[3] : ""
+                });
+            }
+            else if (fields[0] == "CFILE" && fields.Length >= 3)
+            {
+                long size = 0;
+                if (fields.Length > 3)
+                    long.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out size);
+                entries.Add(new CloudEntry
+                {
+                    IsDir = false, Id = fields[1], Name = fields[2], Size = size,
+                    Modified = fields.Length > 4 ? fields[4] : ""
+                });
+            }
+        }
+        if (!ok) return (false, "解析器没有返回 OK", entries);
+        return (true, "", entries);
+    }
+
+    public static async Task<(bool Ok, string Error)> CloudDeleteAsync(
+        string command, string service, IReadOnlyList<string> ids, string cookie, CancellationToken ct)
+    {
+        var (output, error) = await RunRawAsync(command, new Dictionary<string, object?>
+        {
+            ["op"] = "cloud_delete",
+            ["service"] = service,
+            ["ids"] = ids.ToArray(),
+            ["cookie"] = cookie,
+            ["userAgent"] = "Lensing/" + App.Version
+        }, ct);
+        if (error.Length > 0) return (false, error);
+        foreach (var raw in output.Split('\n'))
+        {
+            string line = TrimLine(raw);
+            if (line.StartsWith("ERROR", StringComparison.Ordinal))
+                return (false, TrimLine(line.Substring(5)));
+        }
+        return output.Contains("OK", StringComparison.Ordinal) ? (true, "") : (false, "解析器没有返回 OK");
+    }
+
+    public static Task<ResolveResult> CloudDirectAsync(string command, string service, string id,
+        string name, long size, string cookie, CancellationToken ct)
+    {
+        return RunCoreAsync(command, new Dictionary<string, object?>
+        {
+            ["op"] = "cloud_direct",
+            ["service"] = service,
+            ["id"] = id,
+            ["name"] = name,
             ["size"] = size,
             ["cookie"] = cookie,
             ["userAgent"] = "Lensing/" + App.Version

@@ -123,6 +123,7 @@ public partial class NetdiskLoginWindow : Window
         }
 
         string xunleiAuth = "";
+        string xunleiRefresh = "";
         if (_service == "xunlei")
         {
             string rawAuth = await LoginView.CoreWebView2.ExecuteScriptAsync(@"(() => {
@@ -133,19 +134,22 @@ public partial class NetdiskLoginWindow : Window
                         const value = JSON.parse(localStorage.getItem(key) || '{}');
                         if (value && value.access_token) {
                             const type = value.token_type || 'Bearer';
-                            return type + ' ' + value.access_token;
+                            return [type + ' ' + value.access_token, value.refresh_token || ''];
                         }
                     } catch (e) {}
                 }
-                return '';
+                return ['', ''];
             })()");
             try
             {
-                xunleiAuth = JsonSerializer.Deserialize<string>(rawAuth) ?? "";
+                string[] pair = JsonSerializer.Deserialize<string[]>(rawAuth) ?? Array.Empty<string>();
+                xunleiAuth = pair.Length > 0 ? pair[0] : "";
+                xunleiRefresh = pair.Length > 1 ? pair[1] : "";
             }
             catch
             {
                 xunleiAuth = "";
+                xunleiRefresh = "";
             }
             if (xunleiAuth.Length < 20)
                 return "";
@@ -178,6 +182,7 @@ public partial class NetdiskLoginWindow : Window
             {
                 ["cookie"] = header,
                 ["authorization"] = xunleiAuth,
+                ["refresh_token"] = xunleiRefresh,
             });
         }
         if (_service == "115" &&
