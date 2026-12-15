@@ -356,6 +356,73 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
 
     private void List_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSelectionButtons();
 
+    /// <summary>鼠标中键点在某一行上：文件视图直接移入回收站；回收站视图走确认框彻底删除。</summary>
+    private void List_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Middle) return;
+        if (_busy || _loading) return;
+        if (FindListRow(e.OriginalSource as DependencyObject)?.DataContext is not CloudRow row) return;
+        e.Handled = true;
+        _ = MiddleDeleteAsync(row);
+    }
+
+    private static ListViewItem? FindListRow(DependencyObject? source)
+    {
+        while (source != null)
+        {
+            if (source is ListViewItem item) return item;
+            if (source is Visual || source is System.Windows.Media.Media3D.Visual3D)
+                source = VisualTreeHelper.GetParent(source);
+            else
+                source = LogicalTreeHelper.GetParent(source);
+        }
+        return null;
+    }
+
+    private async Task MiddleDeleteAsync(CloudRow row)
+    {
+        if (_busy || _loading) return;
+        if (_inTrash)
+        {
+            if (!_canDelete)
+            {
+                SetStatus("这个网盘的彻底删除需要官方安全验证，请到网页版或 App 的回收站里操作", true);
+                return;
+            }
+            var dialog = new ConfirmDialog(
+                "彻底删除文件",
+                Loc.F("彻底删除选中的 {0} 项？", 1),
+                new[] { row.Name },
+                "彻底删除后无法恢复，文件将从网盘永久移除。",
+                "彻底删除") { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            await RunTrashPurgeAsync(new List<CloudRow> { row });
+            return;
+        }
+        string cookie = Cookie();
+        if (cookie.Length == 0) return;
+        string command = Resolver.Command();
+        SetBusy(true);
+        SetStatus("正在删除…");
+        bool ok = false;
+        string error = "";
+        try
+        {
+            (ok, error) = await Resolver.CloudDeleteAsync(
+                command, _service, new[] { row.Id }, cookie, CancellationToken.None);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        if (!ok)
+        {
+            SetStatus("删除失败：" + error, true);
+            return;
+        }
+        RemoveRowsAfterSuccess(new List<CloudRow> { row }, "已移入回收站");
+    }
+
     private async void Download_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || _inTrash) return;
@@ -528,6 +595,12 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
             "彻底删除后无法恢复，文件将从网盘永久移除。",
             "彻底删除") { Owner = this };
         if (dialog.ShowDialog() != true) return;
+        await RunTrashPurgeAsync(rows);
+    }
+
+    private async Task RunTrashPurgeAsync(List<CloudRow> rows)
+    {
+        if (_busy || rows.Count == 0) return;
         string command = Resolver.Command();
         string cookie = Cookie();
         SetBusy(true);

@@ -315,6 +315,7 @@
                           Padding="0,2,0,8" FocusVisualStyle="{x:Null}"
                           ItemContainerStyle="{StaticResource CloudRowStyle}"
                           SelectionMode="Extended" MouseDoubleClick="List_MouseDoubleClick"
+                          PreviewMouseDown="List_PreviewMouseDown"
                           SelectionChanged="List_SelectionChanged"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           ScrollViewer.VerticalScrollBarVisibility="Auto">
