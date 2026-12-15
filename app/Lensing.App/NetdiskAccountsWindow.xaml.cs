@@ -1,11 +1,12 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using WpfTextBox = Wpf.Ui.Controls.TextBox;
 
 namespace Lensing.App;
 
-public partial class NetdiskAccountsWindow : Window
+public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ScrollSmoother _smoother;
@@ -15,7 +16,7 @@ public partial class NetdiskAccountsWindow : Window
     public NetdiskAccountsWindow(Dictionary<string, string> cookies)
     {
         InitializeComponent();
-        System.Windows.Automation.AutomationProperties.SetAutomationId(this, "NetdiskAccountsWindow");
+        AutomationProperties.SetAutomationId(this, "NetdiskAccountsWindow");
         _smoother = new ScrollSmoother(Scroll);
         Cookies = new Dictionary<string, string>(cookies, StringComparer.OrdinalIgnoreCase);
         foreach (var service in PanServices.All)
@@ -35,13 +36,12 @@ public partial class NetdiskAccountsWindow : Window
         };
 
         var stack = new StackPanel();
-
         var head = new Grid();
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var titles = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        titles.Children.Add(new TextBlock
+        head.Children.Add(new TextBlock
         {
             Text = Loc.T(service.Name),
             FontSize = 13,
@@ -49,26 +49,46 @@ public partial class NetdiskAccountsWindow : Window
             Foreground = TaskItem.BrushOf("#2B2B2B"),
             VerticalAlignment = VerticalAlignment.Center
         });
-        titles.Children.Add(new TextBlock
+        var hint = new TextBlock
         {
-            Text = "  " + Loc.T(service.LoginHint),
+            Text = Loc.T(service.LoginHint),
             FontSize = 11,
             Foreground = TaskItem.BrushOf("#9A9A9A"),
             VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis
-        });
-        head.Children.Add(titles);
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(8, 0, 8, 0)
+        };
+        Grid.SetColumn(hint, 1);
+        head.Children.Add(hint);
 
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var web = new Button
+        {
+            Content = Loc.T("网页登录"),
+            Style = (Style)FindResource("WebLoginButtonStyle"),
+            Height = 28,
+            Padding = new Thickness(12, 0, 12, 0),
+            Margin = new Thickness(0, 0, 4, 0)
+        };
+        AutomationProperties.SetAutomationId(web, "WebLogin_" + service.Key);
         var clear = new Button
         {
             Content = Loc.T("清除"),
             Style = (Style)FindResource("ToolButtonStyle"),
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
-            HorizontalAlignment = HorizontalAlignment.Right
+            Foreground = TaskItem.BrushOf("#6B6B6B"),
+            FontSize = 12
         };
-        Grid.SetColumn(clear, 1);
-        head.Children.Add(clear);
+        AutomationProperties.SetAutomationId(clear, "Clear_" + service.Key);
+        actions.Children.Add(web);
+        actions.Children.Add(clear);
+        Grid.SetColumn(actions, 2);
+        head.Children.Add(actions);
 
         var box = new WpfTextBox
         {
@@ -79,13 +99,26 @@ public partial class NetdiskAccountsWindow : Window
             Text = Cookies.TryGetValue(service.Key, out var saved) ? saved : ""
         };
         _boxes[service.Key] = box;
-        System.Windows.Automation.AutomationProperties.SetAutomationId(box, "Account_" + service.Key);
+        AutomationProperties.SetAutomationId(box, "Account_" + service.Key);
+        web.Click += (_, _) => OpenWebLogin(service, box);
         clear.Click += (_, _) => box.Text = "";
 
         stack.Children.Add(head);
         stack.Children.Add(box);
         card.Child = stack;
         return card;
+    }
+
+    private void OpenWebLogin(PanService service, WpfTextBox box)
+    {
+        var dialog = new NetdiskLoginWindow(service.Key, service.Name) { Owner = this };
+        if (dialog.ShowDialog() == true &&
+            App.Config.NetdiskCookies.TryGetValue(service.Key, out string? credential) &&
+            !string.IsNullOrWhiteSpace(credential))
+        {
+            Cookies[service.Key] = credential;
+            box.Text = credential;
+        }
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

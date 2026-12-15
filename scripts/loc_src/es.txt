@@ -239,3 +239,6 @@ Eliminar archivos en la nube · Lensing
 ¿Eliminar {0} elemento(s) seleccionado(s)?
 Se moverán a la papelera de la nube y podrán restaurarse desde el drive correspondiente.
 … y {0} elementos en total
+Inicio de sesión web
+Haz clic en «Inicio de sesión web» para iniciar sesión una vez en la ventana o pega una Cookie; se guarda solo en este dispositivo y se cifra con DPAPI.
+Inicia sesión en la página inferior; cuando se detecte tu sesión se guardará automáticamente y la ventana se cerrará. La sesión se guarda solo en este dispositivo y se cifra con DPAPI.

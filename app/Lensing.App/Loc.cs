@@ -388,5 +388,8 @@ public static class Loc
         ["删除选中的 {0} 项？"] = "Delete {0} selected item(s)?",
         ["删除后会移入网盘回收站，可在对应网盘里找回。"] = "They will be moved to the cloud recycle bin and can be restored from the matching drive.",
         ["… 等共 {0} 项"] = "… and {0} items in total",
+        ["网页登录"] = "Web sign-in",
+        ["点「网页登录」在窗口里登录一次，或直接粘贴 Cookie；只存本机，用 DPAPI 加密。"] = "Click \"Web sign-in\" to sign in once in the window, or paste a Cookie; stored only on this device and encrypted with DPAPI.",
+        ["在下面的网页里完成登录；识别到登录态会自动保存并关闭窗口。登录态只存本机，用 DPAPI 加密。"] = "Sign in on the page below; when your session is detected it is saved automatically and the window closes. The session is stored only on this device and encrypted with DPAPI.",
     };
 }

@@ -239,3 +239,6 @@ Usuń pliki w chmurze · Lensing
 Usunąć wybrane elementy ({0})?
 Zostaną przeniesione do kosza w chmurze i można je przywrócić z odpowiedniego dysku.
 … i łącznie {0} elementów
+Logowanie w przeglądarce
+Kliknij „Logowanie w przeglądarce”, aby zalogować się raz w oknie, lub wklej Cookie; dane są przechowywane tylko na tym urządzeniu i szyfrowane za pomocą DPAPI.
+Zaloguj się na poniższej stronie; po wykryciu sesji zostanie ona automatycznie zapisana i okno się zamknie. Sesja jest przechowywana tylko na tym urządzeniu i szyfrowana za pomocą DPAPI.

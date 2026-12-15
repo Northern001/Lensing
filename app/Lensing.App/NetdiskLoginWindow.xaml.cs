@@ -1,15 +1,28 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
 namespace Lensing.App;
 
-public partial class NetdiskLoginWindow : Window
+public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
 {
+    private static readonly HashSet<string> AutoCaptureServices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "aliyun", "115", "baidu", "xunlei", "139", "tianyi"
+    };
+
     private readonly string _service;
     private readonly string _url;
+    private DispatcherTimer? _autoTimer;
+    private string _autoBaseline = "";
+    private string _lastAutoSaved = "";
     private bool _ready;
+    private bool _baselineReady;
+    private bool _capturing;
+    private bool _finished;
+    private bool _closed;
 
     private static readonly Dictionary<string, string> LoginUrls = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -51,12 +64,25 @@ public partial class NetdiskLoginWindow : Window
                     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
                     "(KHTML, like Gecko) Chrome/150.0.0.0 Mobile Safari/537.36";
             }
-            LoginView.CoreWebView2.NavigationCompleted += (_, _) =>
+            LoginView.CoreWebView2.NavigationCompleted += async (_, _) =>
             {
-                StatusText.Text = Loc.T("请在这个页面里完成登录，然后点「完成登录」。");
+                if (!_finished)
+                    StatusText.Text = Loc.T("请在这个页面里完成登录，然后点「完成登录」。");
+                if (!_baselineReady)
+                {
+                    _baselineReady = true;
+                    try { _autoBaseline = await CaptureCredentialAsync(false); }
+                    catch { }
+                }
             };
             LoginView.CoreWebView2.Navigate(_url);
             _ready = true;
+            if (AutoCaptureServices.Contains(_service))
+            {
+                _autoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+                _autoTimer.Tick += AutoCheck_Tick;
+                _autoTimer.Start();
+            }
         }
         catch (Exception ex)
         {
@@ -76,7 +102,7 @@ public partial class NetdiskLoginWindow : Window
         StatusText.Text = Loc.T("正在读取登录态…");
         try
         {
-            string credential = await CaptureCredentialAsync();
+            string credential = await CaptureCredentialAsync(true);
             if (credential.Length == 0)
             {
                 StatusText.Text = Loc.T("还没有读到登录态：请先在页面里登录，再点一次「完成登录」。");
@@ -85,6 +111,7 @@ public partial class NetdiskLoginWindow : Window
             App.Config.NetdiskCookies[_service] = credential;
             App.Config.Save();
             StatusText.Text = Loc.F("已保存登录态（{0} 字符）。", credential.Length);
+            _finished = true;
             DialogResult = true;
         }
         catch (Exception ex)
@@ -97,7 +124,7 @@ public partial class NetdiskLoginWindow : Window
         }
     }
 
-    private async Task<string> CaptureCredentialAsync()
+    private async Task<string> CaptureCredentialAsync(bool allowNavigate = true)
     {
         if (LoginView.CoreWebView2 == null) return "";
 
@@ -105,6 +132,7 @@ public partial class NetdiskLoginWindow : Window
         {
             if (!(LoginView.Source?.Host ?? "").Contains("alipan.com", StringComparison.OrdinalIgnoreCase))
             {
+                if (!allowNavigate) return "";
                 LoginView.CoreWebView2.Navigate("https://www.alipan.com/");
                 await WaitNavigationAsync(TimeSpan.FromSeconds(10));
             }
@@ -175,6 +203,12 @@ public partial class NetdiskLoginWindow : Window
 
         var cookies = await LoginView.CoreWebView2.CookieManager.GetCookiesAsync(_url);
         string header = string.Join("; ", cookies.Select(c => c.Name + "=" + c.Value));
+        if (_service == "tianyi" &&
+            !cookies.Any(c => string.Equals(c.Name, "COOKIE_LOGIN_USER", StringComparison.OrdinalIgnoreCase) &&
+                              !string.IsNullOrEmpty(c.Value)))
+        {
+            return "";
+        }
         if (_service == "xunlei")
         {
             if (header.Length == 0) return "";
@@ -213,13 +247,51 @@ public partial class NetdiskLoginWindow : Window
         finally { LoginView.CoreWebView2.NavigationCompleted -= Handler; }
     }
 
+    private async void AutoCheck_Tick(object? sender, EventArgs e)
+    {
+        if (_finished || _capturing || !_ready || !_baselineReady) return;
+        _capturing = true;
+        try
+        {
+            string credential = await CaptureCredentialAsync(false);
+            if (credential.Length == 0 || _finished) return;
+            if (string.Equals(credential, _autoBaseline, StringComparison.Ordinal)) return;
+            if (string.Equals(credential, _lastAutoSaved, StringComparison.Ordinal)) return;
+            _lastAutoSaved = credential;
+            App.Config.NetdiskCookies[_service] = credential;
+            App.Config.Save();
+            StatusText.Text = Loc.F("已保存登录态（{0} 字符）。", credential.Length);
+            _finished = true;
+            await Task.Delay(900);
+            if (!_closed)
+            {
+                try { DialogResult = true; } catch { }
+            }
+        }
+        catch
+        {
+            // 页面跳转中/脚本执行失败时下一轮再试
+        }
+        finally
+        {
+            _capturing = false;
+        }
+    }
+
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
+        _finished = true;
         DialogResult = false;
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        _closed = true;
+        if (_autoTimer != null)
+        {
+            _autoTimer.Stop();
+            _autoTimer.Tick -= AutoCheck_Tick;
+        }
         try { LoginView.Dispose(); } catch { }
         base.OnClosed(e);
     }

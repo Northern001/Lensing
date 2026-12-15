@@ -239,3 +239,6 @@ Elimina file cloud · Lensing
 Eliminare {0} elemento/i selezionato/i?
 Verranno spostati nel cestino del cloud e potranno essere ripristinati dal drive corrispondente.
 … e {0} elementi in totale
+Accesso web
+Fai clic su «Accesso web» per accedere una volta nella finestra o incolla un Cookie; salvato solo su questo dispositivo e crittografato con DPAPI.
+Accedi alla pagina sottostante; quando la sessione viene rilevata, viene salvata automaticamente e la finestra si chiude. La sessione è salvata solo su questo dispositivo e crittografata con DPAPI.

@@ -251,5 +251,8 @@ internal static partial class LocTables
         ["删除选中的 {0} 项？"] = "{0} ausgewählte(s) Element(e) löschen?",
         ["删除后会移入网盘回收站，可在对应网盘里找回。"] = "Sie werden in den Papierkorb des Cloud-Laufwerks verschoben und können dort wiederhergestellt werden.",
         ["… 等共 {0} 项"] = "… und insgesamt {0} Elemente",
+        ["网页登录"] = "Web-Anmeldung",
+        ["点「网页登录」在窗口里登录一次，或直接粘贴 Cookie；只存本机，用 DPAPI 加密。"] = "Klicken Sie auf „Web-Anmeldung“, um sich einmal im Fenster anzumelden, oder fügen Sie ein Cookie ein; nur auf diesem Gerät gespeichert und mit DPAPI verschlüsselt.",
+        ["在下面的网页里完成登录；识别到登录态会自动保存并关闭窗口。登录态只存本机，用 DPAPI 加密。"] = "Melden Sie sich auf der untenstehenden Seite an; sobald Ihre Sitzung erkannt wird, wird sie automatisch gespeichert und das Fenster geschlossen. Die Sitzung wird nur auf diesem Gerät gespeichert und mit DPAPI verschlüsselt.",
     };
 }

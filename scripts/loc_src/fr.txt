@@ -239,3 +239,6 @@ Supprimer des fichiers cloud · Lensing
 Supprimer {0} élément(s) sélectionné(s) ?
 Ils seront déplacés vers la corbeille du cloud et pourront être restaurés depuis le lecteur correspondant.
 … et {0} éléments au total
+Connexion web
+Cliquez sur « Connexion web » pour vous connecter une fois dans la fenêtre, ou collez un Cookie ; stocké uniquement sur cet appareil et chiffré avec DPAPI.
+Connectez-vous sur la page ci-dessous ; dès que votre session est détectée, elle est enregistrée automatiquement et la fenêtre se ferme. La session est stockée uniquement sur cet appareil et chiffrée avec DPAPI.
