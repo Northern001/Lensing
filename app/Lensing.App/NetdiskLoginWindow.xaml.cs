@@ -148,6 +148,9 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
             }
             if (token.Length > 20 && token.Contains("access_token", StringComparison.Ordinal))
                 return token;
+            // 阿里云盘只认 localStorage 里的 token（含 refresh_token）；读不到就当作还没登录成功，
+            // 不能退回去保存普通 Cookie，否则会把已经有效的 token 覆盖成无法解析的 Cookie。
+            return "";
         }
 
         string xunleiAuth = "";

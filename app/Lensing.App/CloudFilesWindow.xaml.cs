@@ -53,6 +53,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         UpdateCaps();
         _stack.Push(("", "根目录"));
         ApplyMode();
+        SetLoading(false);
         Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
     }
 
@@ -105,29 +106,20 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         _rebuilding = true;
         ServiceBox.Items.Clear();
         ComboBoxItem? firstLogged = null;
-        ComboBoxItem? firstAny = null;
         ComboBoxItem? wanted = null;
         foreach (var key in SupportedServices)
         {
-            string label = ServiceName(key);
-            bool loggedIn = App.Config.NetdiskCookies.TryGetValue(key, out var saved)
-                            && !string.IsNullOrWhiteSpace(saved);
-            var item = new ComboBoxItem
-            {
-                Content = loggedIn ? label : label + Loc.T("（未登录）"),
-                Tag = key
-            };
+            // 下拉只列已经登录（有凭据）的网盘：登录一个显示一个，没登录的不占位置。
+            if (!App.Config.NetdiskCookies.TryGetValue(key, out var saved) || string.IsNullOrWhiteSpace(saved))
+                continue;
+            var item = new ComboBoxItem { Content = ServiceName(key), Tag = key };
             ServiceBox.Items.Add(item);
-            if (loggedIn && firstLogged == null) firstLogged = item;
-            if (firstAny == null) firstAny = item;
+            if (firstLogged == null) firstLogged = item;
             if (string.Equals(key, selectKey, StringComparison.OrdinalIgnoreCase)) wanted = item;
         }
-        var pick = wanted ?? firstLogged ?? firstAny;
-        if (pick != null)
-        {
-            _service = (string)pick.Tag!;
-            ServiceBox.SelectedItem = pick;
-        }
+        var pick = wanted ?? firstLogged;
+        _service = pick != null ? (string)pick.Tag! : "";
+        ServiceBox.SelectedItem = pick;
         _rebuilding = false;
     }
 
@@ -161,10 +153,10 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     private void SetBusy(bool busy)
     {
         _busy = busy;
-        ServiceBox.IsEnabled = !busy;
-        TrashToggle.IsEnabled = !busy;
-        RefreshButton.IsEnabled = !busy;
-        UpButton.IsEnabled = !busy && !_inTrash && _stack.Count > 1;
+        ServiceBox.IsEnabled = !busy && ServiceBox.Items.Count > 0;
+        TrashToggle.IsEnabled = !busy && _service.Length > 0;
+        RefreshButton.IsEnabled = !busy && _service.Length > 0;
+        UpButton.IsEnabled = !busy && !_inTrash && _service.Length > 0 && _stack.Count > 1;
         UpdateSelectionButtons();
     }
 
@@ -174,8 +166,11 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         _loading = loading;
         LoadingPanel.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
         if (loading) EmptyPanel.Visibility = Visibility.Collapsed;
-        // 进入/离开子目录只走 SetLoading，不经过 SetBusy；「上一级」的可用状态必须在这里同步。
-        UpButton.IsEnabled = !_busy && !_inTrash && _stack.Count > 1;
+        // 进入/离开子目录只走 SetLoading，不经过 SetBusy；导航控件的可用状态必须在这里同步。
+        ServiceBox.IsEnabled = !_busy && ServiceBox.Items.Count > 0;
+        TrashToggle.IsEnabled = !_busy && _service.Length > 0;
+        RefreshButton.IsEnabled = !_busy && _service.Length > 0;
+        UpButton.IsEnabled = !_busy && !_inTrash && _service.Length > 0 && _stack.Count > 1;
         UpdateSelectionButtons();
     }
 
@@ -183,7 +178,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (!_ready) return;
         var rows = List.SelectedItems.OfType<CloudRow>().ToList();
-        bool idle = !_busy && !_loading;
+        bool idle = !_busy && !_loading && _service.Length > 0;
         if (_inTrash)
         {
             RestoreButton.IsEnabled = idle && _canRestore && rows.Count > 0;
@@ -255,6 +250,16 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         ApplyMode();
         string parentId = _inTrash ? "" : _stack.Peek().Id;
         PathText.Text = _inTrash ? Loc.T("回收站") : string.Join(" / ", _stack.Reverse().Select(x => x.Name));
+        if (_service.Length == 0)
+        {
+            _rows.Clear();
+            EmptyPanel.Visibility = Visibility.Collapsed;
+            _loadCts = null;
+            SetLoading(false);
+            cts.Dispose();
+            SetStatus("还没有登录任何网盘：请点右上角「管理网盘登录」登录。", true);
+            return;
+        }
         string cookie = Cookie();
         if (cookie.Length == 0)
         {
