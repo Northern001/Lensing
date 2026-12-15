@@ -41,6 +41,12 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     {
         InitializeComponent();
         TitleBarControl.Title = Loc.T("网盘文件");
+        // 窗口不在任务栏单独占位：缩下去就找不到还原入口，这里直接阻止最小化。
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
+        };
         List.ItemsSource = _rows;
         PopulateServices();
         UpdateCaps();

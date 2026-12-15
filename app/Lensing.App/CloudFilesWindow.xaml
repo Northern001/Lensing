@@ -223,7 +223,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar x:Name="TitleBarControl" Grid.Row="0" Title="网盘文件">
+        <ui:TitleBar x:Name="TitleBarControl" Grid.Row="0" Title="网盘文件" ShowMinimize="False">
             <ui:TitleBar.TrailingContent>
                 <Button x:Name="AccountsButton" Style="{StaticResource TitleActionButtonStyle}"
                         Click="Accounts_Click" Height="28" Padding="10,0" Margin="0,0,10,0"

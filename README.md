@@ -53,7 +53,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 外部提取器（1.1.17→1.2.0）：YouTube / X / Instagram / TikTok 等签名站点交给 yt-dlp（内置 `extractors\ytdlp.py` 包装器），视频+音频自动合并；API `/api/extract`；扩展悬浮按钮优先走外部提取，失败才回退页面嗅探；命令只来自设置/自动发现 | ✅ |
 | 网盘分享解析（1.2.0 十家全实测）：粘贴夸克/UC/百度/阿里/115/123/迅雷/移动/天翼/蓝奏分享链接自动识别、提取码（`?pwd=` 或输入框）、文件勾选批量建任务、403 自动重解析；除蓝奏云公开分享免登录外，缺登录态时先弹内嵌 WebView2 登录窗口，登录一次 DPAPI 记住（设置里也能管理），扩展自动同步登录态；解析器是独立插件（协议见 [docs/netdisk.md](docs/netdisk.md)，模板 `resolvers/example.py`，仓库不包含各网盘私有解析器） | ✅ 十家 |
 | 系统代理动态读取（1.2.0）：每次创建下载/探测连接重新读取 Windows 系统代理（`ProxyEnable`/`ProxyServer`）与 `HTTPS_PROXY` 等环境变量，Clash 等代理开关/切换/关闭不需要重启 Lensing | ✅ |
-| 网盘文件管理（1.2.16）：主界面工具栏「网盘文件」按钮打开与主界面同风格（Fluent 标题栏 / 圆角卡片 / 自绘列表与下拉框）的统一窗口，一个下拉框切换 阿里云盘 / 115 网盘 / 百度网盘 / 迅雷云盘 / 移动云盘 / 天翼云盘，查看目录、进入文件夹、勾选下载（保留原名）或删除（应用内 Fluent 二次确认框、移入网盘回收站）；工具栏「回收站」切换查看回收站里的文件（灰显 + 删除时间），可恢复所选、彻底删除、清空回收站（应用内红色危险确认框；百度网盘的彻底删除需在官方客户端完成安全验证）；1.2.12 起常驻解析器进程 + 目录短时缓存 + 本地即时更新 + 加载可打断，切换目录/服务明显更快；1.2.13 修复进入子目录后「上一级」仍置灰；1.2.14 支持鼠标中键删除行（文件视图移入回收站、回收站视图确认后彻底删除）；1.2.15 修复部分文件夹双击打不开（按双击所在行直接打开）+ 右键菜单（打开/下载所选/删除所选/恢复所选/彻底删除/清空回收站/刷新）+ Enter 打开、Backspace 上一级；1.2.16 右键菜单改用与主界面相同的 WPF-UI Fluent 菜单样式；标题栏右侧带边框的「管理网盘登录」按钮；迅雷 OAuth 过期自动用 refresh_token 续期并 DPAPI 缓存 | ✅ 六家网盘 |
+| 网盘文件管理（1.2.17）：主界面工具栏「网盘文件」按钮打开与主界面同风格（Fluent 标题栏 / 圆角卡片 / 自绘列表与下拉框）的统一窗口，一个下拉框切换 阿里云盘 / 115 网盘 / 百度网盘 / 迅雷云盘 / 移动云盘 / 天翼云盘，查看目录、进入文件夹、勾选下载（保留原名）或删除（应用内 Fluent 二次确认框、移入网盘回收站）；工具栏「回收站」切换查看回收站里的文件（灰显 + 删除时间），可恢复所选、彻底删除、清空回收站（应用内红色危险确认框；百度网盘的彻底删除需在官方客户端完成安全验证）；1.2.12 起常驻解析器进程 + 目录短时缓存 + 本地即时更新 + 加载可打断，切换目录/服务明显更快；1.2.13 修复进入子目录后「上一级」仍置灰；1.2.14 支持鼠标中键删除行（文件视图移入回收站、回收站视图确认后彻底删除）；1.2.15 修复部分文件夹双击打不开（按双击所在行直接打开）+ 右键菜单（打开/下载所选/删除所选/恢复所选/彻底删除/清空回收站/刷新）+ Enter 打开、Backspace 上一级；1.2.16 右键菜单改用与主界面相同的 WPF-UI Fluent 菜单样式；1.2.17 网盘窗口改为非模态单实例（主界面开着时仍可点）并禁止最小化（不会缩没）；标题栏右侧带边框的「管理网盘登录」按钮；迅雷 OAuth 过期自动用 refresh_token 续期并 DPAPI 缓存 | ✅ 六家网盘 |
 | 应用内网盘登录（1.1.31→1.2.0）：WebView2 登录窗口；百度校验 `BDUSS`、迅雷同时保存 Cookie 与 OAuth `Authorization`、移动云盘改用移动版登录页、天翼直达登录页；登录态只在 Windows DPAPI 本机保存 | ✅ |
 | 扩展悬浮「Lensing」按钮（0.10→1.2.0）：在视频角上一键把当前页最佳媒体交给 Lensing；YouTube / X / Instagram / TikTok 等提取站点优先调用 yt-dlp（视频+音频合并，避免无声音的单轨直链/过期链接），失败才回退页面嗅探 | ✅ |
 | 1.0 稳定性：每用户安装包/卸载项（1.1.36 起为 Inno Setup 7 向导）；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` | ✅ |
@@ -171,17 +171,17 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.2.16-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选），完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.2.16-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing`。
+**安装版（推荐）**：运行 `Lensing-1.2.17-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选），完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.2.17-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing`。
 
-**便携版**：`Lensing-1.2.16-win64.zip` 解压即用。
+**便携版**：`Lensing-1.2.17-win64.zip` 解压即用。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.2.16-setup.exe
+Unblock-File .\Lensing-1.2.17-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.2.16-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.2.16-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.2.17-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.2.17-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。

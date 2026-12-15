@@ -418,10 +418,22 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
     }
 
+    private CloudFilesWindow? _cloudWindow;
+
     private void Netdisk_Click(object sender, RoutedEventArgs e)
     {
+        // 非模态单实例：主界面在网盘窗口开着时仍可操作；再点「网盘文件」只把已开的窗口提到前面。
+        if (_cloudWindow != null)
+        {
+            if (_cloudWindow.WindowState == WindowState.Minimized)
+                _cloudWindow.WindowState = WindowState.Normal;
+            _cloudWindow.Activate();
+            return;
+        }
         var dialog = new CloudFilesWindow { Owner = this };
-        dialog.ShowDialog();
+        dialog.Closed += (_, _) => _cloudWindow = null;
+        _cloudWindow = dialog;
+        dialog.Show();
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.17] - 2026-12-15
+
+**修复网盘文件窗口最小化后主界面点不了：网盘文件改为非模态单实例窗口，并禁止最小化。**
+
+### Fixed
+
+- 「网盘文件」窗口原先用 `ShowDialog()` 模态打开，且 `ShowInTaskbar=False`、标题栏带最小化按钮：一旦被最小化（点最小化按钮、Win+Down 或系统菜单），窗口缩成任务栏上的一张小小「网盘文件」预览且没有还原入口，同时主窗口因模态被禁用（`IsWindowEnabled=False`），整个应用看起来卡死、点不了。
+- `MainWindow.Netdisk_Click` 改为非模态单实例：第一次点「网盘文件」用 `Show()` 打开（`Owner = this` 保持置顶关系，主窗口保持可用可点击）；已开着时再点只把已有窗口还原并 `Activate()`，不会重复开窗；关闭后引用清空可再次打开。
+- `CloudFilesWindow` 标题栏 `ShowMinimize=False` 去掉最小化按钮，并监听 `StateChanged`：若仍被外部最小化（Win+Down / `ShowWindow(SW_MINIMIZE)`）立即恢复为 `Normal`，不会缩没。
+
+### Verified
+
+- 安装版 1.2.17 实测（Win32 + UIA）：打开「网盘文件」后主窗口 `IsWindowEnabled=True`（可点击）、网盘窗口正常可用；再点一次「网盘文件」窗口数仍为 1；对网盘窗口 `ShowWindow(SW_MINIMIZE)` 后 `IsIconic=False`、尺寸回到 1440×1020；关闭网盘窗口后窗口数 0、主窗口仍可用；`/api/ping` 正常。
+- CLI 54/54（重建 CLI 1.2.17 后）；静默安装 1.2.17 exit=0，`/api/ping` 返回 1.2.17。
+
 ## [1.2.16] - 2026-12-15
 
 **右键菜单样式与主界面统一：网盘文件列表的右键菜单改用和主界面任务右键菜单同一套 WPF-UI Fluent 菜单样式。**
