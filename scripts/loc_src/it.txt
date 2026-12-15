@@ -254,3 +254,7 @@ Elimina definitivamente i file
 Eliminare definitivamente i {0} elemento/i selezionato/i?
 Dopo l'eliminazione definitiva non potranno essere recuperati e verranno rimossi dal cloud.
 Apri
+È richiesta la verifica di sicurezza di Baidu
+Baidu Netdisk richiede una verifica di sicurezza prima dell'eliminazione definitiva
+Questa è una limitazione di Baidu Netdisk; Lensing non può eseguire la verifica al posto tuo. Puoi aprire il cestino di Baidu Netdisk sul web ed eliminare definitivamente gli elementi manualmente.
+Apri il cestino di Baidu Netdisk

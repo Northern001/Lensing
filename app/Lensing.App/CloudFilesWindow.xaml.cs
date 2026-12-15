@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -58,11 +59,45 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     private static string ServiceName(string key) =>
         Loc.T(PanServices.All.FirstOrDefault(s => s.Key == key)?.Name ?? key);
 
-    /// <summary>回收站能力固定：六家都能恢复；百度彻底删除/清空需要官方安全验证。</summary>
+    /// <summary>回收站能力：六家都能恢复与彻底删除；百度彻底删除接口会要求完成官方安全验证（见 HandleBaiduVerify）。</summary>
     private void UpdateCaps()
     {
         _canRestore = true;
-        _canDelete = !string.Equals(_service, "baidu", StringComparison.OrdinalIgnoreCase);
+        _canDelete = true;
+    }
+
+    private const string BaiduWebUrl = "https://pan.baidu.com/disk/main";
+
+    /// <summary>回收站底部状态栏里对「彻底删除」的补充说明。</summary>
+    private string TrashHint()
+    {
+        if (string.Equals(_service, "baidu", StringComparison.OrdinalIgnoreCase))
+            return " · 彻底删除需在百度完成安全验证";
+        return _canDelete ? "" : " · 彻底删除请在" + ServiceName(_service) + "官方网页或 App 里操作";
+    }
+
+    /// <summary>百度回收站彻底删除/清空被百度安全验证拦下时：说明原因并可直接打开百度网盘网页版。</summary>
+    private bool HandleBaiduVerify(string error, IReadOnlyCollection<string> names)
+    {
+        if (!string.Equals(_service, "baidu", StringComparison.OrdinalIgnoreCase) ||
+            !error.Contains("安全验证", StringComparison.Ordinal))
+            return false;
+        var dialog = new ConfirmDialog(
+            "需要百度安全验证",
+            "百度网盘彻底删除前需要安全验证",
+            names,
+            "这是百度网盘的限制，Lensing 无法代为验证；可以打开百度网盘网页版回收站手动彻底删除。",
+            "打开百度网盘回收站") { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            try { Process.Start(new ProcessStartInfo(BaiduWebUrl) { UseShellExecute = true }); } catch { }
+            SetStatus("已打开百度网盘网页版：请在回收站里手动彻底删除");
+        }
+        else
+        {
+            SetStatus("百度网盘彻底删除需要完成百度安全验证", true);
+        }
+        return true;
     }
 
     private void PopulateServices(string? selectKey = null)
@@ -203,8 +238,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     {
         if (_inTrash)
         {
-            string tail = _canDelete ? "" : " · 彻底删除请在" + ServiceName(_service) + "官方网页或 App 里操作";
-            SetStatus($"回收站 · 共 {_rows.Count} 项" + tail);
+            SetStatus($"回收站 · 共 {_rows.Count} 项" + TrashHint());
         }
         else
         {
@@ -593,8 +627,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         EmptyPanel.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_inTrash)
         {
-            string tail = _canDelete ? "" : " · 彻底删除请在" + ServiceName(_service) + "官方网页或 App 里操作";
-            SetStatus($"回收站 · 共 {_rows.Count} 项 · {note} {n} 项" + tail);
+            SetStatus($"回收站 · 共 {_rows.Count} 项 · {note} {n} 项" + TrashHint());
         }
         else
         {
@@ -711,7 +744,8 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         }
         if (!ok)
         {
-            SetStatus("彻底删除失败：" + error, true);
+            if (!HandleBaiduVerify(error, rows.Select(r => r.Name).ToList()))
+                SetStatus("彻底删除失败：" + error, true);
             return;
         }
         RemoveRowsAfterSuccess(rows, "已彻底删除");
@@ -748,7 +782,8 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         }
         if (!ok)
         {
-            SetStatus("清空回收站失败：" + error, true);
+            if (!HandleBaiduVerify(error, _rows.Select(r => r.Name).ToList()))
+                SetStatus("清空回收站失败：" + error, true);
             return;
         }
         _rows.Clear();

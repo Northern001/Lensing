@@ -254,3 +254,7 @@ Trwale usuń pliki
 Trwale usunąć zaznaczone elementy ({0})?
 Po trwałym usunięciu nie będzie można ich odzyskać.
 Otwórz
+Wymagana weryfikacja bezpieczeństwa Baidu
+Baidu Netdisk wymaga weryfikacji bezpieczeństwa przed trwałym usunięciem
+To ograniczenie Baidu Netdisk; Lensing nie może przeprowadzić weryfikacji za Ciebie. Możesz otworzyć kosz Baidu Netdisk w wersji webowej i ręcznie trwale usunąć elementy.
+Otwórz kosz Baidu Netdisk

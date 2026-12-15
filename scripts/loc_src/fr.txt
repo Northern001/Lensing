@@ -254,3 +254,7 @@ Supprimer définitivement les fichiers
 Supprimer définitivement {0} élément(s) sélectionné(s) ?
 Une fois supprimés définitivement, ils ne pourront pas être récupérés et seront retirés du cloud.
 Ouvrir
+Vérification de sécurité Baidu requise
+Baidu Netdisk exige une vérification de sécurité avant la suppression définitive
+Il s'agit d'une restriction de Baidu Netdisk ; Lensing ne peut pas effectuer cette vérification à votre place. Vous pouvez ouvrir la corbeille de Baidu Netdisk sur le Web et supprimer définitivement les éléments manuellement.
+Ouvrir la corbeille de Baidu Netdisk

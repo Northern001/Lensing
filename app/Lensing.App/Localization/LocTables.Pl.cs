@@ -266,5 +266,9 @@ internal static partial class LocTables
         ["彻底删除选中的 {0} 项？"] = "Trwale usunąć zaznaczone elementy ({0})?",
         ["彻底删除后无法恢复，文件将从网盘永久移除。"] = "Po trwałym usunięciu nie będzie można ich odzyskać.",
         ["打开"] = "Otwórz",
+        ["需要百度安全验证"] = "Wymagana weryfikacja bezpieczeństwa Baidu",
+        ["百度网盘彻底删除前需要安全验证"] = "Baidu Netdisk wymaga weryfikacji bezpieczeństwa przed trwałym usunięciem",
+        ["这是百度网盘的限制，Lensing 无法代为验证；可以打开百度网盘网页版回收站手动彻底删除。"] = "To ograniczenie Baidu Netdisk; Lensing nie może przeprowadzić weryfikacji za Ciebie. Możesz otworzyć kosz Baidu Netdisk w wersji webowej i ręcznie trwale usunąć elementy.",
+        ["打开百度网盘回收站"] = "Otwórz kosz Baidu Netdisk",
     };
 }

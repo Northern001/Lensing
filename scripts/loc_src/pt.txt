@@ -254,3 +254,7 @@ Excluir arquivos permanentemente
 Excluir permanentemente os {0} item(ns) selecionado(s)?
 Após a exclusão permanente, não será possível recuperá-los e serão removidos da nuvem.
 Abrir
+É necessária a verificação de segurança do Baidu
+O Baidu Netdisk exige uma verificação de segurança antes da exclusão permanente
+Esta é uma limitação do Baidu Netdisk; o Lensing não pode realizar a verificação por você. Você pode abrir a lixeira do Baidu Netdisk na web e excluir os itens permanentemente de forma manual.
+Abrir a lixeira do Baidu Netdisk

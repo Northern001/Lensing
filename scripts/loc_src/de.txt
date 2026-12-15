@@ -254,3 +254,7 @@ Dateien endgültig löschen
 {0} ausgewählte Element(e) endgültig löschen?
 Nach dem endgültigen Löschen können die Dateien nicht wiederhergestellt werden.
 Öffnen
+Baidu-Sicherheitsüberprüfung erforderlich
+Baidu Netdisk erfordert vor dem endgültigen Löschen eine Sicherheitsüberprüfung
+Dies ist eine Einschränkung von Baidu Netdisk; Lensing kann die Überprüfung nicht für Sie durchführen. Sie können den Papierkorb von Baidu Netdisk im Web öffnen und die Elemente dort manuell endgültig löschen.
+Papierkorb von Baidu Netdisk öffnen

@@ -254,3 +254,7 @@ Eliminar archivos definitivamente
 ¿Eliminar definitivamente los {0} elemento(s) seleccionado(s)?
 Una vez eliminados definitivamente no se podrán recuperar y se quitarán de la nube.
 Abrir
+Se requiere la verificación de seguridad de Baidu
+Baidu Netdisk requiere una verificación de seguridad antes de eliminar definitivamente
+Esta es una restricción de Baidu Netdisk; Lensing no puede realizar la verificación por ti. Puedes abrir la papelera de Baidu Netdisk en la web y eliminar los elementos definitivamente de forma manual.
+Abrir la papelera de Baidu Netdisk
