@@ -4,15 +4,24 @@
 
 ## 快照
 
-- 版本：**1.2.14**（2026-12-15：网盘文件列表支持鼠标中键删除——文件视图直接移入回收站、回收站视图确认后彻底删除；含 1.2.13 上一级修复、1.2.12 提速、1.2.11 回收站；CLI 54/54；CI 49534314216 绿）
+- 版本：**1.2.15**（2026-12-15：网盘文件列表修复部分文件夹双击打不开（PreviewMouseDown ClickCount==2 按命中行直接打开）、新增右键菜单（打开/下载所选/删除所选/恢复所选/彻底删除/清空回收站/刷新）与 Enter 打开 / Backspace 上一级；本地化 256 条；CLI 54/54；CI 49538054455 绿）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.14`、`v1.2.13`、`v1.2.12`、`v1.2.11`、`v1.2.10`、`v1.2.9`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.2.14（正式版，id 483156302），附带 `Lensing-1.2.14-setup.exe`（51,310,759 B）、`Lensing-1.2.14-win64.zip`（72,178,096 B）、`Lensing-extension-1.2.14.zip`（44,324 B）与 `SHA256SUMS.txt`（442 B）；CI run 49534314216 绿；release commit 1d3d0cd、tag v1.2.14；安装包未签名，SmartScreen 提示见 README。v1.2.13 及更早资产保留为历史
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.15`、`v1.2.14`、`v1.2.13`、`v1.2.12`、`v1.2.11`、`v1.2.10`、`v1.2.9`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
+- 最新 Release：v1.2.15（正式版，id 483183929），附带 `Lensing-1.2.15-setup.exe`（51,290,616 B）、`Lensing-1.2.15-win64.zip`（72,174,964 B）、`Lensing-extension-1.2.15.zip`（44,325 B）与 `SHA256SUMS.txt`（442 B）；CI run 49538054455 绿；release commit 22f79b1、tag v1.2.15；安装包未签名，SmartScreen 提示见 README。v1.2.14 及更早资产保留为历史
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 CLI + .NET 8 发布 C# 桌面端 + 54 用例 + 便携包 + Inno Setup 安装包）
 - 测试：CLI `py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）。1.1 GUI 实测：24 MiB 分段哈希一致、暂停/继续（限速服务器 512 KiB/s×4）与取消清理、HLS master/media 串接哈希一致、ffmpeg 配对合并 h264+aac、API 令牌 401/200 与 DPAPI 重启、Host/Origin 403、native host `ensure`、托盘关闭/单实例激活、剪贴板自动建任务、自包含 exe 冷启动；1.1.14 网盘 E2E：fake resolver 两文件（含 per-file Cookie/UA）下载大小/哈希一致、`/api/resolve` ok/error/unhandled、403→自动重解析→完成（解析器调用 2 次）、自动勾选与 `?pwd=` 回填、安装目录 `resolvers\resolve.py` 自动发现
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.38**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
+
+## 1.2.15 右键菜单 + 双击/键盘打开（已发布，2026-12-15）
+
+- **用户反馈**：有的网盘文件夹双击打不开（如迅雷「我的转存」）；要求加右键菜单并优化点击。核查：迅雷「我的转存」「我的资源」API 返回 files=[]（本身为空文件夹，`folder_type` 分别 RESTORE/DOWNLOAD），Java电子书籍有 3 项；空目录可正常进入。
+- **打开逻辑**：移除 `MouseDoubleClick`/`List_MouseDoubleClick`（原来依赖 SelectedItem）；改为 `List_PreviewMouseDown` 中左键 `ClickCount == 2` 时 `FindListRow(OriginalSource)` 取命中行 `CloudRow` 直接 `OpenFolderAsync`（push + LoadAsync），并 `e.Handled = true`；中键删除共用 FindListRow。新增 `List_KeyDown`：Enter 打开选中的文件夹、Backspace 返回上一级。
+- **右键菜单**：`ListView.ContextMenu`（`RowMenuStyle` 扁平白底 + `RowMenuItemStyle` 圆角 hover #F2F2F2 + 禁用 #B4B4B4 + 分隔线），项：打开/下载所选/删除所选/恢复所选/彻底删除/清空回收站/刷新（后几项复用既有 Click 处理器）。`List_PreviewMouseRightButtonDown` 右键行先选中（已选多选保留）；`List_ContextMenuOpening` 按 `_inTrash`/caps/idle 设 Header 本地化与显隐/可用：文件视图 打开(有目录)/下载所选(有文件)/删除所选/刷新；回收站视图 恢复所选/彻底删除/清空回收站/刷新（百度隐藏后两者）。空回收站均置灰。
+- **本地化**：新增 1 条「打开 / Open」（255→256），10 套 loc_src 补齐；gen_loc.py 生成。
+- **验证**：安装版 1.2.15（pid 6200 → 最终 14516）：双击「我的转存」→ 根目录 / 我的转存、共 0 项、up=True；Up 返回根目录；右键 Java电子书籍 → 弹窗 225×235，MenuOpen 可用/下载所选置灰/删除所选可用/刷新可用，恢复彻底删除清空不存在；Invoke MenuOpen → 根目录 / Java电子书籍（共 3 项、up=True）；回收站模式右键 → 只有 恢复所选/彻底删除/清空回收站/刷新（空回收站均置灰）。CLI 54/54（101.7s）；静默安装 exit=0、`/api/ping` 1.2.15、GUI SHA `51b7fec0…`。
+- 资产：setup 51,290,616 B（1d49b7a1…）、win64 zip 72,174,964 B（1f04b566…）、extension 44,325 B（6c7f616d…）、SHA256SUMS 442 B；release commit 22f79b1；tag v1.2.15；CI 49538054455 绿。
 
 ## 1.2.14 鼠标中键删除（已发布，2026-12-15）
 
