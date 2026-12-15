@@ -4,15 +4,24 @@
 
 ## 快照
 
-- 版本：**1.2.11**（2026-12-15：网盘文件窗口新增「回收站」切换——六家网盘查看/恢复回收站，阿里/115/迅雷/移动/天翼可彻底删除与清空，百度彻底删除需官方安全验证；迅雷「删除」改为移入回收站并修正验证码 user_id；本地化 255 条；CLI 54/54；CI 49515263205 绿）
+- 版本：**1.2.12**（2026-12-15：网盘文件窗口提速——常驻解析器 worker、迅雷 GET 验证码令牌复用、目录/回收站短时缓存、操作后本地即时更新、可打断加载与进度条；本地化 255 条；CLI 54/54；CI 49529318270 绿）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.11`、`v1.2.10`、`v1.2.9`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.2.11（正式版，id 483021168），附带 `Lensing-1.2.11-setup.exe`（51,289,223 B）、`Lensing-1.2.11-win64.zip`（72,170,080 B）、`Lensing-extension-1.2.11.zip`（44,324 B）与 `SHA256SUMS.txt`（442 B）；CI run 49515263205 绿；release commit 2838916、tag v1.2.11；安装包未签名，SmartScreen 提示见 README。v1.2.10 及更早资产保留为历史
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.12`、`v1.2.11`、`v1.2.10`、`v1.2.9`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
+- 最新 Release：v1.2.12（正式版，id 483121608），附带 `Lensing-1.2.12-setup.exe`（51,306,516 B）、`Lensing-1.2.12-win64.zip`（72,175,475 B）、`Lensing-extension-1.2.12.zip`（44,324 B）与 `SHA256SUMS.txt`（442 B）；CI run 49529318270 绿；release commit 48c4f36、tag v1.2.12；安装包未签名，SmartScreen 提示见 README。v1.2.11 及更早资产保留为历史
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 CLI + .NET 8 发布 C# 桌面端 + 54 用例 + 便携包 + Inno Setup 安装包）
 - 测试：CLI `py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）。1.1 GUI 实测：24 MiB 分段哈希一致、暂停/继续（限速服务器 512 KiB/s×4）与取消清理、HLS master/media 串接哈希一致、ffmpeg 配对合并 h264+aac、API 令牌 401/200 与 DPAPI 重启、Host/Origin 403、native host `ensure`、托盘关闭/单实例激活、剪贴板自动建任务、自包含 exe 冷启动；1.1.14 网盘 E2E：fake resolver 两文件（含 per-file Cookie/UA）下载大小/哈希一致、`/api/resolve` ok/error/unhandled、403→自动重解析→完成（解析器调用 2 次）、自动勾选与 `?pwd=` 回填、安装目录 `resolvers\resolve.py` 自动发现
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.38**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
+
+## 1.2.12 网盘文件窗口提速（已发布，2026-12-15）
+
+- **常驻解析器进程**：`resolve.py` 加 `--worker`（stdin 逐行读请求 JSON 路径、stdout 每帧以 `@@LENSING-END@@` 结束并 flush）；`Resolver.cs` 在命令为 `py/python ... resolve.py` 且无代理时复用常驻进程（`TryRunInWorkerAsync`，SemaphoreSlim 串行；进程死/取消 → KillWorker + 回退一次性 ExecuteAsync；ProcessExit 清理）。worker 内 `_BAIDU_BDSTOKEN` 与 `_M139_CLOUD_HOSTS` 天然跨请求缓存。
+- **迅雷验证码令牌缓存**：`xunlei_session_headers` 对 `get:` action 缓存 (device_id, token) 240 秒（key=action+sha256(cookie/auth)），实测同一令牌可重复 GET /files；写操作仍每次新取令牌。
+- **CloudFilesWindow**：去掉 `cloud_trash_caps` 调用（本地 `UpdateCaps`：百度不可彻底删除）；目录缓存 20s / 回收站 8s（`_cache`，Refresh 强制绕过，删除/恢复/彻底删除/清空/换账号 `_cache.Clear()`）；`_loadCts` 可取消（切换服务/回收站/上一级/双击文件夹取消旧读取）；`LoadingPanel`（Indeterminate ProgressBar “正在读取…”）；成功后本地移除行（`RemoveRowsAfterSuccess`，状态栏如「共 1 项 · 已移入回收站 1 项」「回收站 · 共 0 项 · 已恢复 1 项」「回收站已清空」）不再二次整表读取；`_busy`（写操作，全禁用）与 `_loading`（读取，导航仍可点）分离。
+- **计时（安装版 UIA）**：开窗→列表约 0.3s；切迅雷首次约 0.6s；进回收站约 0.38s；缓存命中切回/再进约 0.15s（UIA 轮询开销）；刷新 0.57s。worker 内单次：aliyun 0.17s、115 0.27s、baidu 0.22s（二次 0.15s）、139 0.41s、tianyi 0.25s、xunlei 0.39–0.41s（首次 0.76s）。
+- **验证**：安装版 1.2.12 全流程回归（阿里云临时测试文件夹，用后即删）：删除→本地移除；回收站恢复→本地移除；再删→彻底删除；清空→空态；全部正确。CLI 54/54（102.9s）；静默安装 exit=0、`/api/ping` 1.2.12、GUI SHA `4a52cf6f…`；注意测试时多个残留网盘窗口会互相干扰 UIA（close_cloud.ps1 清理），非应用 bug。
+- 资产：setup 51,306,516 B（d523320d…）、win64 zip 72,175,475 B（f9539287…）、extension 44,324 B（0659aa5b…）、SHA256SUMS 442 B；release commit 48c4f36；tag v1.2.12；CI 49529318270 绿。
 
 ## 1.2.11 网盘回收站（已发布，2026-12-15）
 
