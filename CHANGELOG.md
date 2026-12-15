@@ -9,6 +9,9 @@
 - 私有网盘解析器接入迅雷云盘：分享与子目录递归、提取码、分页；非压缩包文件可直接换直链；登录后普通分享自动转存，zip/rar/7z 等压缩包按需改名后取直链，下载完成清理转存副本。
 - 迅雷云盘应用内登录同时保存 Cookie 与 OAuth `Authorization`（加密存本机），供转存取直链使用。
 - 私有解析器接入移动云盘：AES 匿名列目录/子目录/提取码/分页；登录后带 `mcloud-sign` 换直链；应用内登录改用移动版登录页并合并 `mail.10086.cn`/`yun.139.com` Cookie。
+- 私有解析器接入天翼云盘：匿名 `getShareInfoByCodeV2` 读取分享信息、`checkAccessCode` 校验提取码并取 `shareId`、`listShareDir` 递归列目录（100 条/页）；登录 Cookie 调用 `getFileDownloadUrl.action` 拿 `fileDownloadUrl` 并跟随 302 到 CDN 直链；天翼接口优先直连（绕过系统代理），IP 校验失败时退回系统代理。
+- 私有解析器接入蓝奏云：分享页 iframe → `ajaxfiles.php` 换直链 / 带提取码单文件走 `ajaxfile.php` / 文件夹走 `filemoreajax.php` 分页（50 条/页）；本地解 `acw_sc__v2` JS 挑战并取最终 CDN 直链；公开分享免登录。
+- 新建下载不再为蓝奏云强制登录（公开分享免登录）；天翼云盘应用内登录页改为直接打开 `https://cloud.189.cn/web/login.html`。
 - 文档：新增 `docs/privacy.md` 与 `docs/code-signing-policy.md`，README/Release 加入 SignPath Foundation 署名，并记录 SignPath 申请进度。
 
 ## [1.1.38] - 2026-12-14

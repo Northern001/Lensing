@@ -216,7 +216,9 @@
 - [ ] 百度网盘：新版分享页 `locals-data` + `/share/list` 根/子目录、提取码、失效检测、文件夹递归已实现并匿名实测（1 个/4 个文件）；直链 `sharedownload`（sign/timestamp、BDCLND→sekey、jsToken）待登录复测
 - [x] 迅雷云盘：`share` / `share/detail` 根/子目录、提取码、分页递归匿名实测通过（单文件 1 个、文件夹 13 个文件）；非压缩包匿名直链 Range 206；登录后 `share/restore`→`trace_file_ids`→`files/{id}?usage=CONSUME`，zip/7z/rar 改名出直链，清理转存副本，单文件 699.6 MB 与子目录 421 KB zip 均 Range 206；应用内登录保存 Cookie+Authorization（尚未发版）
 - [x] 移动云盘：AES 匿名 `getOutLinkInfoV6` 根/子目录/分页/提取码实测（14 个文件、2 个文件、9188 提示）；登录 Cookie `authorization` + `mcloud-sign` 调 `dlFromOutLinkV3`，安装版登录库实测 70 B/191 B txt Range 206；应用内登录改移动版页并合并 mail.10086.cn/yun.139.com Cookie（尚未发版）
-- [ ] 逐家接入剩余解析器：蓝奏 / 天翼
+- [x] 蓝奏云：分享页 iframe + `ajaxfiles.php` / 带提取码 `ajaxfile.php` / 文件夹 `filemoreajax.php` 分页（50/页）；本地解 `acw_sc__v2` JS 挑战并取最终 CDN 直链；公开单文件、带提取码单文件、公开/带密码文件夹均实测，安装版 Lensing 实跑下载完成；公开分享免登录（GUI 不再强制登录，下次发版生效）
+- [x] 天翼云盘：匿名 `getShareInfoByCodeV2` + `checkAccessCode` + `listShareDir` 递归/分页/提取码（公开单文件、公开文件夹 3 个、提取码分享 44 个文件）；登录 Cookie 调 `getFileDownloadUrl.action` → 302 → CDN；安装版 Lensing 实跑 241,211 B PDF 下载完成；天翼接口优先直连（绕过系统代理，会话绑定 IP）；登录库已写入 `tianyi`，登录页 URL 改为 `web/login.html`（下次发版生效）
+- [ ] 百度网盘直链登录复测（十家解析器列表均已接入）
 
 ## 1.1.38 十二语言与语言下拉框（已完成）
 

@@ -22,7 +22,7 @@ public partial class NetdiskLoginWindow : Window
         ["xunlei"] = "https://pan.xunlei.com/",
         ["139"] = "https://yun.139.com/m/#/login",
         ["lanzou"] = "https://www.lanzou.com/",
-        ["tianyi"] = "https://cloud.189.cn/",
+        ["tianyi"] = "https://cloud.189.cn/web/login.html",
     };
 
     public NetdiskLoginWindow(string service, string serviceName)
