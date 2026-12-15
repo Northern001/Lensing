@@ -4,15 +4,22 @@
 
 ## 快照
 
-- 版本：**1.2.7**（2026-12-15：空目录提示改为 Windows 风格「此文件夹为空」；本地化 235 条；CLI 54/54；CI 49498330811 绿）
+- 版本：**1.2.8**（2026-12-15：删除网盘文件确认框改为应用内 Fluent 风格 ConfirmDialog（红色警示图标、文件列表卡片、白底灰边取消 + 红底删除，标题栏仅关闭），不再用系统 MessageBox；本地化 241 条；CLI 54/54；CI 49501089746 绿）
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.2.7（正式版，id 482891599），附带 `Lensing-1.2.7-setup.exe`（51,279,691 B）、`Lensing-1.2.7-win64.zip`（72,155,003 B）、`Lensing-extension-1.2.7.zip`（44,324 B）与 `SHA256SUMS.txt`（439 B）；CI run 49498330811 绿；release commit 1582362、tag v1.2.7；安装包未签名，SmartScreen 提示见 README。v1.2.6 及更早资产保留为历史
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
+- 最新 Release：v1.2.8（正式版，id 482910826），附带 `Lensing-1.2.8-setup.exe`（51,293,995 B）、`Lensing-1.2.8-win64.zip`（72,153,862 B）、`Lensing-extension-1.2.8.zip`（44,324 B）与 `SHA256SUMS.txt`（439 B）；CI run 49501089746 绿；release commit 5cc52ff、tag v1.2.8；安装包未签名，SmartScreen 提示见 README。v1.2.7 及更早资产保留为历史
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 CLI + .NET 8 发布 C# 桌面端 + 54 用例 + 便携包 + Inno Setup 安装包）
 - 测试：CLI `py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）。1.1 GUI 实测：24 MiB 分段哈希一致、暂停/继续（限速服务器 512 KiB/s×4）与取消清理、HLS master/media 串接哈希一致、ffmpeg 配对合并 h264+aac、API 令牌 401/200 与 DPAPI 重启、Host/Origin 403、native host `ensure`、托盘关闭/单实例激活、剪贴板自动建任务、自包含 exe 冷启动；1.1.14 网盘 E2E：fake resolver 两文件（含 per-file Cookie/UA）下载大小/哈希一致、`/api/resolve` ok/error/unhandled、403→自动重解析→完成（解析器调用 2 次）、自动勾选与 `?pwd=` 回填、安装目录 `resolvers\resolve.py` 自动发现
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.38**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
+
+## 1.2.8 删除确认框 Fluent 化（已发布，2026-12-15）
+
+- 用户截图反馈系统 MessageBox「删除网盘文件」非常老式。新增 `ConfirmDialog.xaml/.cs`（`ui:FluentWindow`）：460 宽、`MinHeight=0` + `SizeToContent=Height` 自适应高度，`ui:TitleBar` 仅关闭按钮（`ShowMinimize/ShowMaximize=False`）；内容区浅红圆角图标块 `#FDECEA` + 红色垃圾桶 `E74D`、加粗标题「删除选中的 N 项？」、白色圆角列表卡（ScrollViewer MaxHeight=120、最多前 4 项 + Loc.F「… 等共 {0} 项」）、提示语；底部白底灰边圆角取消按钮 + 红底白字删除按钮（`#C42B1C` / hover `#A6281B` / pressed `#8C1F15`）。`CloudFilesWindow.Delete_Click` 改用 `ConfirmDialog`，返回 true 才删除。
+- 本地化新增 6 条（235→241）：删除、删除网盘文件、删除网盘文件 · Lensing、删除选中的 {0} 项？、删除后会移入网盘回收站，可在对应网盘里找回。、… 等共 {0} 项。
+- 验证：安装版 1.2.8 实测 115「最近接收」点删除弹出 460×226 DIP 新确认框（修正前 460×320 有底部空白；去掉最小高度并隐藏最小化/最大化按钮后紧凑），UIA 文本完整，点取消对话框关闭且目录仍 1 项未删除；CLI 54/54（102.5s）；静默安装 exit=0、`/api/ping` 1.2.8、安装版 GUI SHA `8e93e64b…`。
+- 资产：setup 51,293,995 B（6897431b…）、win64 zip 72,153,862 B（f95f2ce9…）、extension 44,324 B（8c0c5a88…）、SHA256SUMS 439 B；release commit 5cc52ff；tag v1.2.8；CI 49501089746 绿。本地 main 已同步 5cc52ff。
 
 ## 1.2.7 空目录文案（已发布，2026-12-15）
 
