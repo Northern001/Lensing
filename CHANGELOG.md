@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.29] - 2026-12-16
+
+**语言切换后的重启提示改为应用内 Fluent 对话框（不再弹旧式系统 MessageBox）。**
+
+### Changed
+
+- 新增 `MessageDialog`（WPF-UI `FluentWindow`，与网盘确认框同款风格）：圆角窗口 + 标题栏「Lensing」、浅蓝圆角徽标内的刷新图标、加粗提示文字、底部「稍后」描边按钮与「立即重启」强调色主按钮（`#0067C0`，悬停/按下加深）；Enter 触发立即重启，Esc 或标题栏关闭等同「稍后」，多语言长文案自动换行并加高窗口。
+- `MainWindow.Settings_Click` 的语言变更提示由 `Msg.Show(...)`（系统 MessageBox，旧式 是(Y)/否(N) 方框）改为应用内 `MessageDialog`；选「立即重启」仍调用 `App.Restart()`。
+- 新增文案「立即重启」「稍后」到 `Loc.cs` 英文表与 17 份 `scripts/loc_src/*.txt`（共 262 条），所有语言同步翻译（含文言「即重啟 / 且緩」、猫语「現在重開喵 / 等一下喵」），`gen_loc.py` 重新生成 `LocTables.*.cs`。
+
+### Verified
+
+- 开发构建触发语言切换并保存：弹出应用内对话框（标题 Lensing，含图标、提示语、「稍后」、「立即重启」），截图 `tmp/restart_dialog.png`；点「稍后」后对话框关闭、主窗口继续运行（dialogClosed=True mainAlive=True）。
+- 德语长文案（`lang=de`）：提示自动换成三行、窗口加高（690×305 @150%），按钮「Später / Jetzt neu starten」完整显示，截图 `tmp/restart_dialog_de.png`。
+
 ## [1.2.28] - 2026-12-16
 
 **新增两种趣味界面语言：文言（`lzh`）与猫语（`lol`），界面语言共 19 种。**

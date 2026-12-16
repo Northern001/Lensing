@@ -525,9 +525,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             UpdateApiChip();
             if (langChanged)
             {
-                var answer = Msg.Show("界面语言已更改，重启 Lensing 后生效。是否立即重启？",
-                    "Lensing", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (answer == MessageBoxResult.Yes) App.Restart();
+                var prompt = new MessageDialog(
+                    "界面语言已更改，重启 Lensing 后生效。是否立即重启？",
+                    "立即重启", "稍后", "") { Owner = this };
+                if (prompt.ShowDialog() == true) App.Restart();
             }
         }
     }

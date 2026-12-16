@@ -421,5 +421,7 @@ public static class Loc
         ["百度网盘彻底删除前需要安全验证"] = "Baidu Netdisk requires a security check before permanent deletion",
         ["这是百度网盘的限制，Lensing 无法代为验证；可以打开百度网盘网页版回收站手动彻底删除。"] = "This is a Baidu Netdisk restriction and Lensing cannot complete the check for you; you can open Baidu Netdisk on the web and delete the items permanently from its recycle bin.",
         ["打开百度网盘回收站"] = "Open Baidu Netdisk recycle bin",
+        ["立即重启"] = "Restart now",
+        ["稍后"] = "Later",
     };
 }

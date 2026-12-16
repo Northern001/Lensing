@@ -258,3 +258,5 @@ Baidu-veiligheidsverificatie vereist
 Baidu Drive vereist een veiligheidsverificatie vóór definitief verwijderen
 Dit is een beperking van Baidu Drive en Lensing kan de verificatie niet voor u doen; u kunt de prullenbak van Baidu Drive op het web openen en de items daar handmatig definitief verwijderen.
 Prullenbak van Baidu Drive openen
+Nu opnieuw starten
+Later

@@ -258,3 +258,5 @@ Baidu güvenlik doğrulaması gerekli
 Baidu Drive kalıcı silme öncesi güvenlik doğrulaması ister
 Bu, Baidu Drive'ın bir sınırlamasıdır ve Lensing sizin adınıza doğrulama yapamaz; Baidu Drive'ın web sürümündeki geri dönüşüm kutusunu açıp öğeleri elle kalıcı olarak silebilirsiniz.
 Baidu Drive geri dönüşüm kutusunu aç
+Şimdi yeniden başlat
+Daha sonra

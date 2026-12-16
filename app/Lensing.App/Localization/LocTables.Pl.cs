@@ -270,5 +270,7 @@ internal static partial class LocTables
         ["百度网盘彻底删除前需要安全验证"] = "Baidu Netdisk wymaga weryfikacji bezpieczeństwa przed trwałym usunięciem",
         ["这是百度网盘的限制，Lensing 无法代为验证；可以打开百度网盘网页版回收站手动彻底删除。"] = "To ograniczenie Baidu Netdisk; Lensing nie może przeprowadzić weryfikacji za Ciebie. Możesz otworzyć kosz Baidu Netdisk w wersji webowej i ręcznie trwale usunąć elementy.",
         ["打开百度网盘回收站"] = "Otwórz kosz Baidu Netdisk",
+        ["立即重启"] = "Uruchom ponownie teraz",
+        ["稍后"] = "Później",
     };
 }

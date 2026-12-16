@@ -258,3 +258,5 @@ Apri
 Baidu Netdisk richiede una verifica di sicurezza prima dell'eliminazione definitiva
 Questa è una limitazione di Baidu Netdisk; Lensing non può eseguire la verifica al posto tuo. Puoi aprire il cestino di Baidu Netdisk sul web ed eliminare definitivamente gli elementi manualmente.
 Apri il cestino di Baidu Netdisk
+Riavvia ora
+Più tardi

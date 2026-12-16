@@ -258,3 +258,5 @@ Cần xác minh bảo mật Baidu
 Baidu Drive yêu cầu xác minh bảo mật trước khi xóa vĩnh viễn
 Đây là giới hạn của Baidu Drive và Lensing không thể xác minh thay bạn; bạn có thể mở thùng rác của Baidu Drive trên web để tự xóa vĩnh viễn.
 Mở thùng rác Baidu Drive
+Khởi động lại ngay
+Để sau

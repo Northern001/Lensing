@@ -270,5 +270,7 @@ internal static partial class LocTables
         ["百度网盘彻底删除前需要安全验证"] = "Baidu Drive vereist een veiligheidsverificatie vóór definitief verwijderen",
         ["这是百度网盘的限制，Lensing 无法代为验证；可以打开百度网盘网页版回收站手动彻底删除。"] = "Dit is een beperking van Baidu Drive en Lensing kan de verificatie niet voor u doen; u kunt de prullenbak van Baidu Drive op het web openen en de items daar handmatig definitief verwijderen.",
         ["打开百度网盘回收站"] = "Prullenbak van Baidu Drive openen",
+        ["立即重启"] = "Nu opnieuw starten",
+        ["稍后"] = "Later",
     };
 }

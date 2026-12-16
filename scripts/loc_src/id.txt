@@ -258,3 +258,5 @@ Verifikasi keamanan Baidu diperlukan
 Baidu Drive memerlukan verifikasi keamanan sebelum menghapus permanen
 Ini batasan Baidu Drive dan Lensing tidak dapat memverifikasi atas nama Anda; Anda dapat membuka tempat sampah Baidu Drive di web untuk menghapus permanen secara manual.
 Buka tempat sampah Baidu Drive
+Mulai ulang sekarang
+Nanti saja
