@@ -1,7 +1,11 @@
 """Build the per-user Inno Setup installer from the current VERSION."""
+import io
+import json
 import os
 import shutil
+import struct
 import subprocess
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,9 +32,21 @@ art = ROOT / "installer" / "art" / "wizard.bmp"
 if not art.is_file():
     raise SystemExit("installer art missing; run: py installer/make_art.py")
 
+
+
+def crx_version(path: Path) -> str:
+    data = path.read_bytes()
+    header = struct.unpack("<I", data[8:12])[0]
+    with zipfile.ZipFile(io.BytesIO(data[12 + header:])) as z:
+        return json.loads(z.read("manifest.json"))["version"]
+
+
+ext_version = crx_version(ROOT / "installer" / "ext" / "Lensing.crx")
+
 out = ROOT / "dist" / f"Lensing-{VERSION}-setup.exe"
 out.parent.mkdir(parents=True, exist_ok=True)
 cmd = [exe, f"/DAppVersion={VERSION}", f"/DAppVersion4={VERSION4}",
+       f"/DExtVersion={ext_version}",
        str(ROOT / "installer" / "Lensing.iss")]
 print("run:", " ".join(cmd))
 subprocess.run(cmd, cwd=ROOT, check=True)

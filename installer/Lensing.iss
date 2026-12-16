@@ -9,6 +9,13 @@
   #define AppVersion4 "0.0.0.0"
 #endif
 
+; Version inside ext\Lensing.crx. The browsers refuse an external extension whose
+; registered version differs from its manifest, and the CRX is only re-signed
+; when the extension itself changes.
+#ifndef ExtVersion
+  #define ExtVersion AppVersion
+#endif
+
 #define AppName "Lensing"
 #define AppPublisher "Northern001"
 #define AppURL "https://github.com/Northern001/Lensing"
@@ -166,9 +173,9 @@ begin
   Crx := ExpandConstant('{app}\extension\Lensing.crx');
   if not FileExists(Crx) then exit;
   RegWriteStringValue(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}', 'path', Crx);
-  RegWriteStringValue(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}', 'version', '{#AppVersion}');
+  RegWriteStringValue(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}', 'version', '{#ExtVersion}');
   RegWriteStringValue(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}', 'path', Crx);
-  RegWriteStringValue(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}', 'version', '{#AppVersion}');
+  RegWriteStringValue(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}', 'version', '{#ExtVersion}');
 end;
 
 procedure RemoveExtKeys;

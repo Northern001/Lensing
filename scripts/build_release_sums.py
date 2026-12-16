@@ -1,10 +1,14 @@
 """Write SHA256SUMS.txt for the current release assets."""
 import hashlib
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+# The extension keeps its own version while it is unchanged.
+EXT_VERSION = json.loads(
+    (ROOT / "browser-extension" / "manifest.json").read_text(encoding="utf-8"))["version"]
 
 gui = DIST / f"app-{VERSION}" / "lensing-gui.exe"
 if not gui.exists():
@@ -13,7 +17,7 @@ if not gui.exists():
 assets = [
     DIST / f"Lensing-{VERSION}-setup.exe",
     DIST / f"Lensing-{VERSION}-win64.zip",
-    DIST / f"Lensing-extension-{VERSION}.zip",
+    DIST / f"Lensing-extension-{EXT_VERSION}.zip",
     ROOT / "lensing.exe",
     gui,
 ]

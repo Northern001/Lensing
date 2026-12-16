@@ -67,6 +67,13 @@ jobs:
           $env:ISCC = 'D:\InnoSetup7\ISCC.exe'
           python scripts/build_installer.py
 
+      - name: Smoke test desktop app and installer
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $ver = (Get-Content VERSION -Raw).Trim()
+          python tests/smoke_gui.py "dist/app-$ver/lensing-gui.exe" "dist/Lensing-$ver-setup.exe"
+
       - name: Package extension
         shell: pwsh
         run: python scripts/build_extension_zip.py
