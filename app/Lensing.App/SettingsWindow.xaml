@@ -59,7 +59,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Margin="12,0,0,0" VerticalAlignment="Center"
-                                           Text="{TemplateBinding Content}"
+                                           Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
                                            TextTrimming="CharacterEllipsis" />
                                 <Path Grid.Column="1" Data="M 0 0 L 4 4 L 8 0"
                                       Stroke="#6B6B6B" StrokeThickness="1.3"

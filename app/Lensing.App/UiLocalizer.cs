@@ -77,7 +77,8 @@ public static class UiLocalizer
     }
 
     private static bool HasBinding(DependencyObject target, DependencyProperty property)
-        => BindingOperations.GetBindingExpression(target, property) != null;
+        => BindingOperations.GetBindingExpression(target, property) != null
+           || BindingOperations.GetBindingExpressionBase(target, property) != null;
 }
 
 /// <summary>MessageBox helper so English UI also translates dialog text.</summary>

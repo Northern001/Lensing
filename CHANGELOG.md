@@ -2,6 +2,20 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.30] - 2026-12-16
+
+**修复非中文界面下在语言列表里选中新语言后，上方开关仍显示旧值（如选了简体中文仍显示「跟随系统 · 简体中文」）。**
+
+### Fixed
+
+- 根因：语言开关模板里的文字用了 `{TemplateBinding Content}`。非中文界面（`Loc.NeedsTranslation=true`）窗口触发 `Loaded` 时，`UiLocalizer` 的翻译扫描用 `BindingOperations.GetBindingExpression` 判断属性是否有绑定，而 `TemplateBinding` 产生的是 `TemplateBindingExpression`（不是 `BindingExpression`，该调用返回 null），于是被当成静态文本把当时显示的语言名写成了局部值，覆盖掉模板绑定。之后选中其他语言只更新 `LangToggle.Content`，模板里的文字不再跟着变（1.2.25 起所有非中文语言都存在；中文界面跳过翻译扫描，所以之前测试没有暴露）。
+- 修复：`SettingsWindow.xaml` 的开关模板文字改为 `{Binding Content, RelativeSource={RelativeSource TemplatedParent}}`；`UiLocalizer.HasBinding` 增加 `BindingOperations.GetBindingExpressionBase(...) != null`，任何由绑定（含模板绑定）驱动的属性都不再被翻译扫描覆盖。
+
+### Verified
+
+- 猫语界面（`lang=lol`）打开设置：开关显示「猫语」，展开列表并选中「简体中文」后，上方开关立即变为「简体中文」，重新展开列表时勾选与开关一致（截图 `tmp/langfix_after.png`）；开发构建与安装版 1.2.30 均验证。
+- CLI 回归 54/54；引擎与本地 API 21/21；静默安装 1.2.30 exit=0，`/api/ping` 返回 1.2.30。
+
 ## [1.2.29] - 2026-12-16
 
 **语言切换后的重启提示改为应用内 Fluent 对话框（不再弹旧式系统 MessageBox）。**
