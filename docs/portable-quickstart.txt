@@ -25,8 +25,11 @@ Lensing {{VERSION}} 免安装包（Windows x64）
      --token mySecret   要求 API 调用携带令牌（扩展弹窗底部填同值）
 
 3) 安装浏览器扩展（Edge 或 Chrome）
+   安装版会顺带把扩展装好（在扩展页把「Lensing 下载接管」的开关打开一次即可）。
+   免安装包：
    Edge:   edge://extensions  -> 打开“开发人员模式” -> “加载解压缩的扩展” -> 选择 browser-extension 目录
    Chrome: chrome://extensions -> 同上
+   （也可以打开开发人员模式后把同目录的 Lensing-extension.crx 拖进扩展页）
    建议把 Lensing 图标固定到工具栏。
 
 4) 命令行（可选）

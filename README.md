@@ -39,7 +39,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 实时进度、速度、ETA | ✅ |
 | 自定义请求头（`--header` / API `header=`，可带 Referer） | ✅ 0.2 |
 | 本地控制 API（`serve` 模式，任务进度/取消/哈希） | ✅ 0.2 |
-| 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测，0.7.0 网页媒体嗅探） | ✅ 0.2 |
+| 浏览器扩展（Edge/Chrome：右键、弹窗、下载接管；0.4.3 Win11 弹窗，0.4.4 任务角标/同链接去重，0.6.0 页面媒体检测，0.7.0 网页媒体嗅探；1.2.22 安装包默认把扩展装进 Edge/Chrome） | ✅ 0.2 |
 | HLS/m3u8 视频下载（0.6.0；0.12.0 起分片并发 + 断点续传）：master/media 播放列表、AES-128、fMP4、byte-range；已完成分片保留在 `<输出>.parts`，中断后重跑跳过 | ✅ |
 | DASH/mpd 下载（0.12.0）：静态 MPD，SegmentTemplate（duration/SegmentTimeline、编号与时间模板）、SegmentList、多级 BaseURL；选最高带宽视频+音频轨并发下载，有 ffmpeg 时合并 MP4 | ✅ |
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
@@ -171,17 +171,17 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.2.21-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选），完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.2.21-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing`。
+**安装版（推荐）**：运行 `Lensing-1.2.22-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.2.22-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing`。
 
-**便携版**：`Lensing-1.2.21-win64.zip` 解压即用。
+**便携版**：`Lensing-1.2.22-win64.zip` 解压即用。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.2.21-setup.exe
+Unblock-File .\Lensing-1.2.22-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.2.21-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.2.21-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.2.22-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.2.22-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。
@@ -204,9 +204,10 @@ Get-FileHash .\Lensing-1.2.21-win64.zip -Algorithm SHA256
 
 1. 直接运行 `lensing-gui.exe`，默认监听 `127.0.0.1:8765`（设置里可关/改端口与令牌）；无桌面环境时用 `lensing.exe serve --port 8765 --dir D:\Downloads\Lensing`
 2. 安装扩展：
-   - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装；
-   - 现在也可用开发者模式加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；
-   - 商店上传包：`dist/Lensing-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）
+   - **安装版会顺带装好**：安装向导「浏览器集成」默认勾选，会把随包的扩展解出到安装目录的 `extension\`，并写入 Edge / Chrome 的每用户外部扩展注册（`HKCU\Software\Microsoft\Edge\Extensions\<id>`、`HKCU\Software\Google\Chrome\Extensions\<id>`，无需管理员权限）。重启浏览器后在扩展页「来自其他源」里把「Lensing 下载接管」的开关打开一次即可（Chrome / Edge 要求用户亲自确认非商店扩展，安装包不能代为静默启用）；卸载时自动清理。完成页还可直接勾选「重启后打开 Edge / Chrome 扩展页」；
+   - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装（上架后外部注册可改用商店 `update_url`，连那一次开关都不需要）；
+   - 免安装包或想自己加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；或把 `Lensing-extension.crx`（便携包附带）拖进扩展页；
+   - 商店上传包：`dist/Lensing-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）；自托管安装用 CRX 由 `py -3 scripts/build_extension_crx.py` 生成到 `installer/ext/Lensing.crx`（需要仓库外的私钥）
 3. 面板里粘贴 URL 或直接右键链接/媒体；打开「接管浏览器下载」后，浏览器新建的 http(s) 下载会自动转给 Lensing（浏览器下载条目会消失，进度看工具栏图标的任务角标或弹窗；同一链接重复点击不会重复建任务）。0.11.2 起扩展提交时会自动带上目标站点在本机的 Cookie（含页面脚本看不到的 HttpOnly 登录态），GitHub `settings/...` 这类私有链接无需手工复制 Cookie；接管前会先用同样的 Cookie 调 `/api/probe` 预检，探测失败就保留浏览器原下载并提示原因，不再出现「取消后才发现下载不了」
 
 4. 网页视频角上的悬浮「Lensing」按钮：YouTube / X / Instagram / TikTok 等提取站点会调用 yt-dlp 外部提取（视频+音频合并成完整 MP4，避免抓到无声音的单轨直链）；其他站点提交当前标签页嗅探到的最佳媒体。

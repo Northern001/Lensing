@@ -13,6 +13,8 @@
 #define AppPublisher "Northern001"
 #define AppURL "https://github.com/Northern001/Lensing"
 #define AppExe "lensing-gui.exe"
+; Self-hosted extension ID (derived from browser-extension/manifest.json "key").
+#define ExtId "nccabneokjklhpbchcnmfofhhngipjhp"
 
 [Setup]
 AppId={{6E1B6D3A-6C7B-4A0E-9D3E-6B0F2E4A7C11}
@@ -59,6 +61,7 @@ Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 [Tasks]
 Name: "desktopicon"; Description: "桌面快捷方式"; GroupDescription: "创建快捷方式"; Flags: unchecked
 Name: "startmenuicon"; Description: "开始菜单快捷方式"; GroupDescription: "创建快捷方式"; Flags: checkedonce
+Name: "browserext"; Description: "为 Microsoft Edge / Google Chrome 安装 Lensing 下载接管扩展"; GroupDescription: "浏览器集成"; Flags: checkedonce
 
 [InstallDelete]
 ; Clean up the previous NSIS uninstaller and its Start Menu folder so the
@@ -75,6 +78,8 @@ Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\start-server.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\portable-quickstart.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\extractors\ytdlp.py"; DestDir: "{app}\extractors"; Flags: ignoreversion
+Source: "ext\Lensing.crx"; DestDir: "{app}\extension"; Flags: ignoreversion; Tasks: browserext
+Source: "..\browser-extension\*"; DestDir: "{app}\extension\unpacked"; Excludes: "README.md"; Flags: ignoreversion recursesubdirs createallsubdirs; Tasks: browserext
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: startmenuicon
@@ -82,6 +87,8 @@ Name: "{autoprograms}\卸载 {#AppName}"; Filename: "{uninstallexe}"; Tasks: sta
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
+Filename: "{code:GetEdgeExe}"; Parameters: "edge://extensions/?id={#ExtId}"; Description: "重启后打开 Edge 扩展页启用 Lensing 扩展"; Flags: nowait postinstall skipifsilent; Tasks: browserext; Check: HasEdgeExe
+Filename: "{code:GetChromeExe}"; Parameters: "chrome://extensions/?id={#ExtId}"; Description: "重启后打开 Chrome 扩展页启用 Lensing 扩展"; Flags: nowait postinstall skipifsilent unchecked; Tasks: browserext; Check: HasChromeExe
 Filename: "{app}\{#AppExe}"; Description: "运行 {#AppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
@@ -93,6 +100,82 @@ Type: files; Name: "{app}\gui.log"
 [Code]
 function FindWindowW(lpClassName, lpWindowName: String): Integer;
   external 'FindWindowW@user32.dll stdcall';
+
+function EdgeExePath: String;
+var
+  P: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe', '', P) and FileExists(P) then
+    Result := P
+  else if RegQueryStringValue(HKLM32, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe', '', P) and FileExists(P) then
+    Result := P
+  else if FileExists(ExpandConstant('{pf32}\Microsoft\Edge\Application\msedge.exe')) then
+    Result := ExpandConstant('{pf32}\Microsoft\Edge\Application\msedge.exe')
+  else if FileExists(ExpandConstant('{pf}\Microsoft\Edge\Application\msedge.exe')) then
+    Result := ExpandConstant('{pf}\Microsoft\Edge\Application\msedge.exe')
+  else if FileExists(ExpandConstant('{localappdata}\Microsoft\Edge\Application\msedge.exe')) then
+    Result := ExpandConstant('{localappdata}\Microsoft\Edge\Application\msedge.exe');
+end;
+
+function ChromeExePath: String;
+var
+  P: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe', '', P) and FileExists(P) then
+    Result := P
+  else if RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe', '', P) and FileExists(P) then
+    Result := P
+  else if FileExists(ExpandConstant('{pf}\Google\Chrome\Application\chrome.exe')) then
+    Result := ExpandConstant('{pf}\Google\Chrome\Application\chrome.exe')
+  else if FileExists(ExpandConstant('{pf32}\Google\Chrome\Application\chrome.exe')) then
+    Result := ExpandConstant('{pf32}\Google\Chrome\Application\chrome.exe')
+  else if FileExists(ExpandConstant('{localappdata}\Google\Chrome\Application\chrome.exe')) then
+    Result := ExpandConstant('{localappdata}\Google\Chrome\Application\chrome.exe');
+end;
+
+function GetEdgeExe(Param: String): String;
+begin
+  Result := EdgeExePath;
+end;
+
+function GetChromeExe(Param: String): String;
+begin
+  Result := ChromeExePath;
+end;
+
+function HasEdgeExe: Boolean;
+begin
+  Result := EdgeExePath <> '';
+end;
+
+function HasChromeExe: Boolean;
+begin
+  Result := ChromeExePath <> '';
+end;
+
+{ Per-user external-extension registration (no admin, no developer mode):
+  Edge/Chrome read HKCU\Software\...\Extensions\<id> at startup and install
+  the local CRX. The browser still asks the user to flip the extension switch
+  once, because it is not from the browser's own store. }
+procedure RegisterExtKeys;
+var
+  Crx: String;
+begin
+  Crx := ExpandConstant('{app}\extension\Lensing.crx');
+  if not FileExists(Crx) then exit;
+  RegWriteStringValue(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}', 'path', Crx);
+  RegWriteStringValue(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}', 'version', '{#AppVersion}');
+  RegWriteStringValue(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}', 'path', Crx);
+  RegWriteStringValue(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}', 'version', '{#AppVersion}');
+end;
+
+procedure RemoveExtKeys;
+begin
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}');
+end;
 
 function IsLensingRunning: Boolean;
 begin
@@ -149,6 +232,12 @@ begin
     if (not FileExists(ExpandConstant('{app}\Lensing.tasks'))) and
        FileExists(OldDir + '\TurboGet.tasks') then
       CopyFile(OldDir + '\TurboGet.tasks', ExpandConstant('{app}\Lensing.tasks'), False);
+
+    { Install / update (or remove) the browser extension registration. }
+    if WizardIsTaskSelected('browserext') then
+      RegisterExtKeys
+    else
+      RemoveExtKeys;
   end;
 end;
 
@@ -178,6 +267,7 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Edge\NativeMessagingHosts\com.turboget.host');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Google\Chrome\NativeMessagingHosts\com.lensing.host');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Google\Chrome\NativeMessagingHosts\com.turboget.host');
+    RemoveExtKeys;
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Lensing');
 
     { Keep user data by default in silent uninstall; ask interactively. }

@@ -2,6 +2,27 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.22] - 2026-12-16
+
+**安装包顺带装好浏览器扩展：默认的「浏览器集成」任务把随包的 Lensing 扩展装进 Microsoft Edge 与 Google Chrome（不用开发者模式），完成页可一键打开扩展页。**
+
+### Changed
+
+- 新增 `scripts/build_extension_crx.py`：用仓库外的私钥（`--key` / `LENSING_EXTENSION_KEY`，默认 `D:\Downloads\Qoderfile\Lensing-extension-key.pem`）把 `browser-extension/` 打包签名为 CRX3（ID 由 manifest `key` 固定，与开发版同为 `nccabneokjklhpbchcnmfofhhngipjhp`），产物提交在 `installer/ext/Lensing.crx`，CI 无需私钥即可打安装包。
+- `installer/Lensing.iss`：新增默认勾选任务「为 Microsoft Edge / Google Chrome 安装 Lensing 下载接管扩展」；安装时随包复制 `extension\Lensing.crx` 与 `extension\unpacked\`（解包版），并写入每用户外部扩展注册 `HKCU\Software\Microsoft\Edge\Extensions\<id>`、`HKCU\Software\Google\Chrome\Extensions\<id>` 的 `path` / `version`（无需管理员权限）；卸载时删除注册项与扩展文件，取消勾选该任务再安装也会移除。
+- 安装完成页新增可选项「重启后打开 Edge / Chrome 扩展页启用 Lensing 扩展」（检测到对应浏览器才显示；Edge 默认勾选、Chrome 默认不勾），直接打开 `edge://extensions/?id=…` / `chrome://extensions/?id=…`。
+- 便携包附带 `Lensing-extension.crx`；`docs/portable-quickstart.txt` 与 README 同步安装扩展说明。
+
+### Verified
+
+- 静默安装 1.2.22：注册表 HKCU Edge / Chrome 的 `Extensions\<id>` 含 `path={app}\extension\Lensing.crx`、`version=1.2.22`，`extension\Lensing.crx` 与 `extension\unpacked\manifest.json` 存在；静默卸载后注册项与扩展文件移除、用户配置保留；重新安装恢复。
+- 浏览器临时配置实测：Edge 与 Chrome 启动后都会自动装入该扩展（外部扩展位置，版本 1.2.22），Edge 扩展页「来自其他源」出现「Lensing 下载接管」并带启用开关。
+- CLI 54/54；`/api/ping` 返回 1.2.22。
+
+### Note
+
+- 非商店扩展无法被第三方安装包直接静默启用：Chrome / Edge 会先把外部扩展列为关闭状态并提示「不是来自已知来源」，需要用户在扩展页把开关打开一次（与从商店点一次「添加扩展」同量级）。若以后扩展上架 Edge Add-ons / Chrome Web Store，把注册项换成商店 `update_url` 就能连这一次点击也省掉。
+
 ## [1.2.21] - 2026-12-16
 
 **界面语言更新：去掉日语，新增越南语、泰语、印尼语、印地语、土耳其语、荷兰语，共 17 种。**

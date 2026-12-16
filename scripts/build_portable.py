@@ -44,6 +44,9 @@ def main() -> None:
     shutil.copy2(ROOT / "README.md", stage)
     shutil.copy2(ROOT / "LICENSE", stage)
     shutil.copytree(ROOT / "browser-extension", stage / "browser-extension")
+    crx = ROOT / "installer" / "ext" / "Lensing.crx"
+    if crx.is_file():
+        shutil.copy2(crx, stage / "Lensing-extension.crx")
     shutil.copytree(ROOT / "extractors", stage / "extractors")
 
     quick = (ROOT / "docs" / "portable-quickstart.txt").read_text(encoding="utf-8")
