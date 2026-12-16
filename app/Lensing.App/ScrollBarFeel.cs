@@ -34,7 +34,9 @@ internal sealed class ScrollBarFeel
     private bool _pointerOver;
 
     private bool Attached => _thumb != null;
-    private const double IdleOpacity = 0.3;
+    // Windows 11「设置」的细滚动条在静止时仍清楚可见（只是一根淡灰细线）；
+    // 之前 0.3 会把 #9A9A9A 几乎淡成白底，滚完一轮后滑块像是消失了。
+    private const double IdleOpacity = 0.62;
 
     public ScrollBarFeel(ScrollViewer viewer, ScrollSmoother? smoother = null)
     {
@@ -48,7 +50,7 @@ internal sealed class ScrollBarFeel
         viewer.Unloaded += (_, _) => { _fade.Stop(); Stop(); };
         _fade = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(1100)
+            Interval = TimeSpan.FromMilliseconds(1400)
         };
         _fade.Tick += (_, _) =>
         {
