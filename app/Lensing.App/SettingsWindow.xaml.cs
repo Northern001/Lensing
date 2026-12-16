@@ -32,10 +32,10 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         _smoother = new ScrollSmoother(Scroll, 48);
-        _feel = new ScrollBarFeel(Scroll, _smoother);
+        _feel = new ScrollBarFeel(Scroll);
         // 语言列表在弹层里单独平滑滚动，滚轮和滚动条手感与其他列表一致。
         _langSmoother = new ScrollSmoother(LangListScroll, 44);
-        _langFeel = new ScrollBarFeel(LangListScroll, _langSmoother);
+        _langFeel = new ScrollBarFeel(LangListScroll);
         Scroll.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(Scroll_ScrollChanged));
         PreviewMouseWheel += Window_PreviewMouseWheel;
         PreviewKeyDown += Window_PreviewKeyDown;

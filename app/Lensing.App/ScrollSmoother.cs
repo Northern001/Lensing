@@ -28,9 +28,6 @@ internal sealed class ScrollSmoother
     private TimeSpan _lastRender = TimeSpan.MinValue;
     private bool _running;
 
-    /// <summary>true = bottom edge, false = top edge.</summary>
-    public event Action<bool>? EdgeHit;
-
     public ScrollSmoother(ScrollViewer viewer, double step = 52)
     {
         _viewer = viewer;
@@ -94,8 +91,6 @@ internal sealed class ScrollSmoother
         if (!_running) _target = _viewer.VerticalOffset;
         double raw = _target - delta / 120.0 * _step;
         double max = _viewer.ScrollableHeight;
-        if (raw >= max) EdgeHit?.Invoke(true);
-        else if (raw <= 0) EdgeHit?.Invoke(false);
         _target = Math.Clamp(raw, 0, max);
         _lastInput = _clock.ElapsedTicks;
         Start();
@@ -122,8 +117,6 @@ internal sealed class ScrollSmoother
         double page = Math.Max(80, _viewer.ViewportHeight * 0.8);
         double max = _viewer.ScrollableHeight;
         double raw = _target + (p.Y < top ? -page : page);
-        if (raw >= max) EdgeHit?.Invoke(true);
-        else if (raw <= 0) EdgeHit?.Invoke(false);
         _target = Math.Clamp(raw, 0, max);
         _lastInput = _clock.ElapsedTicks;
         Start();

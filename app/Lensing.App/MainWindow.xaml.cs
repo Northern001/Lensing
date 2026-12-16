@@ -93,7 +93,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             return;
         }
         _taskSmoother ??= new ScrollSmoother(viewer, 56);
-        _taskFeel ??= new ScrollBarFeel(viewer, _taskSmoother);
+        _taskFeel ??= new ScrollBarFeel(viewer);
     }
 
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject

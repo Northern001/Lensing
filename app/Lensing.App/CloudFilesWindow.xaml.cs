@@ -65,7 +65,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         if (ServiceBox.Template?.FindName("ServiceListScroll", ServiceBox) is ScrollViewer svcScroll)
         {
             _svcSmoother = new ScrollSmoother(svcScroll, 44);
-            _svcFeel = new ScrollBarFeel(svcScroll, _svcSmoother);
+            _svcFeel = new ScrollBarFeel(svcScroll);
         }
         Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
     }
@@ -80,7 +80,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
             return;
         }
         _listSmoother ??= new ScrollSmoother(viewer, 48);
-        _listFeel ??= new ScrollBarFeel(viewer, _listSmoother);
+        _listFeel ??= new ScrollBarFeel(viewer);
     }
 
     private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject

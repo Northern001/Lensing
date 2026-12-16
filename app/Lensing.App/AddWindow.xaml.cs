@@ -36,7 +36,7 @@ public partial class AddWindow : Window
     {
         InitializeComponent();
         _smoother = new ScrollSmoother(Scroll, 48);
-        _feel = new ScrollBarFeel(Scroll, _smoother);
+        _feel = new ScrollBarFeel(Scroll);
         DirBox.Text = App.Config.Dir;
         ThreadsBox.Text = Math.Clamp(App.Config.Threads, 1, 32).ToString();
         Closed += (_, _) =>
