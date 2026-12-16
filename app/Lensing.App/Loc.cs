@@ -47,15 +47,21 @@ public static class Loc
 
     private static Dictionary<string, string>? _table;
 
-    public static void Initialize(string? configured)
+    /// <summary>Resolve a configured value (including "auto") to the language code that will actually be used.</summary>
+    public static string Effective(string? configured)
     {
         string value = (configured ?? "auto").Trim();
         if (value.Equals("auto", StringComparison.OrdinalIgnoreCase))
             value = DetectSystem();
         value = value.ToLowerInvariant() == "zh-tw" ? "zh-TW" : value.ToLowerInvariant();
-        Language = Choices.Any(c => string.Equals(c.Code, value, StringComparison.OrdinalIgnoreCase))
-            ? Choices.First(c => string.Equals(c.Code, value, StringComparison.OrdinalIgnoreCase)).Code
-            : "en";
+        Choice? match = Choices.FirstOrDefault(c =>
+            string.Equals(c.Code, value, StringComparison.OrdinalIgnoreCase));
+        return match?.Code ?? "en";
+    }
+
+    public static void Initialize(string? configured)
+    {
+        Language = Effective(configured);
         _table = Language switch
         {
             "zh-TW" => LocTables.ZhTw,
@@ -423,5 +429,8 @@ public static class Loc
         ["打开百度网盘回收站"] = "Open Baidu Netdisk recycle bin",
         ["立即重启"] = "Restart now",
         ["稍后"] = "Later",
+        ["关闭"] = "Close",
+        ["正在读取…"] = "Reading…",
+        ["登录网盘"] = "Netdisk login",
     };
 }

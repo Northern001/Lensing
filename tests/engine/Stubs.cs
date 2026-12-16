@@ -6,6 +6,7 @@ public class Settings
     public string Dir = "", Proxy = "";
     public int Threads = 4;
     public Dictionary<string, string> NetdiskCookies = new();
+    internal static readonly object SaveLock = new();
 
     public static string DefaultDownloadDir() => Path.GetTempPath();
     public void SetNetdiskCookie(string service, string value) => NetdiskCookies[service] = value;
@@ -35,7 +36,7 @@ public class TaskItem
 {
     public int Id;
     public string Url = "", Name = "", OutputPath = "", Sha256 = "", Message = "";
-    public double Done, Total, Speed;
+    public double Done, Total, Speed, Seconds;
     public TimeSpan Eta;
     public TaskState State;
 }
@@ -45,7 +46,7 @@ public class TaskRequest
     public string Url = "", Dir = "", Name = "", Referer = "", Cookie = "", UserAgent = "", AudioUrl = "";
     public string ResolveUrl = "", ResolveCookie = "", Password = "";
     public int Threads, ChunkKiB;
-    public bool Force, IsApi, ViaExtractor, Start;
+    public bool Force, IsApi, ViaExtractor, Start, ExplicitName;
     public List<string> Headers = new(), Mirrors = new();
 }
 

@@ -272,5 +272,8 @@ internal static partial class LocTables
         ["打开百度网盘回收站"] = "Baidu Drive geri dönüşüm kutusunu aç",
         ["立即重启"] = "Şimdi yeniden başlat",
         ["稍后"] = "Daha sonra",
+        ["关闭"] = "Kapat",
+        ["正在读取…"] = "Okunuyor…",
+        ["登录网盘"] = "Bulut girişi",
     };
 }

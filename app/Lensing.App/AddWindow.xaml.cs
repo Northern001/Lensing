@@ -168,7 +168,7 @@ public partial class AddWindow : Window
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
         using var dialog = new Forms.FolderBrowserDialog();
-        dialog.Description = "选择保存目录";
+        dialog.Description = Loc.T("选择保存目录");
         dialog.SelectedPath = DirBox.Text;
         dialog.ShowNewFolderButton = true;
         if (dialog.ShowDialog() == Forms.DialogResult.OK)
@@ -348,6 +348,7 @@ public partial class AddWindow : Window
                 Url = url,
                 Dir = dir,
                 Name = urls.Count == 1 ? name : "",
+                ExplicitName = urls.Count == 1 && name.Length > 0,
                 Referer = referer,
                 Cookie = cookie,
                 Threads = threads,
@@ -467,12 +468,15 @@ public partial class AddWindow : Window
         if (chosen.Any(f => f.Pending.Length > 0))
         {
             SetBusy(true);
+            using var directCts = new CancellationTokenSource();
+            _resolveCts = directCts;
             try
             {
                 foreach (var file in chosen.Where(f => f.Pending.Length > 0))
                 {
                     var direct = await Resolver.RunDirectAsync(command, file.Pending, "",
-                        file.FileName, file.Size, serviceCookie, CancellationToken.None);
+                        file.FileName, file.Size, serviceCookie, directCts.Token);
+                    if (!IsLoaded || directCts.IsCancellationRequested) return;
                     if (!direct.Handled || direct.Files.Count == 0)
                     {
                         string detail = string.IsNullOrWhiteSpace(direct.Error)
@@ -487,11 +491,23 @@ public partial class AddWindow : Window
                     file.Cookie = resolved.Cookie;
                 }
             }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (IsLoaded) ShowError(Loc.T("解析失败：") + ex.Message);
+                return;
+            }
             finally
             {
+                if (ReferenceEquals(_resolveCts, directCts)) _resolveCts = null;
                 if (IsLoaded) SetBusy(false);
             }
         }
+        // 换直链期间窗口可能已被关闭：关掉的窗口不能再设 DialogResult。
+        if (!IsLoaded) return;
 
         _requests = new List<TaskRequest>();
         foreach (var file in chosen)

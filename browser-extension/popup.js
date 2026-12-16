@@ -172,7 +172,7 @@ function renderTasks(tasks) {
           : "";
       const meta =
         t.state === "done"
-          ? `${fmtBytes(t.total)} · ${Number(t.seconds).toFixed(1)} s`
+          ? `${fmtBytes(t.total)} · ${(Number(t.seconds) || 0).toFixed(1)} s`
           : t.total
             ? `${fmtBytes(t.done)} / ${fmtBytes(t.total)}`
             : `${fmtBytes(t.done)}`;

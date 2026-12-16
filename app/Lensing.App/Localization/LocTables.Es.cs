@@ -272,5 +272,8 @@ internal static partial class LocTables
         ["打开百度网盘回收站"] = "Abrir la papelera de Baidu Netdisk",
         ["立即重启"] = "Reiniciar ahora",
         ["稍后"] = "Más tarde",
+        ["关闭"] = "Cerrar",
+        ["正在读取…"] = "Leyendo…",
+        ["登录网盘"] = "Inicio de sesión en la nube",
     };
 }

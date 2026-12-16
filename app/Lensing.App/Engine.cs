@@ -344,14 +344,14 @@ public sealed partial class DownloadEngine
             string dir = string.IsNullOrWhiteSpace(o.Dir) ? Settings.DefaultDownloadDir() : o.Dir;
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
+            if (!string.IsNullOrWhiteSpace(o.AudioUrl))
+                return await DownloadPairAsync(o, dir, progress, ct, sw);
+
             if (IsHlsUrl(o.Url))
                 return await DownloadHlsAsync(o, dir, progress, ct, sw);
 
             if (IsDashUrl(o.Url))
                 return Fail("DASH（.mpd）暂由命令行 CLI 支持：lensing.exe <url>");
-
-            if (!string.IsNullOrWhiteSpace(o.AudioUrl))
-                return await DownloadPairAsync(o, dir, progress, ct, sw);
 
             ProbeInfo probe;
             using (var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -488,7 +488,10 @@ public sealed partial class DownloadEngine
 
         string stem = Path.GetFileNameWithoutExtension(cleaned);
         string ext = Path.GetExtension(cleaned);
-        if (ReservedNames.Contains(stem, StringComparer.OrdinalIgnoreCase))
+        // Windows 的设备名按第一个点之前的部分判断：NUL.tar.gz、CON.a.b 同样是保留名。
+        string head = cleaned.Split('.')[0];
+        if (ReservedNames.Contains(head, StringComparer.OrdinalIgnoreCase) ||
+            ReservedNames.Contains(stem, StringComparer.OrdinalIgnoreCase))
             stem = "_" + stem;
 
         if (stem.Length + ext.Length > 180)
@@ -790,8 +793,9 @@ public sealed partial class DownloadEngine
                 using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(currentUrl));
                 ApplyHeaders(req, o);
                 req.Headers.Range = new RangeHeaderValue(part.Start + have, part.End);
-                // ETag 来自主链接，镜像站的 ETag 通常不同，带上 If-Range 会让续传必然失败。
-                if (have > 0 && currentUrl == o.Url && !string.IsNullOrEmpty(probe.ETag))
+                // ETag 来自主链接，镜像站的 ETag 通常不同，带上 If-Range 会让续传必然失败；
+                // 弱 ETag（W/…）不能用于 If-Range（RFC 9110），也只有强 ETag 能证明字节未变。
+                if (have > 0 && currentUrl == o.Url && probe.ETag.StartsWith("\"", StringComparison.Ordinal))
                 {
                     try { req.Headers.IfRange = new RangeConditionHeaderValue(probe.ETag); }
                     catch { }

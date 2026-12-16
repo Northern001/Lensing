@@ -260,3 +260,6 @@ Il s'agit d'une restriction de Baidu Netdisk ; Lensing ne peut pas effectuer cet
 Ouvrir la corbeille de Baidu Netdisk
 Redémarrer maintenant
 Plus tard
+Fermer
+Lecture…
+Connexion cloud

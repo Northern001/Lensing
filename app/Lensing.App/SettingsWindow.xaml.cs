@@ -56,6 +56,9 @@ public partial class SettingsWindow : Window
         NotifyCheck.IsChecked = settings.NotifyDone;
         AutoStartCheck.IsChecked = settings.AutoStart;
         FillLanguages(settings.Lang);
+        // 翻译扫描会把开关文字当成静态文本翻成译名（如 zh-TW 把「简体中文」写成「簡體中文」）；
+        // 在它之后恢复成语言本名，与列表行保持一致。
+        Loaded += (_, _) => UpdateLangDisplay();
     }
 
     private void FillLanguages(string? lang)
@@ -233,10 +236,18 @@ public partial class SettingsWindow : Window
             ShowError(Loc.T("限速需要是 0 或正整数（KiB/s）。"));
             return;
         }
-        if (!int.TryParse(PortBox.Text.Trim(), out int port) || port < 1 || port > 65535)
+        int port = Settings.Port;
+        if (ApiCheck.IsChecked == true)
         {
-            ShowError(Loc.T("API 端口需要在 1 到 65535 之间。"));
-            return;
+            if (!int.TryParse(PortBox.Text.Trim(), out port) || port < 1 || port > 65535)
+            {
+                ShowError(Loc.T("API 端口需要在 1 到 65535 之间。"));
+                return;
+            }
+        }
+        else if (int.TryParse(PortBox.Text.Trim(), out int parsedPort) && parsedPort >= 1 && parsedPort <= 65535)
+        {
+            port = parsedPort;
         }
 
         string proxy = ProxyBox.Text.Trim();

@@ -213,7 +213,7 @@ public class Settings
         return s;
     }
 
-    private static readonly object SaveLock = new();
+    internal static readonly object SaveLock = new();
 
     /// <summary>整体换新字典：API 线程写入时，其它线程可能正在读或序列化旧字典。</summary>
     public void SetNetdiskCookie(string service, string value)
@@ -346,6 +346,7 @@ public class TaskItem : INotifyPropertyChanged
     public int Pid { get; set; }
     public bool PauseRequested { get; set; }
     public bool CancelRequested { get; set; }
+    public double Seconds { get; set; }
     public DateTime StartedAt { get; set; }
     public double LastApiDone { get; set; }
     public DateTime LastApiAt { get; set; }
@@ -560,7 +561,7 @@ public static class TaskStore
                     ViaExtractor = d.ViaExtractor, ExplicitName = d.ExplicitName,
                     State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
                     Done = d.Done, Total = d.Total, OutputPath = d.OutputPath,
-                    Message = d.Message, Sha256 = d.Sha256
+                    Message = d.Message, Sha256 = d.Sha256, Seconds = d.Seconds
                 };
                 list.Add(t);
             }
@@ -670,7 +671,8 @@ public static class TaskStore
             Pending = t.Pending, Cleanup = t.Cleanup,
             Threads = t.Threads, ChunkKiB = t.ChunkKiB,
             Mirrors = t.Mirrors, Posts = t.Posts, State = t.State, Done = t.Done, Total = t.Total,
-            OutputPath = t.OutputPath, Message = t.Message, Sha256 = t.Sha256
+            OutputPath = t.OutputPath, Message = t.Message, Sha256 = t.Sha256,
+            Seconds = t.Seconds
         }).ToList();
         string tmp = PathFile + ".tmp." + Environment.ProcessId;
         File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, new JsonSerializerOptions { WriteIndented = true }),
@@ -707,6 +709,7 @@ public static class TaskStore
         public string OutputPath { get; set; } = "";
         public string Message { get; set; } = "";
         public string Sha256 { get; set; } = "";
+        public double Seconds { get; set; }
     }
 }
 
@@ -875,6 +878,31 @@ public static class NativeHost
         if (h != IntPtr.Zero)
         {
             PostMessageW(h, ShowWindowMessage, IntPtr.Zero, IntPtr.Zero);
+            return;
+        }
+        // 主窗口标题会随界面语言翻译（如 "Lensing Download Manager"），按固定标题找不到时，
+        // 改为给同名的另一个实例的所有顶层窗口发「显示」消息，由主窗口自己响应。
+        try
+        {
+            string name = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "");
+            if (name.Length == 0 || string.Equals(name, "dotnet", StringComparison.OrdinalIgnoreCase)) return;
+            int self = Environment.ProcessId;
+            foreach (var p in Process.GetProcessesByName(name))
+            {
+                if (p.Id == self) continue;
+                uint target = (uint)p.Id;
+                EnumWindows((hwnd, _) =>
+                {
+                    GetWindowThreadProcessId(hwnd, out uint pid);
+                    if (pid == target) PostMessageW(hwnd, ShowWindowMessage, IntPtr.Zero, IntPtr.Zero);
+                    return true;
+                }, IntPtr.Zero);
+                break;
+            }
+        }
+        catch
+        {
+            // best-effort activation
         }
     }
 

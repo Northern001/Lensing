@@ -91,7 +91,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="网盘登录" />
+        <ui:TitleBar x:Name="TitleBarControl" Grid.Row="0" Title="网盘登录" />
 
         <TextBlock Grid.Row="1" Margin="24,2,24,0"
                    Text="点「网页登录」在窗口里登录一次，或直接粘贴 Cookie；只存本机，用 DPAPI 加密。"

@@ -39,12 +39,16 @@
         const raw = localStorage.getItem("token");
         if (raw) {
           const parsed = JSON.parse(raw);
-          token = parsed.access_token ||
-            (parsed.token && parsed.token.access_token) || "";
+          // 整段 localStorage.token（access_token + refresh_token + default_drive_id）原样交给桌面端：
+          // 只传裸 access_token 会让解析器缺 default_drive_id、无法续期。
+          if (parsed && (parsed.access_token || (parsed.token && parsed.token.access_token)))
+            token = raw;
         }
       } catch (e) {
         token = "";
       }
+      // 未登录时不发同步，避免后台退回 Cookie 把已保存的 token 覆盖。
+      if (!token) return;
     } else if (service === "xunlei") {
       try {
         for (let i = 0; i < localStorage.length; i++) {
@@ -221,7 +225,7 @@
         : "扩展刚更新过：刷新本页后再点 Lensing");
     } finally {
       busy = false;
-      btn.classList.remove("busy");
+      if (btn) btn.classList.remove("busy");
       if (label) label.textContent = old;
     }
   }

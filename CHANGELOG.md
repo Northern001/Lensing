@@ -2,6 +2,57 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.3.0] - 2026-12-16
+
+**稳定性版本：全面排查并修复引擎、本地 API、桌面界面与安装器的一批实际问题；浏览器扩展同步修复并升到 1.3.0。**
+
+### Fixed — 引擎与传输
+
+- HLS：`#EXT-X-MEDIA-SEQUENCE:` 的解析偏了一位（`Substring(21)` 把冒号也读进去，`TryParse` 永远失败），媒体序号恒为 0；非零序号的 AES-128 播放列表会算错默认 IV。现改为取冒号后的数字。
+- 音视频配对：`DownloadAsync` 先判断 HLS 再判断 `AudioUrl`，`.m3u8` 视频 + 独立音频轨会被当成普通 HLS 只下视频；现优先走配对（配对里的两路仍会各自识别 HLS）。
+- 保留设备名：`NUL.tar.gz`、`CON.a.b` 这类多点文件名只检查了最后一段；改为按第一个点之前的主名判断并加下划线前缀。
+- `If-Range` 只对强 ETag 发送（RFC 9110）；弱 ETag（`W/…`）不再进入条件请求，避免服务器返回 200 导致分段续传被判「忽略了 Range」。
+- 403 自动重新解析过程中改用任务自己的取消令牌：解析器等待期间点暂停/取消可立即停止，不再最长卡到 120 秒超时。
+
+### Fixed — 本地 API
+
+- `/api/download` 的 `output` / `name` 与 GUI「文件名（可选）」从未设置 `ExplicitName`，实际落盘仍按服务器 / URL 命名；现在显式文件名优先生效。
+- HTTP 请求头结束位置改为按字节查找 `CRLFCRLF`（原先把 UTF-16 字符下标当字节长度，请求头含非 ASCII 字符时会截断）。
+- API 令牌改为恒定时间比较（`CryptographicOperations.FixedTimeEquals`）。
+- `/api/resolve` / `/api/extract`：解析器输出有错（文件过多、缺少 URL、没有文件）时仍返回 `ok:true, files:[]` 把错误吞掉；现在返回 `ok:false` 与 `error`。
+- `/api/tasks` 增加 `seconds` 字段（与 CLI `serve` 一致），并随任务持久化；扩展弹窗的已完成任务不再显示 `NaN s`。
+- 设置窗口保存配置与 `/api/netdisk-login` 同步登录态共用同一把锁，字典复制、换配置、写盘原子完成，不再互相覆盖刚同步的登录态。
+
+### Fixed — 桌面界面
+
+- 主窗口：搜索框里按 Delete 会删掉选中的任务而不是删字；现在键盘焦点在文本框时不触发删除任务。
+- 非中文界面下再次启动 Lensing：按本地化后的窗口标题找不到已有主窗口，新实例静默退出；改为按进程名向运行中实例的顶层窗口发显示消息（隐藏到托盘时也能唤出）。
+- `UiLocalizer` 翻译扫描不再覆写任何绑定驱动的属性（包括 `{TemplateBinding}`，此前会冻结任务行 `ToolTip="{Binding Message}"` 等）；窗口加载后才生成/回收复用的任务行容器也会翻译（`ItemContainerGenerator.StatusChanged`）。
+- 设置：语言切回实际生效语言相同（例如系统为英文时从「跟随系统」改选 English）不再误弹重启提示；关闭 API 时不再因端口框为空/无效阻止保存。
+- 网盘文件窗口：底栏「关闭」与加载中「正在读取…」补上翻译，状态栏统一经 `Loc.T`；网盘登录 / 账号窗口的标题栏文字按当前语言设置。
+- 新建下载：解析后换取直链阶段关闭窗口不再向已关闭窗口设置 `DialogResult`（关闭即取消换链并安全返回）；「浏览文件夹」对话框描述翻译。
+- 网盘登录窗口：WebView2 初始化期间关闭窗口不再继续操作已释放控件；缺少 WebView2 的提示改为应用内 `MessageDialog`（新增单按钮用法）并翻译。
+- 修复非中文界面下语言选择开关文字被翻译成译名的问题（加载后恢复语言本名，与列表行一致）。
+- 新增「关闭」「正在读取…」「登录网盘」三条翻译，共 265 条 × 19 种语言。
+
+### Fixed — 浏览器扩展 1.3.0
+
+- 阿里云盘登录同步：`floating.js` 之前只把裸 `access_token` 发给桌面端并覆盖整段登录 JSON，导致 `default_drive_id` / `refresh_token` 丢失、云盘解析与令牌续期失败；现在原样发送 `localStorage.token` 整段 JSON，未登录时不发送；`background.js` 对阿里云盘不再回退 Cookie 覆盖已保存的令牌。
+- 浮动按钮异步提交期间被销毁时 `finally` 空引用，已加保护；弹窗完成时间对缺失的 `seconds` 兜底为 0。
+- manifest 升至 1.3.0 并重新签名 CRX。
+
+### Fixed — 安装器与打包
+
+- 安装器运行中检测 `IsLensingRunning` 只认中文窗口标题，非中文界面下检测不到；改为先检查应用单实例互斥体 `LensingAppGUI`（`OpenMutexW`），标题匹配仅作兜底。
+- 便携 zip 不再打包 `extractors/__pycache__/*.pyc`。
+
+### Verified
+
+- `dotnet run --project tests/engine -c Release` 全部通过（新增多点保留设备名用例）。
+- 开发构建 `lang=en` 截图（`tmp/fun_en_main.png` / `fun_en_settings.png`）：主窗口与设置页完整英文，语言开关保持本名；`tmp/verify_delete_key.ps1` 实测搜索框内 Delete 删字不删任务（任务数保持 9）。
+- 本地 API 实测：`/api/download?...&output=my-name.bin` 落盘为 `my-name.bin`，`/api/tasks` 返回 `seconds`。
+- 扩展 `node --check` 三个脚本通过；CLI 54/54；CI 绿；静默安装 1.3.0 exit=0，`/api/ping` 返回 1.3.0。
+
 ## [1.2.30] - 2026-12-16
 
 **修复非中文界面下在语言列表里选中新语言后，上方开关仍显示旧值（如选了简体中文仍显示「跟随系统 · 简体中文」）。**

@@ -322,7 +322,8 @@ public sealed partial class DownloadEngine
             if (line.Length == 0) continue;
             if (line.StartsWith("#EXT-X-MEDIA-SEQUENCE:", StringComparison.OrdinalIgnoreCase))
             {
-                long.TryParse(line.Substring(21).Trim(), NumberStyles.Integer,
+                int colon = line.IndexOf(':');
+                long.TryParse(line.Substring(colon + 1).Trim(), NumberStyles.Integer,
                     CultureInfo.InvariantCulture, out sequence);
                 continue;
             }

@@ -260,3 +260,6 @@ Esta é uma limitação do Baidu Netdisk; o Lensing não pode realizar a verific
 Abrir a lixeira do Baidu Netdisk
 Reiniciar agora
 Mais tarde
+Fechar
+Lendo…
+Login na nuvem

@@ -67,6 +67,13 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         PreviewMouseDown += OnPreviewMouseDown;
         TaskList.PreviewMouseDown += OnTaskListPreviewMouseDown;
         Loaded += (_, _) => SetupTaskListMotion();
+        // 任务行是虚拟化模板：窗口加载后才生成/回收重用的行不会经过整树翻译，
+        // 容器生成后单独翻一次（绑定文本会被跳过）。
+        TaskList.ItemContainerGenerator.StatusChanged += (_, _) =>
+        {
+            if (TaskList.ItemContainerGenerator.Status == System.Windows.Controls.Primitives.GeneratorStatus.ContainersGenerated)
+                UiLocalizer.TranslateContainers(TaskList);
+        };
         SourceInitialized += (_, _) =>
         {
             var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
@@ -517,7 +524,8 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         if (dialog.ShowDialog() == true)
         {
             string oldLang = App.Config.Lang;
-            bool langChanged = !string.Equals(dialog.Settings.Lang, oldLang,
+            // 「跟随系统」在当前系统就是 English 时改选 English 不需要重启：比较实际生效的语言。
+            bool langChanged = !string.Equals(Loc.Effective(dialog.Settings.Lang), Loc.Effective(oldLang),
                 StringComparison.OrdinalIgnoreCase);
             App.ApplySettings(dialog.Settings);
             AutoStart.Sync(dialog.Settings.AutoStart);
@@ -707,6 +715,10 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         }
         else if (e.Key == Key.Delete && TaskList.SelectedItem is TaskItem task)
         {
+            // 在搜索框里按 Delete 是删文字，不能把选中的任务删掉。
+            if (SearchBox.IsKeyboardFocusWithin ||
+                Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)
+                return;
             App.Manager.Remove(task, false);
             e.Handled = true;
         }

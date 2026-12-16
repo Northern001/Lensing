@@ -51,7 +51,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="登录网盘" />
+        <ui:TitleBar x:Name="TitleBarControl" Grid.Row="0" Title="登录网盘" />
 
         <StackPanel Grid.Row="1" Margin="22,4,22,10">
             <TextBlock x:Name="TitleText" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource InkBrush}" />

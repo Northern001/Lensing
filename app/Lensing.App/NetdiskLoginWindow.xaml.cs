@@ -44,6 +44,7 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
         _service = service;
         _url = LoginUrls.TryGetValue(service, out var url) ? url : "https://www.baidu.com/";
         TitleText.Text = Loc.F("登录 {0}", Loc.T(serviceName));
+        TitleBarControl.Title = Loc.T("登录网盘");
         Loaded += async (_, _) => await InitializeAsync();
     }
 
@@ -56,7 +57,9 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
                 "Lensing", "WebView2");
             Directory.CreateDirectory(dataDir);
             var env = await CoreWebView2Environment.CreateAsync(null, dataDir);
+            if (_closed) return;
             await LoginView.EnsureCoreWebView2Async(env);
+            if (_closed) return;
             if (_service == "139")
             {
                 // 139 的 PC 版 SPA 在 WebView 里会环境检测空白，移动版登录页需要移动 UA。
@@ -75,8 +78,10 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
                     catch { }
                 }
             };
+            if (_closed) return;
             LoginView.CoreWebView2.Navigate(_url);
             _ready = true;
+            if (_closed) return;
             if (AutoCaptureServices.Contains(_service))
             {
                 _autoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
@@ -86,12 +91,14 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
         }
         catch (Exception ex)
         {
+            if (_closed) return;
             StatusText.Text = Loc.T("WebView2 初始化失败：") + ex.Message;
             DoneButton.IsEnabled = false;
-            MessageBox.Show(this,
-                "没有找到可用的 WebView2 运行时（Edge 通常自带）。\n" +
-                "请安装 Microsoft Edge WebView2 Runtime 后重试。\n\n" + ex.Message,
-                "Lensing", MessageBoxButton.OK, MessageBoxImage.Warning);
+            var prompt = new MessageDialog(
+                Loc.T("没有找到可用的 WebView2 运行时（Edge 通常自带）。\n" +
+                      "请安装 Microsoft Edge WebView2 Runtime 后重试。\n\n") + ex.Message,
+                "关闭", null, "\uE7BA") { Owner = this };
+            prompt.ShowDialog();
         }
     }
 

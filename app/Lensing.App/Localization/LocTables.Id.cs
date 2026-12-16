@@ -272,5 +272,8 @@ internal static partial class LocTables
         ["打开百度网盘回收站"] = "Buka tempat sampah Baidu Drive",
         ["立即重启"] = "Mulai ulang sekarang",
         ["稍后"] = "Nanti saja",
+        ["关闭"] = "Tutup",
+        ["正在读取…"] = "Membaca…",
+        ["登录网盘"] = "Masuk cloud",
     };
 }

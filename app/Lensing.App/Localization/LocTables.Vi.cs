@@ -272,5 +272,8 @@ internal static partial class LocTables
         ["打开百度网盘回收站"] = "Mở thùng rác Baidu Drive",
         ["立即重启"] = "Khởi động lại ngay",
         ["稍后"] = "Để sau",
+        ["关闭"] = "Đóng",
+        ["正在读取…"] = "Đang đọc…",
+        ["登录网盘"] = "Đăng nhập ổ đĩa đám mây",
     };
 }

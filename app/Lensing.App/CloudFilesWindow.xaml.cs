@@ -182,7 +182,7 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
 
     private void SetStatus(string text, bool error = false)
     {
-        StatusText.Text = text;
+        StatusText.Text = Loc.T(text);
         StatusText.Foreground = new SolidColorBrush(error
             ? Color.FromRgb(0xD1, 0x34, 0x38)
             : Color.FromRgb(0x6B, 0x6B, 0x6B));

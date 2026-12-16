@@ -109,6 +109,10 @@ Type: files; Name: "{app}\gui.log"
 [Code]
 function FindWindowW(lpClassName, lpWindowName: String): Integer;
   external 'FindWindowW@user32.dll stdcall';
+function OpenMutexW(dwDesiredAccess: Cardinal; bInheritHandle: Boolean; lpName: String): THandle;
+  external 'OpenMutexW@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
 
 function EdgeExePath: String;
 var
@@ -199,7 +203,17 @@ begin
 end;
 
 function IsLensingRunning: Boolean;
+var
+  Mutex: THandle;
 begin
+  { 主窗口标题会随界面语言翻译，不能只按中文标题找；Lensing 运行期间一直持有单实例互斥体 LensingAppGUI。 }
+  Mutex := OpenMutexW($00100000, False, 'LensingAppGUI');
+  if Mutex <> 0 then
+  begin
+    CloseHandle(Mutex);
+    Result := True;
+    exit;
+  end;
   Result := (FindWindowW('', 'Lensing 下载管理器') <> 0) or
             (FindWindowW('LensingMainWnd', '') <> 0) or
             (FindWindowW('TurboGetMainWnd', '') <> 0);

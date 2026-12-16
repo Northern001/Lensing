@@ -260,3 +260,6 @@ Dit is een beperking van Baidu Drive en Lensing kan de verificatie niet voor u d
 Prullenbak van Baidu Drive openen
 Nu opnieuw starten
 Later
+Sluiten
+Lezen…
+Cloud-login

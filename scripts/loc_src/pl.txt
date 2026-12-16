@@ -260,3 +260,6 @@ To ograniczenie Baidu Netdisk; Lensing nie może przeprowadzić weryfikacji za C
 Otwórz kosz Baidu Netdisk
 Uruchom ponownie teraz
 Później
+Zamknij
+Wczytywanie…
+Logowanie do chmury

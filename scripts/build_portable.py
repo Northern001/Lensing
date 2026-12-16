@@ -47,7 +47,8 @@ def main() -> None:
     crx = ROOT / "installer" / "ext" / "Lensing.crx"
     if crx.is_file():
         shutil.copy2(crx, stage / "Lensing-extension.crx")
-    shutil.copytree(ROOT / "extractors", stage / "extractors")
+    shutil.copytree(ROOT / "extractors", stage / "extractors",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
     quick = (ROOT / "docs" / "portable-quickstart.txt").read_text(encoding="utf-8")
     quick = quick.replace("{{VERSION}}", version)

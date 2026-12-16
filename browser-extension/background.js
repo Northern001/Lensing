@@ -610,7 +610,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       try {
         let value = String(msg.token || "").trim();
-        if (!value && msg.url) value = await cookieHeaderFor(msg.url);
+        if (msg.service === "aliyun") {
+          // 阿里云盘只认 localStorage.token 的整段 JSON；空值/不完整时不能退回 Cookie 覆盖登录库。
+          if (!value || !value.includes("access_token")) {
+            sendResponse({ ok: false, error: "no login state" });
+            return;
+          }
+        } else if (!value && msg.url) {
+          value = await cookieHeaderFor(msg.url);
+        }
         if (!value) {
           sendResponse({ ok: false, error: "no login state" });
           return;

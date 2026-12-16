@@ -260,3 +260,6 @@ Ini batasan Baidu Drive dan Lensing tidak dapat memverifikasi atas nama Anda; An
 Buka tempat sampah Baidu Drive
 Mulai ulang sekarang
 Nanti saja
+Tutup
+Membaca…
+Masuk cloud

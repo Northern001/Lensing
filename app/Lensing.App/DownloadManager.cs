@@ -376,6 +376,7 @@ public sealed class DownloadManager
         task.Eta = TimeSpan.Zero;
         task.Message = "";
         task.Fraction = 0;
+        task.Seconds = 0;
         Changed?.Invoke();
 
         var cfg = App.Config;
@@ -419,7 +420,7 @@ public sealed class DownloadManager
                         // 阿里云盘的直链过期：同一份转存副本换新直链，不重复转存。
                         var fresh = await Task.Run(() => Resolver.RunDirectAsync(command,
                             task.Pending, task.Cleanup, task.Name, (long)task.Total,
-                            resolveCookie, CancellationToken.None));
+                            resolveCookie, cts.Token));
                         if (fresh.Files.Count > 0)
                         {
                             var d = fresh.Files[0];
@@ -437,7 +438,7 @@ public sealed class DownloadManager
                     else
                     {
                         var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
-                            resolveCookie, task.Password, command, CancellationToken.None, task.ViaExtractor));
+                            resolveCookie, task.Password, command, cts.Token, task.ViaExtractor));
                         match = MatchResolved(task, fresh);
                     }
                 }
@@ -472,6 +473,7 @@ public sealed class DownloadManager
 
         task.Speed = 0;
         task.Eta = TimeSpan.Zero;
+        task.Seconds = result.Seconds;
 
         if (result.Ok)
         {

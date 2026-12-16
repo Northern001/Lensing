@@ -18,6 +18,7 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
     {
         InitializeComponent();
         AutomationProperties.SetAutomationId(this, "NetdiskAccountsWindow");
+        TitleBarControl.Title = Loc.T("网盘登录");
         _smoother = new ScrollSmoother(Scroll);
         _feel = new ScrollBarFeel(Scroll);
         Cookies = new Dictionary<string, string>(cookies, StringComparer.OrdinalIgnoreCase);

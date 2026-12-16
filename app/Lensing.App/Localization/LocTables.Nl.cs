@@ -272,5 +272,8 @@ internal static partial class LocTables
         ["打开百度网盘回收站"] = "Prullenbak van Baidu Drive openen",
         ["立即重启"] = "Nu opnieuw starten",
         ["稍后"] = "Later",
+        ["关闭"] = "Sluiten",
+        ["正在读取…"] = "Lezen…",
+        ["登录网盘"] = "Cloud-login",
     };
 }

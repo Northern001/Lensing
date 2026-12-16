@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -11,6 +12,25 @@ public sealed class ApiServer : IDisposable
 {
     private readonly DownloadManager _manager;
     private readonly DownloadEngine _engine = new();
+
+    /// <summary>字节缓冲里找 HTTP 头结束的 CRLFCRLF，返回其起始下标（按字节，避免非 ASCII 头被截断）。</summary>
+    private static int FindHeaderEnd(byte[] data, int length)
+    {
+        for (int i = 0; i + 3 < length; i++)
+        {
+            if (data[i] == 0x0D && data[i + 1] == 0x0A &&
+                data[i + 2] == 0x0D && data[i + 3] == 0x0A)
+                return i;
+        }
+        return -1;
+    }
+
+    private static bool FixedEquals(string a, string b)
+    {
+        byte[] x = Encoding.UTF8.GetBytes(a);
+        byte[] y = Encoding.UTF8.GetBytes(b);
+        return x.Length == y.Length && CryptographicOperations.FixedTimeEquals(x, y);
+    }
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
     private Thread? _thread;
@@ -125,8 +145,7 @@ public sealed class ApiServer : IDisposable
                     int n = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), timeout.Token);
                     if (n <= 0) break;
                     ms.Write(buffer, 0, n);
-                    string sofar = Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
-                    headerEnd = sofar.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                    headerEnd = FindHeaderEnd(ms.GetBuffer(), (int)ms.Length);
                     if (headerEnd >= 0) break;
                 }
                 if (headerEnd < 0)
@@ -187,7 +206,7 @@ public sealed class ApiServer : IDisposable
                 }
 
                 var queryMap = ParseQuery(query);
-                if (!string.IsNullOrEmpty(Token) && GetParam(queryMap, "token") != Token)
+                if (!string.IsNullOrEmpty(Token) && !FixedEquals(GetParam(queryMap, "token"), Token))
                 {
                     await WriteAsync(stream, 401, "{\"ok\":false,\"error\":\"invalid token\"}");
                     return;
@@ -319,6 +338,9 @@ public sealed class ApiServer : IDisposable
                 if (resolved.Error.Length > 0) return (200, Error(resolved.Error));
                 return (200, "{\"ok\":false,\"unhandled\":true}");
             }
+            // 解析器认出了协议但输出有错（文件过多、缺 URL、没文件等）：Error 已写进结果，不能返回 ok:true。
+            if (resolved.Error.Length > 0 && resolved.Files.Count == 0)
+                return (200, Error(resolved.Error));
 
             return (200, FilesJson(resolved));
         }
@@ -342,6 +364,8 @@ public sealed class ApiServer : IDisposable
                 if (extracted.Error.Length > 0) return (200, Error(extracted.Error));
                 return (200, "{\"ok\":false,\"unhandled\":true}");
             }
+            if (extracted.Error.Length > 0 && extracted.Files.Count == 0)
+                return (200, Error(extracted.Error));
             if (Truthy(GetParam(q, "add")))
             {
                 var ids = new List<int>();
@@ -382,10 +406,16 @@ public sealed class ApiServer : IDisposable
             if (value.Length == 0) return (400, Error("missing value"));
             if (!PanServices.All.Any(s => s.Key == service))
                 return (400, Error("unknown service"));
-            App.Config.SetNetdiskCookie(service, value);
             try
             {
-                App.Config.Save();
+                // 与设置窗口的 ApplySettings 共用同一把锁：复制/替换/存盘必须是原子的，
+                // 否则刚同步进来的登录态可能被另一线程换掉的旧配置字典覆盖。
+                lock (Settings.SaveLock)
+                {
+                    var current = App.Config;
+                    current.SetNetdiskCookie(service, value);
+                    current.Save();
+                }
             }
             catch (Exception ex)
             {
@@ -439,6 +469,7 @@ public sealed class ApiServer : IDisposable
                 Url = url,
                 Dir = cfg.Dir,
                 Name = name,
+                ExplicitName = name.Length > 0,
                 Threads = threads,
                 ChunkKiB = chunk,
                 Force = force,
@@ -554,6 +585,7 @@ public sealed class ApiServer : IDisposable
             total = (long)t.Total,
             speed = (long)t.Speed,
             eta = (long)t.Eta.TotalSeconds,
+            seconds = Math.Round(t.Seconds, 2),
             name = t.Name,
             output = t.OutputPath,
             sha256 = t.Sha256,

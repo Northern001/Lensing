@@ -260,3 +260,6 @@ Questa è una limitazione di Baidu Netdisk; Lensing non può eseguire la verific
 Apri il cestino di Baidu Netdisk
 Riavvia ora
 Più tardi
+Chiudi
+Lettura…
+Accesso cloud

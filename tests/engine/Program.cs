@@ -56,6 +56,13 @@ try
         Check("range download", r.Ok && r.Sha256 == Sha(server.FileA), r.Error);
     }
     {
+        string n1 = DownloadEngine.CleanFileName("NUL.tar.gz");
+        string n2 = DownloadEngine.CleanFileName("con.a.b");
+        string n3 = DownloadEngine.CleanFileName("hello.bin");
+        Check("reserved device names with extra dots",
+            n1 == "_NUL.tar.gz" && n2 == "_con.a.b" && n3 == "hello.bin", $"{n1} / {n2} / {n3}");
+    }
+    {
         var o = Options("/empty.bin");
         o.Threads = 1;
         o.Retries = 1;
