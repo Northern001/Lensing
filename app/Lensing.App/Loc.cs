@@ -32,6 +32,8 @@ public static class Loc
         new Choice("pl", "Polski"),
         new Choice("pt", "Português"),
         new Choice("ru", "Русский"),
+        new Choice("lzh", "文言"),
+        new Choice("lol", "猫语"),
     };
 
     public static string Language { get; private set; } = "zh";
@@ -72,6 +74,8 @@ public static class Loc
             "pl" => LocTables.Pl,
             "pt" => LocTables.Pt,
             "ru" => LocTables.Ru,
+            "lzh" => LocTables.Lzh,
+            "lol" => LocTables.Lol,
             _ => null,
         };
         if (Language == "zh") _table = null;

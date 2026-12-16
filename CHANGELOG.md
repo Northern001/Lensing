@@ -2,6 +2,20 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.28] - 2026-12-16
+
+**新增两种趣味界面语言：文言（`lzh`）与猫语（`lol`），界面语言共 19 种。**
+
+### Added
+
+- 设置 → 启动与语言 → 界面语言新增「文言」（`lzh`）与「猫语」（`lol`），列在语言列表末尾；`Loc.Choices` 与 `Loc.Initialize` 注册新表，`scripts/gen_loc.py` 的 `LANGUAGES` 增加 `lzh` / `lol`。
+- 两份手写翻译表各 260 条：`scripts/loc_src/lzh.txt`（仿古文言：「新下載」「默認保存之匣」「解析不成」「存 / 罷」…）与 `scripts/loc_src/lol.txt`（猫语：「新抓魚」「雲碗裡的魚」「吃到魚啦」「存好喵」「算了喵」…）；技术词（Lensing、HTTP/HTTPS、DPAPI、API、yt-dlp、Cookie 等）与 `{0}` 占位符、换行、反斜杠路径全部保留；生成 `Localization/LocTables.Lzh.cs`、`Localization/LocTables.Lol.cs`（260 行、CRLF，`gen_loc.py` 行数与占位符校验通过）。
+- 语言选择弹层自动列出两项；README 界面语言章节与功能表同步（共 19 种）。
+
+### Verified
+
+- 开发构建分别以 `lang=lzh`、`lang=lol` 启动：主窗口（新下載 / 新抓魚、雲盤之文 / 雲碗裡的魚、尋任務 / 聞聞任務、悉 / 全部喵、方行 / 抓不停、已成 / 吃到魚啦）、设置窗口（設置 / 喵置、啟動與言 / 啟動與貓語、存 / 存好喵、罷 / 算了喵）无截断、无乱码；截图 `tmp/fun_lzh_main.png` / `fun_lzh_settings.png` / `fun_lol_main.png` / `fun_lol_settings.png`；语言弹层包含「文言」「猫语」。
+
 ## [1.2.27] - 2026-12-16
 
 **滚动条不再有撞边压缩回弹的弹性动画：滑到顶/底直接停住，滑块长度和粗细始终不变，和 Windows 11「设置」一致。**

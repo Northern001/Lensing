@@ -30,6 +30,8 @@ LANGUAGES = {
     "pl": "Pl",
     "pt": "Pt",
     "ru": "Ru",
+    "lzh": "Lzh",
+    "lol": "Lol",
 }
 
 ENTRY = re.compile(r'\["((?:[^"\\]|\\.)*)"\]\s*=\s*\n?\s*"((?:[^"\\]|\\.)*)"', re.S)
