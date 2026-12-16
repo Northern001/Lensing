@@ -75,12 +75,13 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ## 安装与运行
 
-**桌面应用（1.2.0）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 8 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 8 SDK：
+**桌面应用（1.3.0）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 8 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 8 SDK：
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.2.0
-# 日常使用：直接双击 dist\app-1.2.0\lensing-gui.exe（或从 Releases 下载安装包）
+  -p:PublishSingleFile=true -o dist/app-1.3.0
+# 日常使用：直接双击 dist\app-1.3.0\lensing-gui.exe
+# 或运行 Releases 里的 Lensing-1.3.0-setup.exe（Inno Setup 每用户安装，无需管理员权限）
 ```
 
 **命令行（CLI，C++17）：** MinGW-w64 g++，`make` 生成 `lensing.exe`；网络层使用 Windows 自带的 WinHTTP，**无第三方依赖**。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
@@ -137,6 +138,14 @@ make            # 生成 lensing.exe（C++ CLI）
 ![GUI 主界面](docs/screenshots/gui-main.png)
 
 ![新建下载](docs/screenshots/gui-add.png)
+
+![设置界面](docs/screenshots/gui-settings.png)
+
+内置 19 种界面语言，除常见语言外还有「文言」「猫语」两种趣味语言（1.2.28 起），切换并重启后整个界面随之变化：
+
+![猫语界面](docs/screenshots/gui-lol.png)
+
+![文言界面](docs/screenshots/gui-lzh.png)
 
 - **新建下载**：一行一个链接（可批量）、保存目录、文件名、连接数（1–32）、Referer / Cookie / 镜像；勾选「覆盖同名文件」可关闭自动改名。
 - **任务列表**：状态图标、文件名、进度条、大小/速度/ETA、来源（扩展/本机）；搜索与「全部 / 进行中 / 已完成」筛选。
@@ -440,7 +449,7 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 
 ![done](docs/screenshots/done.png)
 
-自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 为 54 用例）：
+自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 54 用例、桌面引擎与本地 API 22 项测试、另有发布版/安装器冒烟测试）：
 
 ![tests](docs/screenshots/tests.png)
 
@@ -683,15 +692,18 @@ Lensing/
 │   ├── ftp_server.py     # 最小 PASV FTP 服务器（SIZE/REST/RETR，可限速）
 │   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   └── run_tests.py      # 54 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver）
+│   ├── run_tests.py      # 54 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver）
+│   ├── engine/           # 桌面端托管引擎与本地 API 测试（22 项；Linux/Windows 均可跑）
+│   └── smoke_gui.py      # 发布版桌面应用与安装器冒烟测试（启动/下载/暂停/继续/取消/扩展注册）
+├── scripts/              # 便携包、Inno Setup 安装包、CRX3 签名、扩展 zip、校验和、翻译表生成
 ├── docs/
 │   ├── store/            # 扩展商店上架材料（隐私政策/文案/截图）
 │   ├── benchmark.md      # 基准方法与原始数据
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── app/Lensing.App/      # 1.1 桌面端（C# / .NET 8 / WPF，托管下载引擎与本地 API）
-├── VERSION               # 版本号单一来源（1.2.0）
+├── app/Lensing.App/      # 1.1 起桌面端（C# / .NET 8 + WPF：托管下载引擎、本地 API、19 种界面语言）
+├── VERSION               # 版本号单一来源（1.3.0）
 ├── CHANGELOG.md          # 版本变更记录
 ├── Makefile              # 构建 C++ CLI（旧 Win32 GUI 也一并生成，发布不再使用）
 ├── README.md
@@ -701,20 +713,63 @@ Lensing/
 ## 来源与 AI 使用声明
 
 ```text
-使用工具：Qoder（AI 编程智能体，模型参与编码与调试）
-参与环节：需求梳理、架构设计讨论、C++ CLI/调度/网络引擎、C# 桌面端与托管下载引擎、
-          本地 API、测试服务器与测试脚本、构建/打包/发布脚本的编写，编译调试，文档初稿。
-本人完成的设计、修改与判断：选题与功能范围；各版本的取舍与验收标准（版本策略、
-          逐任务后处理、多源镜像、FTP/SOCKS5、1.0 的安装包/DPAPI/原子写优先级、
-          1.1 桌面端技术栈与 C# 重写）；对每次迭代的界面、测试与发布结果进行验收。
-验证方法及结果：py tests/run_tests.py 全量 54 用例通过；16 MiB 限速基准 1 连接
-          8.02 s、8 连接 1.73 s（约 4.6x）；1.1 桌面端实测 24 MiB 分段哈希、暂停/继续、
-          HLS 串接、ffmpeg 配对合并、API 令牌/Origin、native host、托盘与剪贴板；
-          CI 在 Windows 上构建 C++ CLI、发布 C# 桌面端、测试与打包。
-代表性协作案例或记录位置：docs/benchmark.md（基准方法）；STATUS.md（环境坑与调试）；
-          docs/SUITE.md（长期架构判断）。
-引用与复用的外部资源：WinHTTP/Win32/Direct2D、.NET/WPF/WPF-UI 文档；SHA-256 按 FIPS 180-4
-          自实现；测试使用 Python 标准库；ffmpeg 为可选外部工具（不随项目分发）；未复用现成下载器源码。
+使用工具：Qoder（Qoder 桌面 AI 编程智能体，由大模型参与编码、调试与文档编写；本机另提供
+          只读审计的并行子代理辅助排查）。
+
+参与环节：需求梳理与方案比较、C++17 CLI（调度/网络/续传/HLS/DASH/FTP/SOCKS5/抓取/后处理）、
+          C# / .NET 8 + WPF 桌面端（托管下载引擎、本地 API、界面与对话框、19 种语言表）、
+          网盘解析器与外部提取器插件接入、浏览器扩展（MV3）、测试服务器与自动化测试、
+          构建/打包/发布脚本、README/CHANGELOG/STATUS 等文档初稿。
+
+本人完成的设计、修改与判断（Northern001）：
+          - 选题与范围：面向「服务器按连接限速」的真实下载痛点，确定多连接分段 + 续传 + 校验
+            的核心目标，并逐步扩展到浏览器接管、网盘解析与桌面应用；
+          - 关键取舍与验收：0.x 小步发布与测试门槛 → 1.0 的每用户安装包 / DPAPI / 原子写 /
+            跨进程文件名预留优先级；1.1 决定用 C# / .NET 8 + WPF 重写桌面端而保留 C++ CLI；
+            1.2 网盘文件管理、回收站与趣味语言（文言 / 猫语）；1.3 交作业前全盘排查与修复；
+          - 亲自使用每一版并给出验收结论与问题反馈：例如语言选择框「稍微一移开就消失」、
+            滚动条「一动滚轮就消失 / 弹性不自然」、切换语言后开关仍显示旧值、旧式系统
+            MessageBox 太丑等，都是本人在实际使用中截图反馈，由 AI 定位修复后本人复测确认；
+          - 对 AI 的输出做审查：不直接接受未经验证的结论，要求每个修复都有可复现的测试或截图
+            （如 1.3.0 的独立只读审计结果逐条复核后才修复）。
+          日常答疑、验收反馈与最终提交决策由本人负责。
+
+验证方法及结果（v1.3.0，2026-12-16/17）：
+          - CLI：`py tests/run_tests.py` 54/54 通过（含 HLS/DASH、FTP/FTPS、SOCKS5、限速、
+            跨进程同名、API 安全回归等）；16 MiB、每连接限速 2 MiB/s 基准 8 连接约为单连接的
+            5–7 倍；
+          - 桌面端：`dotnet run --project tests/engine -c Release` 22 项全部通过（分段、续传、
+            HLS/AES-128、配对合并、限速、API 来源校验等）；`tests/smoke_gui.py` 在 CI 的新
+            Windows 环境上验证发布版启动、API 下载/暂停/继续/取消与安装器扩展注册；
+          - 安装与升级：静默安装 1.3.0 exit=0，`/api/ping` 返回 1.3.0，CRX/解包/注册表版本
+            一致；覆盖升级保留 `Lensing.ini` 与任务；GitHub Actions 每次提交自动跑全部测试并
+            产出安装包/便携包/扩展包；
+          - 界面：关键界面截图与最终版本一致（docs/screenshots/gui-main.png 等）；
+            en / 猫语 / 文言 切换实测，搜索框 Delete、语言开关刷新、API output= 文件名等
+            均有实测记录；发布包 SHA-256 与 Release 的 SHA256SUMS.txt 一致。
+
+代表性协作案例（1–3，体现判断与改进过程）：
+          1) 语言选择框（1.2.25）：用户截图反馈「稍微一移开就消失」→ 复核 WPF ComboBox 在
+             自定义模板下丢失鼠标捕获即关闭；AI 改为 ToggleButton + 独立 Popup 弹层，并按
+             屏幕下方空间限制列表高度。复测后用户又反馈滚动条滚完像消失 → 定位到空闲不透明度
+             0.3 使 #9A9A9A 变 #E1E1E1 与白底同色，调为 0.62、全亮保持 1.4 s；用户再反馈
+             「弹性不自然」→ 去掉撞边压缩弹簧，仅保留淡入淡出。三轮均由用户体验驱动。
+          2) 语言开关文字不刷新（1.2.30）：用户猫语界面截图「已经选中简体中文，上面还显示
+             跟随系统」→ 定位为 UiLocalizer 把 {TemplateBinding Content} 误当静态文本覆写，
+             改为普通绑定并加固绑定检测；随后在 1.3.0 排查中用独立只读审计复核了翻译扫描的
+             其它风险（ToolTip 绑定、虚拟化新行翻译）。
+          3) 交作业前全盘审计（1.3.0）：三个只读子代理分别审计 UI / 引擎与 API / 窗口装机，
+             人工逐条复核后修复 HLS 媒体序号、`.m3u8`+音频配对、显式文件名未生效、API 头
+             字节解析与错误透传、搜索框 Delete 误删任务、安装器非中文界面检测等，并补上
+             保留设备名回归用例与实测（API output=my-name.bin、搜索框删字不删任务）。
+          记录位置：CHANGELOG.md（1.2.25–1.3.0 条目）、STATUS.md（排查过程与验证数据）、
+          docs/benchmark.md（基准方法）、docs/SUITE.md（长期架构判断）。
+
+引用与复用的外部资源：WinHTTP / Win32 / Direct2D（C++ CLI 与旧版 GUI）；.NET 8、WPF、WPF-UI
+          4.3.0（Fluent 控件与 FluentWindow）、Microsoft.Web.WebView2、System.Security.
+          Cryptography.ProtectedData（DPAPI，NuGet）；Python 标准库与 python-docx（仅用于
+          本地生成交作业文档，不随程序分发）；ffmpeg 为可选外部工具（不随项目分发）；
+          docs/store 中商店文案与隐私政策为自写。未复用其它下载器的源代码。
 ```
 
 ## 安全与参与
