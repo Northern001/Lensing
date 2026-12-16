@@ -4,15 +4,23 @@
 
 ## 快照
 
-- 版本：**1.2.23**（2026-12-16：本地 API 安全修复、下载引擎可靠性修复、HLS 暂停续传与限速）；CLI 54/54；引擎与 API 21/21；CI 49746836823、49751217857 绿
+- 版本：**1.2.24**（2026-12-16：安装器覆盖升级不再丢失 Edge / Chrome 扩展注册）；CLI 54/54；引擎与 API 21/21；CI 49768508054、49769533626 绿
 - 平台：Windows 10/11 x64。桌面 `lensing-gui.exe` 为 .NET 8 自包含单文件（源码 `app/Lensing.App`）；CLI `lensing.exe` 仍为 MinGW-w64 C++17（Makefile 带 64 位构建守卫，不支持 32 位）
 - 仓库：https://github.com/Northern001/Lensing（Public，main）
-- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.23`、`v1.2.22`、`v1.2.21`、`v1.2.20`、`v1.2.19`、`v1.2.18`、`v1.2.17`、`v1.2.16`、`v1.2.15`、`v1.2.14`、`v1.2.13`、`v1.2.12`、`v1.2.11`、`v1.2.10`、`v1.2.9`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
-- 最新 Release：v1.2.23（正式版，id 484457131），附带 `Lensing-1.2.23-setup.exe`（51,418,411 B）、`Lensing-1.2.23-win64.zip`（70,136,912 B）、`Lensing-extension-1.2.22.zip`（44,219 B，扩展无改动）与 `SHA256SUMS.txt`（442 B）；由 CI run 49746836823 构建；release commit 946875a、tag v1.2.23；安装包未签名，SmartScreen 提示见 README。v1.2.22 及更早资产保留为历史
+- HEAD：本文件所在提交（`git log -1`）；tags：`v0.1-demo`、`v1.2.24`、`v1.2.23`、`v1.2.22`、`v1.2.21`、`v1.2.20`、`v1.2.19`、`v1.2.18`、`v1.2.17`、`v1.2.16`、`v1.2.15`、`v1.2.14`、`v1.2.13`、`v1.2.12`、`v1.2.11`、`v1.2.10`、`v1.2.9`、`v1.2.8`、`v1.2.7`、`v1.2.6`、`v1.2.5`、`v1.2.4`、`v1.2.3`、`v1.2.2`、`v1.2.1`、`v1.2.0`、`v0.2-demo`、`v0.3-demo`、`v0.3.1-demo`、`v0.4.0-demo`、`v0.4.1-demo`、`v0.4.2-demo`、`v0.4.3-demo`、`v0.4.4-demo`、`v0.4.5-demo`、`v0.4.6-demo`、`v0.4.7-demo`、`v0.4.8-demo`、`v0.5.0-demo`、`v0.5.1-demo`、`v0.5.2-demo`、`v0.5.3-demo`、`v0.5.4-demo`、`v0.6.0-demo`、`v0.7.0-demo`、`v0.7.1-demo`、`v0.7.2-demo`、`v0.7.3-demo`、`v0.7.4-demo`、`v0.8.0-demo`、`v0.8.1-demo`、`v0.9.0-demo`、`v0.10.0-demo`、`v0.10.1-demo`、`v0.10.2-demo`、`v0.11.0-demo`、`v0.11.1-demo`、`v0.11.2-demo`、`v0.12.0-demo`、`v0.13.0-demo`、`v0.14.0-demo`、`v0.14.1-demo`、`v0.14.2-demo`、`v0.15.0-demo`、`v0.16.0-demo`、`v0.16.1-demo`、`v0.17.0-demo`、`v0.18.0-demo`、`v0.18.1-demo`、`v0.18.2-demo`、`v0.19.0-demo`、`v0.19.1-demo`、`v0.20.0-demo`、`v0.21.0-demo`、`v1.0.0`
+- 最新 Release：v1.2.24（正式版，id 484587900），附带 `Lensing-1.2.24-setup.exe`（51,430,937 B）、`Lensing-1.2.24-win64.zip`（70,137,046 B）、`Lensing-extension-1.2.22.zip`（44,219 B，扩展无改动）与 `SHA256SUMS.txt`（442 B）；由 CI run 49769533626 构建；release commit 62169b0、tag v1.2.24；安装包未签名，SmartScreen 提示见 README。v1.2.23 及更早资产保留为历史
 - CI：GitHub Actions `build`（MSYS2/MinGW 构建 CLI + 54 用例 + `tests/engine` + .NET 8 发布 C# 桌面端 + 便携包 + Inno Setup 安装包 + `tests/smoke_gui.py` 启动/安装冒烟）
 - 测试：CLI `py tests/run_tests.py` → **54/54**（缺 ffmpeg 时合并/转码相关用例跳过；含真实 Akamai BBB MPD 手工实测、API 安全回归、双源镜像、FTP 续传、SOCKS5 认证/CONNECT、跨进程同名、resolver 多文件/UNHANDLED/ERROR），基准 8 连接 **5–7x**（多次运行波动）；`py tests/bench_report.py` 输出矩阵报告到 `docs/bench-report.md`；HTTP/2 用 raw.githubusercontent.com 实测（探测行显示 `(HTTP/2)`）。1.1 GUI 实测：24 MiB 分段哈希一致、暂停/继续（限速服务器 512 KiB/s×4）与取消清理、HLS master/media 串接哈希一致、ffmpeg 配对合并 h264+aac、API 令牌 401/200 与 DPAPI 重启、Host/Origin 403、native host `ensure`、托盘关闭/单实例激活、剪贴板自动建任务、自包含 exe 冷启动；1.1.14 网盘 E2E：fake resolver 两文件（含 per-file Cookie/UA）下载大小/哈希一致、`/api/resolve` ok/error/unhandled、403→自动重解析→完成（解析器调用 2 次）、自动勾选与 `?pwd=` 回填、安装目录 `resolvers\resolve.py` 自动发现
 - 浏览器扩展：Edge 主配置已装（未打包、开发者模式），版本 **1.1.38**（功能未变，随主版本对齐），路径 `D:/Downloads/Qoderfile/Lensing/browser-extension`；manifest 加 `key`，dev ID 固定为 `nccabneokjklhpbchcnmfofhhngipjhp`（旧 `gjkcpj…` 已从 Edge 移除；native host 白名单含 ncca/gjkcpj/商店 ID）。商店提交 **0.8.1（旧名 TurboGet）审核中**（2026-12-10 提交），审核版不含令牌/浮条/Cookie；Lensing 包可随时 Replace
 - 本地 API：新版 `lensing-gui.exe` 内置（默认 8765，设置可关/改端口/令牌）；纯 CLI 仍可 `start-server.bat [目录]` 或 `lensing.exe serve`
+
+## 1.2.24 升级保留扩展注册（已发布，2026-12-16）
+
+- **原因**：Inno 的 `checkedonce` 会在升级时取消勾选上次选中的任务；`browserext` 未勾选时 `RemoveExtKeys` 删除扩展注册，所以 1.2.22→1.2.23 不带 `/TASKS=` 升级会丢扩展。`browserext` 不要再加 `checkedonce`。
+- **修复**：升级沿用上次的选择；`RemoveExtKeys` 只删指向本安装目录或文件已不存在的注册。1.2.23 已丢失扩展的用户需重新勾选一次。
+- **测试**：`tests/smoke_gui.py` 增加覆盖安装检查（故意不传 `/TASKS=`）；Lensing 正在运行、或测安装器时本机已安装 Lensing，会提示并退出。
+- **发布**：tag 用 annotated（`git tag -a`）；v1.2.23 原为轻量 tag，已在同一提交 946875a 上重建。
+- **未覆盖**：1.2.23→1.2.24 真机升级待复测（CI 只测同版本覆盖安装）。
 
 ## 1.2.23 可靠性与本地 API 安全（已发布，2026-12-16）
 
