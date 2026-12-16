@@ -66,9 +66,11 @@ SetupLogging=yes
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 
 [Tasks]
+; browserext must not be "checkedonce": that flag unticks a previously selected
+; task on every upgrade, and an unticked browserext removes the registration.
 Name: "desktopicon"; Description: "桌面快捷方式"; GroupDescription: "创建快捷方式"; Flags: unchecked
 Name: "startmenuicon"; Description: "开始菜单快捷方式"; GroupDescription: "创建快捷方式"; Flags: checkedonce
-Name: "browserext"; Description: "为 Microsoft Edge / Google Chrome 安装 Lensing 下载接管扩展"; GroupDescription: "浏览器集成"; Flags: checkedonce
+Name: "browserext"; Description: "为 Microsoft Edge / Google Chrome 安装 Lensing 下载接管扩展"; GroupDescription: "浏览器集成"
 
 [InstallDelete]
 ; Clean up the previous NSIS uninstaller and its Start Menu folder so the
@@ -178,10 +180,22 @@ begin
   RegWriteStringValue(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}', 'version', '{#ExtVersion}');
 end;
 
+{ Only drop a registration that is ours or already broken: another copy
+  installed in a different folder may own it. }
+procedure RemoveExtKey(Key: String);
+var
+  Crx: String;
+begin
+  if RegQueryStringValue(HKCU, Key, 'path', Crx) and
+     (CompareText(Crx, ExpandConstant('{app}\extension\Lensing.crx')) <> 0) and
+     FileExists(Crx) then exit;
+  RegDeleteKeyIncludingSubkeys(HKCU, Key);
+end;
+
 procedure RemoveExtKeys;
 begin
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Microsoft\Edge\Extensions\' + '{#ExtId}');
-  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Google\Chrome\Extensions\' + '{#ExtId}');
+  RemoveExtKey('Software\Microsoft\Edge\Extensions\' + '{#ExtId}');
+  RemoveExtKey('Software\Google\Chrome\Extensions\' + '{#ExtId}');
 end;
 
 function IsLensingRunning: Boolean;

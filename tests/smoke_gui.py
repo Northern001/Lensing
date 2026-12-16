@@ -3,8 +3,14 @@
 Starts a private copy of lensing-gui.exe, drives it through the local API
 (download / pause / resume / cancel) and closes it like a user would.
 
+Quit Lensing first (the app is single-instance). The installer part also needs
+a machine without an installed Lensing, because it shares the uninstall entry,
+shortcuts and browser registration with the real installation.
+
 Usage:  py tests/smoke_gui.py dist/app-<version>/lensing-gui.exe [dist/Lensing-<version>-setup.exe]
 """
+import contextlib
+import ctypes
 import hashlib
 import io
 import json
@@ -29,6 +35,9 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 API_PORT = 18765
 EXT_ID = "nccabneokjklhpbchcnmfofhhngipjhp"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+UNINSTALL_KEY = (r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+                 r"\{6E1B6D3A-6C7B-4A0E-9D3E-6B0F2E4A7C11}_is1")
 
 
 def check(ok, name, info=""):
@@ -67,6 +76,51 @@ def wait_state(task_id, state):
     t = task(task_id)
     check(bool(ok), f"task reaches {state}", t["message"])
     return t
+
+
+def read_user_value(key, name):
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except FileNotFoundError:
+        return None
+
+
+def lensing_running():
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    handle = kernel32.OpenMutexW(0x00100000, False, "LensingAppGUI")  # SYNCHRONIZE
+    if handle:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+        return True
+    return ctypes.get_last_error() != 2  # ERROR_FILE_NOT_FOUND
+
+
+def preflight(with_installer):
+    if lensing_running():
+        raise SystemExit("Lensing is running: quit it from the tray icon, then run this again.")
+    if with_installer:
+        installed = read_user_value(UNINSTALL_KEY, "InstallLocation")
+        if installed is not None:
+            raise SystemExit(
+                f"Lensing is already installed in {installed}\n"
+                "The installer smoke test would overwrite and then remove its registration.\n"
+                "Uninstall it first, use a clean machine, or leave out the setup argument.")
+
+
+@contextlib.contextmanager
+def keep_autostart():
+    """The private copy syncs its own (off) autostart setting on launch, which
+    deletes the Run entry of an installed Lensing."""
+    import winreg
+    saved = read_user_value(RUN_KEY, "Lensing")
+    try:
+        yield
+    finally:
+        if saved is not None:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+                winreg.SetValueEx(k, "Lensing", 0, winreg.REG_SZ, saved)
 
 
 def smoke_app(exe, work):
@@ -131,27 +185,37 @@ def crx_version(path):
         return json.loads(z.read("manifest.json"))["version"]
 
 
-def smoke_installer(setup, work):
-    import winreg
-
-    target = work / "installed"
-    silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
-    subprocess.run([str(setup), *silent, f"/DIR={target}"], check=True, timeout=300)
-    check((target / "lensing-gui.exe").is_file(), "installer installs the app")
+def check_extension(target, when):
     want = crx_version(target / "extension" / "Lensing.crx")
     for browser in (r"Microsoft\Edge", r"Google\Chrome"):
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                            rf"Software\{browser}\Extensions\{EXT_ID}") as key:
-            got = winreg.QueryValueEx(key, "version")[0]
+        got = read_user_value(rf"Software\{browser}\Extensions\{EXT_ID}", "version")
         # 浏览器会核对注册版本与 CRX 内部版本，不一致就拒绝安装扩展。
-        check(got == want, f"{browser} registration matches the CRX", f"{got} / {want}")
-    subprocess.run([str(target / "unins000.exe"), *silent], check=True, timeout=300)
+        check(got == want, f"{browser} registration matches the CRX after {when}", f"{got} / {want}")
+
+
+def smoke_installer(setup, work):
+    target = work / "installed"
+    silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+    # 故意不传 /TASKS=：默认勾选项和升级时沿用的勾选项正是要测的内容。
+    install = [str(setup), *silent, f"/DIR={target}"]
+    try:
+        subprocess.run(install, check=True, timeout=300)
+        check((target / "lensing-gui.exe").is_file(), "installer installs the app")
+        check_extension(target, "install")
+        subprocess.run(install, check=True, timeout=300)
+        check_extension(target, "upgrade")
+    finally:
+        uninstaller = target / "unins000.exe"
+        if uninstaller.is_file():
+            subprocess.run([str(uninstaller), *silent], check=True, timeout=300)
 
 
 def main():
+    preflight(with_installer=len(sys.argv) > 2)
     work = Path(tempfile.mkdtemp(prefix="lensing-smoke-"))
     try:
-        smoke_app(Path(sys.argv[1]).resolve(), work)
+        with keep_autostart():
+            smoke_app(Path(sys.argv[1]).resolve(), work)
         if len(sys.argv) > 2:
             smoke_installer(Path(sys.argv[2]).resolve(), work)
     finally:
