@@ -13,10 +13,12 @@ Lensing 是 Windows x64 的 C++17 项目：WinHTTP + 原生 Win32 GUI + MV3 扩�
 
 ```powershell
 make -j8                 # lensing.exe + lensing-gui.exe（静态链接）
-py tests/run_tests.py    # 53 个端到端用例
+py tests/run_tests.py    # 54 个端到端用例
 dotnet run --project tests/engine -c Release   # 桌面端引擎与本地 API（.NET 8 SDK，Windows / Linux 均可）
 py scripts/build_portable.py
 py scripts/build_installer.py
+# 发布版冒烟：先退出正在运行的 Lensing；带 setup.exe 时本机不能已安装 Lensing
+py tests/smoke_gui.py dist/app-<version>/lensing-gui.exe [dist/Lensing-<version>-setup.exe]
 ```
 
 测试不依赖外网：`tests/range_server.py` 提供 Range/限速/故障/ETag/认证，`proxy_server.py`、`ftp_server.py`、`socks_server.py` 覆盖代理、FTP、SOCKS5。新增功能必须带可自动运行的用例；修 bug 先写能复现的断言。
