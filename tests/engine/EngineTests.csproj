@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 直接编译桌面端的引擎与 API 源码，WPF 相关类型由 Stubs.cs 代替，因此 Windows / Linux 都能跑。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Lensing.App</RootNamespace>
+    <NoWarn>$(NoWarn);CA1416;CS0649</NoWarn>
+    <AppSrc Condition="'$(AppSrc)' == ''">$(MSBuildProjectDirectory)/../../app/Lensing.App</AppSrc>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(AppSrc)/Engine.cs" Link="App/Engine.cs" />
+    <Compile Include="$(AppSrc)/Hls.cs" Link="App/Hls.cs" />
+    <Compile Include="$(AppSrc)/Pair.cs" Link="App/Pair.cs" />
+    <Compile Include="$(AppSrc)/ApiServer.cs" Link="App/ApiServer.cs" />
+    <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
+  </ItemGroup>
+
+</Project>

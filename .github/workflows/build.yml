@@ -35,6 +35,10 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Test desktop engine and API
+        shell: pwsh
+        run: dotnet run --project tests/engine -c Release
+
       - name: Publish desktop app (C# / .NET 8)
         shell: pwsh
         run: |

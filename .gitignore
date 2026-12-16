@@ -21,6 +21,8 @@ resolvers/*-cookies.json
 
 app/**/bin/
 app/**/obj/
+tests/engine/bin/
+tests/engine/obj/
 app/**/Lensing.ini
 app/**/Lensing.tasks.json
 app/**/app.log

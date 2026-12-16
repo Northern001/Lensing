@@ -14,6 +14,7 @@ Lensing 是 Windows x64 的 C++17 项目：WinHTTP + 原生 Win32 GUI + MV3 扩�
 ```powershell
 make -j8                 # lensing.exe + lensing-gui.exe（静态链接）
 py tests/run_tests.py    # 53 个端到端用例
+dotnet run --project tests/engine -c Release   # 桌面端引擎与本地 API（.NET 8 SDK，Windows / Linux 均可）
 py scripts/build_portable.py
 py scripts/build_installer.py
 ```
