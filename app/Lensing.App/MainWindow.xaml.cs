@@ -249,10 +249,20 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         Close();
     }
 
+    private bool _refreshQueued;
+
+    // 批量添加/全部暂停会连续触发很多次变更，合并成一次列表刷新。
     private void OnManagerChanged()
     {
-        RefreshView();
-        UpdateStatus();
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            _refreshQueued = false;
+            if (_shutdown) return;
+            RefreshView();
+            UpdateStatus();
+        }));
     }
 
     private void OnTaskCompleted(TaskItem task)

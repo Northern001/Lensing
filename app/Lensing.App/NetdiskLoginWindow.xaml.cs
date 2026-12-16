@@ -108,7 +108,7 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
                 StatusText.Text = Loc.T("还没有读到登录态：请先在页面里登录，再点一次「完成登录」。");
                 return;
             }
-            App.Config.NetdiskCookies[_service] = credential;
+            App.Config.SetNetdiskCookie(_service, credential);
             App.Config.Save();
             StatusText.Text = Loc.F("已保存登录态（{0} 字符）。", credential.Length);
             _finished = true;
@@ -261,7 +261,7 @@ public partial class NetdiskLoginWindow : Wpf.Ui.Controls.FluentWindow
             if (string.Equals(credential, _autoBaseline, StringComparison.Ordinal)) return;
             if (string.Equals(credential, _lastAutoSaved, StringComparison.Ordinal)) return;
             _lastAutoSaved = credential;
-            App.Config.NetdiskCookies[_service] = credential;
+            App.Config.SetNetdiskCookie(_service, credential);
             App.Config.Save();
             StatusText.Text = Loc.F("已保存登录态（{0} 字符）。", credential.Length);
             _finished = true;

@@ -136,6 +136,8 @@ public partial class App : System.Windows.Application
 
     public static void ApplySettings(Settings settings)
     {
+        // 设置窗口不编辑网盘登录态；窗口开着时扩展可能刚同步过，保留最新的。
+        settings.NetdiskCookies = Config.NetdiskCookies;
         Config = settings;
         try { Config.Save(); } catch (Exception ex) { Log("settings save: " + ex.Message); }
         if (Api == null) return;

@@ -131,8 +131,7 @@ public static class Resolver
         var argv = SplitCommandLine(cmd);
         if (argv.Count == 0 || string.IsNullOrWhiteSpace(argv[0])) return ("", "解析器命令为空");
         string input = Path.Combine(Path.GetTempPath(),
-            "Lensing-resolve-" + Environment.ProcessId + "-" +
-            DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".json");
+            "Lensing-resolve-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
             string payload = JsonSerializer.Serialize(request,
@@ -336,8 +335,7 @@ public static class Resolver
         }
 
         string input = Path.Combine(Path.GetTempPath(),
-            "Lensing-resolve-" + Environment.ProcessId + "-" +
-            DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture) + ".json");
+            "Lensing-resolve-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
             string payload = JsonSerializer.Serialize(request,

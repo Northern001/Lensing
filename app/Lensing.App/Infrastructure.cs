@@ -213,7 +213,25 @@ public class Settings
         return s;
     }
 
+    private static readonly object SaveLock = new();
+
+    /// <summary>整体换新字典：API 线程写入时，其它线程可能正在读或序列化旧字典。</summary>
+    public void SetNetdiskCookie(string service, string value)
+    {
+        lock (SaveLock)
+        {
+            NetdiskCookies = new Dictionary<string, string>(NetdiskCookies,
+                StringComparer.OrdinalIgnoreCase) { [service] = value };
+        }
+    }
+
+    /// <summary>界面线程和 API 线程都会保存，串行化以免争用同一个临时文件。</summary>
     public void Save()
+    {
+        lock (SaveLock) SaveCore();
+    }
+
+    private void SaveCore()
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -539,7 +557,7 @@ public static class TaskStore
                     Pending = d.Pending ?? "", Cleanup = d.Cleanup ?? "",
                     Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
                     Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
-                    ViaExtractor = d.ViaExtractor,
+                    ViaExtractor = d.ViaExtractor, ExplicitName = d.ExplicitName,
                     State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
                     Done = d.Done, Total = d.Total, OutputPath = d.OutputPath,
                     Message = d.Message, Sha256 = d.Sha256
@@ -548,8 +566,11 @@ public static class TaskStore
             }
             return list;
         }
-        catch
+        catch (Exception ex)
         {
+            // 下一次保存会覆盖原文件，先留一份备份，避免任务列表直接丢失。
+            App.Log("tasks load: " + ex.Message);
+            try { File.Copy(PathFile, PathFile + ".bad", true); } catch { }
             return new List<TaskItem>();
         }
     }
@@ -642,7 +663,7 @@ public static class TaskStore
         var dtos = tasks.Where(t => !t.IsApi).Select(t => new TaskDto
         {
             Id = t.Id, Url = t.Url, Name = t.Name, Dir = t.Dir, Referer = t.Referer,
-            ViaExtractor = t.ViaExtractor,
+            ViaExtractor = t.ViaExtractor, ExplicitName = t.ExplicitName,
             CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
             ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
             PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
@@ -675,6 +696,7 @@ public static class TaskStore
         public string? Cleanup { get; set; }
         public bool Force { get; set; }
         public bool ViaExtractor { get; set; }
+        public bool ExplicitName { get; set; }
         public int Threads { get; set; }
         public int ChunkKiB { get; set; }
         public List<string>? Mirrors { get; set; }

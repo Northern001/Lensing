@@ -105,9 +105,7 @@ public sealed class ApiServer : IDisposable
     {
         "chrome-extension://nccabneokjklhpbchcnmfofhhngipjhp",
         "chrome-extension://gjkcpjgebdbihimlaegegcbpekcihkic",
-        "chrome-extension://lagknohbkbcgegjngbnlaffckppciab",
-        "http://127.0.0.1",
-        "http://localhost"
+        "chrome-extension://lagknohbkbcgegjngbnlaffckppciab"
     };
 
     private async Task HandleClientAsync(TcpClient client)
@@ -171,7 +169,7 @@ public sealed class ApiServer : IDisposable
                     await WriteAsync(stream, 403, "{\"ok\":false,\"error\":\"forbidden host\"}");
                     return;
                 }
-                if (headers.TryGetValue("Origin", out var origin) && !AllowedOrigin(origin))
+                if (!AllowedCaller(headers))
                 {
                     await WriteAsync(stream, 403, "{\"ok\":false,\"error\":\"origin not allowed\"}");
                     return;
@@ -224,13 +222,32 @@ public sealed class ApiServer : IDisposable
                h.Equals("::1", StringComparison.OrdinalIgnoreCase);
     }
 
+    // Plain GETs from a web page (<img>, navigation) carry no Origin, yet they
+    // could still add downloads or overwrite a saved netdisk login. Browsers
+    // label those with Referer and/or Sec-Fetch-*; curl and scripts send none.
+    private static bool AllowedCaller(Dictionary<string, string> headers)
+    {
+        if (headers.TryGetValue("Origin", out var origin)) return AllowedOrigin(origin);
+        if (headers.TryGetValue("Referer", out var referer) && referer.Length > 0)
+        {
+            if (!Uri.TryCreate(referer, UriKind.Absolute, out var page) ||
+                !AllowedOrigin(page.Scheme + "://" + page.Authority))
+                return false;
+        }
+        return !(headers.TryGetValue("Sec-Fetch-Site", out var site) &&
+                 site.Equals("cross-site", StringComparison.OrdinalIgnoreCase) &&
+                 headers.TryGetValue("Sec-Fetch-Mode", out var mode) &&
+                 !mode.Equals("cors", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static bool AllowedOrigin(string origin)
     {
         string o = origin.Trim().TrimEnd('/');
         if (AllowedOrigins.Contains(o)) return true;
-        if (o.StartsWith("http://127.0.0.1", StringComparison.OrdinalIgnoreCase)) return true;
-        if (o.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
+        // Compare the parsed host: a prefix check would also accept
+        // http://localhost.evil.com.
+        return Uri.TryCreate(o, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttp &&
+               IsLocalHost(u.Host);
     }
 
     private async Task<(int Status, string Body)> HandleRequestAsync(string path,
@@ -365,7 +382,7 @@ public sealed class ApiServer : IDisposable
             if (value.Length == 0) return (400, Error("missing value"));
             if (!PanServices.All.Any(s => s.Key == service))
                 return (400, Error("unknown service"));
-            App.Config.NetdiskCookies[service] = value;
+            App.Config.SetNetdiskCookie(service, value);
             try
             {
                 App.Config.Save();

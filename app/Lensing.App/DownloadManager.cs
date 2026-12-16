@@ -48,7 +48,7 @@ public sealed class DownloadManager
 
     public DownloadManager()
     {
-        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _saveTimer.Tick += (_, _) =>
         {
             _saveTimer.Stop();
@@ -146,7 +146,7 @@ public sealed class DownloadManager
         };
         task.Headers = new List<string>(r.Headers);
         Tasks.Add(task);
-        SaveNow();
+        SaveSoon();
         Changed?.Invoke();
         if (r.Start) Pump();
         return task;
@@ -160,7 +160,7 @@ public sealed class DownloadManager
             {
                 task.State = TaskState.Paused;
                 task.Message = "已暂停";
-                SaveNow();
+                SaveSoon();
                 Changed?.Invoke();
                 return;
             }
@@ -181,7 +181,7 @@ public sealed class DownloadManager
             task.CancelRequested = false;
             task.Message = "";
             task.State = TaskState.Queued;
-            SaveNow();
+            SaveSoon();
             Changed?.Invoke();
             Pump();
         });
@@ -193,12 +193,13 @@ public sealed class DownloadManager
         {
             if (task.State is TaskState.Done or TaskState.Error or TaskState.Cancelled) return;
             task.CancelRequested = true;
-            if (task.State == TaskState.Queued)
+            // 暂停的任务没有正在运行的下载去响应取消，也要在这里直接落定。
+            if (task.State is TaskState.Queued or TaskState.Paused)
             {
                 task.State = TaskState.Cancelled;
                 task.Message = "已取消";
                 CleanupTemps(task);
-                SaveNow();
+                SaveSoon();
                 Changed?.Invoke();
                 return;
             }
@@ -219,7 +220,7 @@ public sealed class DownloadManager
             task.Speed = 0;
             task.Eta = TimeSpan.Zero;
             task.State = TaskState.Queued;
-            SaveNow();
+            SaveSoon();
             Changed?.Invoke();
             Pump();
         });
@@ -258,7 +259,7 @@ public sealed class DownloadManager
                 try { File.Delete(task.OutputPath); } catch { }
             }
             Tasks.Remove(task);
-            SaveNow();
+            SaveSoon();
             Changed?.Invoke();
             Pump();
         });
@@ -272,7 +273,7 @@ public sealed class DownloadManager
             {
                 if (task.State is TaskState.Done or TaskState.Cancelled) Tasks.Remove(task);
             }
-            SaveNow();
+            SaveSoon();
             Changed?.Invoke();
         });
     }
@@ -456,6 +457,11 @@ public sealed class DownloadManager
                     Changed?.Invoke();
                     result = await RunEngineAsync(task, cfg, progress, cts.Token);
                 }
+                else if (cts.IsCancellationRequested)
+                {
+                    // 重新解析期间用户点了暂停/取消，不应显示成下载失败。
+                    result = new DownloadResult { Cancelled = true, ExitCode = 6, Error = "已取消" };
+                }
             }
         }
         finally
@@ -500,7 +506,7 @@ public sealed class DownloadManager
             task.Message = result.Error;
         }
 
-        SaveNow();
+        SaveSoon();
         Changed?.Invoke();
         Pump();
     }
@@ -520,6 +526,7 @@ public sealed class DownloadManager
         {
             Url = task.Url,
             OutputPath = outputPath,
+            ResumeOutput = !string.IsNullOrWhiteSpace(task.OutputPath),
             Dir = task.Dir,
             Threads = task.Threads,
             ChunkKiB = task.ChunkKiB,
@@ -582,10 +589,13 @@ public sealed class DownloadManager
         return stem + ext;
     }
 
+    /// <summary>
+    /// 合并 1 秒内的多次变更只写一次盘：每次保存都要对所有任务做 DPAPI 加密并刷盘，
+    /// 批量添加/全部暂停时逐条保存会卡住界面。退出时由 Shutdown 立即保存。
+    /// </summary>
     private void SaveSoon()
     {
-        if (_shuttingDown) return;
-        _saveTimer.Stop();
+        if (_shuttingDown || _saveTimer.IsEnabled) return;
         _saveTimer.Start();
     }
 

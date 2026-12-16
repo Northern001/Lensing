@@ -24,6 +24,8 @@ public sealed class DownloadOptions
     public long LimitBytesPerSec { get; set; }
     public string Proxy { get; set; } = "";
     public bool Force { get; set; }
+    /// <summary>OutputPath 是本任务上次运行时定下的路径：允许接着用它旁边的分段目录。</summary>
+    public bool ResumeOutput { get; set; }
     public List<string> Headers { get; set; } = new();
     public string Cookie { get; set; } = "";
     public string Referer { get; set; } = "";
@@ -367,13 +369,17 @@ public sealed partial class DownloadEngine
                 return Fail("DASH（.mpd）暂由命令行 CLI 支持：lensing.exe <url>");
 
             string output = ChooseOutput(o, dir, probe.FileName, probe.ContentType, probe.FinalUrl);
-            if (string.IsNullOrWhiteSpace(output))
-                return Fail("无法确定保存文件名");
-
-            using var client = CreateClient(o, Math.Clamp(o.Threads, 1, 32) + 4);
-            if (probe.Range && probe.Size > 0)
-                return await DownloadRangeAsync(o, client, probe, output, progress, ct, sw);
-            return await DownloadWholeAsync(o, client, probe, output, progress, ct, sw);
+            try
+            {
+                using var client = CreateClient(o, Math.Clamp(o.Threads, 1, 32) + 4);
+                if (probe.Range && probe.Size > 0)
+                    return await DownloadRangeAsync(o, client, probe, output, progress, ct, sw);
+                return await DownloadWholeAsync(o, client, probe, output, progress, ct, sw);
+            }
+            finally
+            {
+                ReleaseOutput(output);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -408,28 +414,49 @@ public sealed partial class DownloadEngine
             string name = CleanFileName(Path.GetFileName(full));
             if (name.Length == 0) name = "download";
             if (Path.GetExtension(name).Length == 0) name += ExtensionFor(contentType);
-            string path = Path.Combine(parent, name);
-            if (o.Force) return path;
-            if (Directory.Exists(path + ".lensing")) return path;
-            return UniquePath(path);
+            return ReserveOutput(Path.Combine(parent, name), o, ".lensing");
         }
 
         string baseName = CleanFileName(suggestedName);
         if (baseName.Length == 0) baseName = CleanFileName(Fmt.GuessName(finalUrl));
         if (baseName.Length == 0) baseName = "download";
         if (Path.GetExtension(baseName).Length == 0) baseName += ExtensionFor(contentType);
-        string candidate = Path.Combine(dir, baseName);
-        if (o.Force) return candidate;
-        if (Directory.Exists(candidate + ".lensing")) return candidate;
-        return UniquePath(candidate);
+        return ReserveOutput(Path.Combine(dir, baseName), o, ".lensing");
     }
 
-    public static string UniquePath(string path)
+    // 正在写的输出路径。两个任务的文件名相同时，不能共用同一个分段目录。
+    private static readonly object OutputLock = new();
+    private static readonly HashSet<string> ActiveOutputs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>选定并占用输出路径，用完必须 ReleaseOutput。</summary>
+    private static string ReserveOutput(string path, DownloadOptions o, string stateSuffix)
     {
-        if (!File.Exists(path) && !Directory.Exists(path) &&
-            !Directory.Exists(path + ".lensing") && !Directory.Exists(path + ".lensing-hls") &&
-            !File.Exists(path + ".lensing"))
-            return path;
+        lock (OutputLock)
+        {
+            string stateDir = path + stateSuffix;
+            bool reuse = o.Force || (Directory.Exists(stateDir) &&
+                                     (o.ResumeOutput || LoadState(stateDir)?.Url == o.Url));
+            if (reuse && ActiveOutputs.Add(path)) return path;
+            string unique = UniquePath(path);
+            ActiveOutputs.Add(unique);
+            return unique;
+        }
+    }
+
+    private static void ReleaseOutput(string path)
+    {
+        lock (OutputLock) ActiveOutputs.Remove(path);
+    }
+
+    private static bool OutputTaken(string path) =>
+        ActiveOutputs.Contains(path) || File.Exists(path) || Directory.Exists(path) ||
+        Directory.Exists(path + ".lensing") || Directory.Exists(path + ".lensing-hls") ||
+        File.Exists(path + ".lensing");
+
+    /// <summary>调用方必须持有 OutputLock。</summary>
+    private static string UniquePath(string path)
+    {
+        if (!OutputTaken(path)) return path;
 
         string parent = Path.GetDirectoryName(path) ?? "";
         string stem = Path.GetFileNameWithoutExtension(path);
@@ -437,11 +464,9 @@ public sealed partial class DownloadEngine
         for (int i = 1; i < 1000; i++)
         {
             string candidate = Path.Combine(parent, stem + " (" + i.ToString(CultureInfo.InvariantCulture) + ")" + ext);
-            if (!File.Exists(candidate) && !Directory.Exists(candidate) &&
-                !Directory.Exists(candidate + ".lensing") && !Directory.Exists(candidate + ".lensing-hls"))
-                return candidate;
+            if (!OutputTaken(candidate)) return candidate;
         }
-        return Path.Combine(parent, stem + " (" + Environment.ProcessId + ")" + ext);
+        return Path.Combine(parent, stem + " (" + Guid.NewGuid().ToString("N") + ")" + ext);
     }
 
     public static string CleanFileName(string name)
@@ -555,10 +580,13 @@ public sealed partial class DownloadEngine
     {
         string stateDir = output + ".lensing";
         DlState? state = LoadState(stateDir);
-        bool compatible = state != null && state.Mode == "range" && state.Total == probe.Size &&
-                          state.Url == o.Url && state.Parts.Count > 0 &&
-                          (string.IsNullOrEmpty(state.ETag) || string.IsNullOrEmpty(probe.ETag) ||
-                           state.ETag == probe.ETag);
+        bool sameETag = state != null && state.ETag.Length > 0 && state.ETag == probe.ETag;
+        // 直链刷新后地址会变：强 ETag 与大小都一致就是同一个文件，保留已下载的分段。
+        bool sameFile = state != null && (state.Url == o.Url
+            ? sameETag || state.ETag.Length == 0 || probe.ETag.Length == 0
+            : sameETag && !state.ETag.StartsWith("W/", StringComparison.Ordinal));
+        bool compatible = sameFile && state!.Mode == "range" && state.Total == probe.Size &&
+                          state.Parts.Count > 0;
 
         long total = probe.Size;
         int threads = Math.Clamp(o.Threads, 1, 32);
@@ -599,6 +627,12 @@ public sealed partial class DownloadEngine
                 Url = o.Url, FinalUrl = probe.FinalUrl, ETag = probe.ETag,
                 Total = total, Mode = "range", Parts = parts
             };
+            SaveState(stateDir, state);
+        }
+        else if (state!.Url != o.Url)
+        {
+            state.Url = o.Url;
+            state.FinalUrl = probe.FinalUrl;
             SaveState(stateDir, state);
         }
 
@@ -702,8 +736,9 @@ public sealed partial class DownloadEngine
         }
         catch (Exception ex)
         {
-            mergeError = ex.Message;
             try { File.Delete(tempOut); } catch { }
+            if (ex is OperationCanceledException) throw;
+            mergeError = ex.Message;
         }
 
         if (mergeError != null)
@@ -755,7 +790,8 @@ public sealed partial class DownloadEngine
                 using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(currentUrl));
                 ApplyHeaders(req, o);
                 req.Headers.Range = new RangeHeaderValue(part.Start + have, part.End);
-                if (have > 0 && !string.IsNullOrEmpty(probe.ETag))
+                // ETag 来自主链接，镜像站的 ETag 通常不同，带上 If-Range 会让续传必然失败。
+                if (have > 0 && currentUrl == o.Url && !string.IsNullOrEmpty(probe.ETag))
                 {
                     try { req.Headers.IfRange = new RangeConditionHeaderValue(probe.ETag); }
                     catch { }
@@ -771,19 +807,35 @@ public sealed partial class DownloadEngine
                     throw new IOException("服务器忽略了分段 Range 请求");
                 resp.EnsureSuccessStatusCode();
 
-                using var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read,
-                    64 * 1024, FileOptions.Asynchronous);
+                if (resp.StatusCode == HttpStatusCode.OK && have > 0)
+                {
+                    // 整个文件只有一段，而服务器从头发送：从头写，不能接在旧数据后面。
+                    counter.Add(-have);
+                    have = 0;
+                    before = 0;
+                }
+                var served = resp.Content.Headers.ContentRange;
+                if (resp.StatusCode == HttpStatusCode.PartialContent && served != null &&
+                    ((served.From is long from && from != part.Start + have) ||
+                     (served.Length is long full && full != probe.Size)))
+                    throw new IOException("服务器返回的分段范围或文件大小不符");
+
+                long remaining = part.Length - have;
+                using var fs = new FileStream(path, have > 0 ? FileMode.Append : FileMode.Create,
+                    FileAccess.Write, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
                 using var stream = await resp.Content.ReadAsStreamAsync(ct);
                 var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
                 try
                 {
-                    while (true)
+                    while (remaining > 0)
                     {
-                        int n = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                        int want = (int)Math.Min(limiter.ReadSize(buffer.Length), remaining);
+                        int n = await stream.ReadAsync(buffer.AsMemory(0, want), ct);
                         if (n <= 0) break;
                         await limiter.WaitAsync(n, ct);
                         await fs.WriteAsync(buffer.AsMemory(0, n), ct);
                         counter.Add(n);
+                        remaining -= n;
                     }
                 }
                 finally
@@ -791,10 +843,9 @@ public sealed partial class DownloadEngine
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
                 await fs.FlushAsync(ct);
-
-                long now = File.Exists(path) ? new FileInfo(path).Length : 0;
-                if (now >= part.Length) return;
-                attempt = now > before ? 1 : attempt + 1;
+                if (remaining <= 0) return;
+                // 交给下面的重试逻辑，保证有退避、有次数上限。
+                throw new IOException("连接提前结束");
             }
             catch (OperationCanceledException)
             {
@@ -842,7 +893,8 @@ public sealed partial class DownloadEngine
                 {
                     while (true)
                     {
-                        int n = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                        int n = await stream.ReadAsync(
+                            buffer.AsMemory(0, limiter.ReadSize(buffer.Length)), ct);
                         if (n <= 0) break;
                         await limiter.WaitAsync(n, ct);
                         await fs.WriteAsync(buffer.AsMemory(0, n), ct);
@@ -912,19 +964,28 @@ public sealed partial class DownloadEngine
     {
         private readonly long _bytesPerSec;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private long _bytes;
+        private readonly object _gate = new();
+        private double _due;
 
         public RateLimiter(long bytesPerSec) => _bytesPerSec = bytesPerSec;
+
+        /// <summary>限速越低单次读得越少，避免一次等待太久导致服务器断开连接。</summary>
+        public int ReadSize(int max) =>
+            _bytesPerSec <= 0 ? max : (int)Math.Clamp(_bytesPerSec / 16, 1024, max);
 
         public async ValueTask WaitAsync(int n, CancellationToken ct)
         {
             if (_bytesPerSec <= 0) return;
-            long total = Interlocked.Add(ref _bytes, n);
-            double due = total / (double)_bytesPerSec;
-            double elapsed = _clock.Elapsed.TotalSeconds;
-            double delay = due - elapsed;
+            double delay;
+            lock (_gate)
+            {
+                // 空闲或慢速期间攒下的额度最多留 0.5 秒，避免之后突发超速。
+                double now = _clock.Elapsed.TotalSeconds;
+                _due = Math.Max(_due, now - 0.5) + n / (double)_bytesPerSec;
+                delay = _due - now;
+            }
             if (delay > 0.02)
-                await Task.Delay(TimeSpan.FromSeconds(Math.Min(delay, 1.0)), ct);
+                await Task.Delay(TimeSpan.FromSeconds(delay), ct);
         }
     }
 

@@ -5,9 +5,6 @@ namespace Lensing.App;
 
 public sealed partial class DownloadEngine
 {
-    private static readonly object PairLock = new();
-    private static readonly HashSet<string> PairReserved = new(StringComparer.OrdinalIgnoreCase);
-
     private sealed class DelegateProgress : IProgress<DownloadProgress>
     {
         private readonly Action<DownloadProgress> _sink;
@@ -28,33 +25,20 @@ public sealed partial class DownloadEngine
 
         try
         {
-            double vDone = 0, vTotal = 0, aDone = 0, aTotal = 0;
-            var report = new DelegateProgress(p =>
-            {
-                long done = (long)vDone + (long)aDone;
-                long total = vTotal > 0 && aTotal > 0 ? (long)vTotal + (long)aTotal : 0;
-                progress?.Report(new DownloadProgress
-                {
-                    Done = done, Total = total, Speed = p.Speed, Eta = p.Eta,
-                    Note = p.Total == 0 ? "准备中" : ""
-                });
-            });
             var videoProgress = new DelegateProgress(p =>
             {
-                vDone = p.Done; vTotal = p.Total;
                 progress?.Report(new DownloadProgress
                 {
-                    Done = (long)vDone, Total = 0, Speed = p.Speed, Eta = TimeSpan.Zero,
+                    Done = p.Done, Total = 0, Speed = p.Speed, Eta = TimeSpan.Zero,
                     Fraction = p.Total > 0 ? 0.5 * p.Done / p.Total : null,
                     Note = "视频轨"
                 });
             });
             var audioProgress = new DelegateProgress(p =>
             {
-                aDone = p.Done; aTotal = p.Total;
                 progress?.Report(new DownloadProgress
                 {
-                    Done = (long)aDone, Total = 0, Speed = p.Speed, Eta = TimeSpan.Zero,
+                    Done = p.Done, Total = 0, Speed = p.Speed, Eta = TimeSpan.Zero,
                     Fraction = p.Total > 0 ? 0.5 + 0.45 * p.Done / p.Total : null,
                     Note = "音频轨"
                 });
@@ -71,6 +55,7 @@ public sealed partial class DownloadEngine
             DownloadOptions audioOpt = Clone(o);
             audioOpt.AudioUrl = "";
             audioOpt.Url = o.AudioUrl;
+            audioOpt.Mirrors.Clear(); // 镜像是视频轨的，不能拿来补音频分段
             audioOpt.OutputPath = audioTmp;
             audioOpt.Force = true;
             audioOpt.Dir = tempRoot;
@@ -141,7 +126,7 @@ public sealed partial class DownloadEngine
         finally
         {
             try { Directory.Delete(tempRoot, true); } catch { }
-            lock (PairLock) PairReserved.Remove(output);
+            ReleaseOutput(output);
         }
     }
 
@@ -187,22 +172,7 @@ public sealed partial class DownloadEngine
         string fileStem = CleanFileName(Path.GetFileNameWithoutExtension(path));
         if (fileStem.Length == 0) fileStem = "video";
 
-        lock (PairLock)
-        {
-            for (int i = 0; i < 1000; i++)
-            {
-                string candidate = Path.Combine(parent, fileStem + (i == 0 ? "" : " (" + i + ")") + ".mp4");
-                bool exists = File.Exists(candidate) || File.Exists(candidate + ".lensing") ||
-                              File.Exists(candidate + ".lensing-hls");
-                if (o.Force && i == 0 && PairReserved.Add(candidate))
-                    return candidate;
-                if (!exists && !PairReserved.Contains(candidate) && PairReserved.Add(candidate))
-                    return candidate;
-            }
-            string fallback = Path.Combine(parent, fileStem + "_" + Environment.ProcessId + ".mp4");
-            PairReserved.Add(fallback);
-            return fallback;
-        }
+        return ReserveOutput(Path.Combine(parent, fileStem + ".mp4"), o, ".lensing");
     }
 
     private static string Shorten(string text, int max)
