@@ -102,7 +102,7 @@
                            Foreground="{StaticResource InkBrush}" TextWrapping="Wrap" />
                 <Border Background="#FFFFFF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
                         CornerRadius="8" Margin="0,10,0,0" Padding="12,8">
-                    <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto"
+                    <ScrollViewer x:Name="ItemsScroll" MaxHeight="120" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="ItemsText" FontSize="12.5" Foreground="#333333"
                                    LineHeight="20" TextWrapping="Wrap" />

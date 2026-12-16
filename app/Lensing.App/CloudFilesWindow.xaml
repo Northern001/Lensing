@@ -103,7 +103,7 @@
                                     <Border.Effect>
                                         <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.14" Color="#000000" />
                                     </Border.Effect>
-                                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                    <ScrollViewer x:Name="ServiceListScroll" MaxHeight="260" VerticalScrollBarVisibility="Auto"
                                                   HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel IsItemsHost="True" Margin="2"
                                                     KeyboardNavigation.DirectionalNavigation="Contained" />
@@ -321,7 +321,12 @@
                           KeyDown="List_KeyDown"
                           SelectionChanged="List_SelectionChanged"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                          ScrollViewer.VerticalScrollBarVisibility="Auto"
+                          ScrollViewer.CanContentScroll="True"
+                          ScrollViewer.IsDeferredScrollingEnabled="False"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
+                          VirtualizingPanel.ScrollUnit="Pixel">
                     <ListView.Resources>
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBarStyle}" />
                     </ListView.Resources>

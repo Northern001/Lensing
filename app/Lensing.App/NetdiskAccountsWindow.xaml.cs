@@ -10,6 +10,7 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly Dictionary<string, TextBox> _boxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ScrollSmoother _smoother;
+    private readonly ScrollBarFeel _feel;
 
     public Dictionary<string, string> Cookies { get; private set; }
 
@@ -18,6 +19,7 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
         InitializeComponent();
         AutomationProperties.SetAutomationId(this, "NetdiskAccountsWindow");
         _smoother = new ScrollSmoother(Scroll);
+        _feel = new ScrollBarFeel(Scroll, _smoother);
         Cookies = new Dictionary<string, string>(cookies, StringComparer.OrdinalIgnoreCase);
         foreach (var service in PanServices.All)
             Rows.Children.Add(BuildRow(service));

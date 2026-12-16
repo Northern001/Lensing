@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.2.25] - 2026-12-16
+
+**设置里的语言选择不再「鼠标一移开就消失」；所有滚动条统一为 Windows 11「设置」同款细滚动条（空闲淡出、悬停/拖动变粗、平滑滚动、撞边回弹）。**
+
+### Changed
+
+- 设置 → 界面语言：由自绘 ComboBox 改为开关按钮 + 独立弹层（`ToggleButton` + `Popup StaysOpen=False`，不再依赖下拉框的鼠标捕获）。鼠标移进/移出列表、移到框外都不会收起；只有选中一项、按 Esc、点击弹层外的设置页/其他窗口、或再次点击开关本身才会收起。弹层始终向下展开、与开关同宽，当前语言用强调色 + 勾选标出，打开后自动把当前项滚到可见位置。
+- 屏幕下方空间不够时弹层会限制列表高度并在内部滚动（系统原先把整个弹层挪到开关上方、盖住开关）；弹层打开时滚轮只滚语言列表，不带动后面的设置页。
+- 滚动条视觉按 Windows 11「设置」重做（`App.xaml` 的 `SlimScrollBarStyle`，全窗口生效）：平时为 3 px 细圆条、空闲淡到 30%，悬停/滚动恢复全亮；鼠标进入热区或拖动时加粗到 6 px 并加深；去掉上下箭头；禁用时隐藏。
+- 补上遗漏的滚动表面：网盘文件窗口的文件列表（像素级虚拟化 + 回收模式）、网盘服务下拉列表、网盘账号窗口、确认对话框的长文本列表，都接入 `ScrollSmoother` + `ScrollBarFeel`；`ScrollSmoother` 新增 `Wheel(int delta)` 供弹层里的列表复用滚轮缓动。
+
+### Verified
+
+- 开发构建 UIA + 真实鼠标/滚轮脚本（`tmp/verify_langpick3.ps1`）：展开后 18 个语言行齐全；鼠标移入列表、移到左侧/上方/远处、滚轮滚动后弹层保持展开；选中 English 后开关文字更新并收起；再点开关收起、再点展开；Esc 与点击弹层外均收起；弹层位于开关下方（`belowToggle=True`）且与开关同宽；截图 `tmp/langpick3_open.png` / `langpick3_scroll.png` / `langpick3_idle.png` / `langpick3_after.png`（细滚动条空闲淡出、悬停加粗）与设置页 `tmp/settings_scroll.png` / `settings_idle.png`。
+
 ## [1.2.24] - 2026-12-16
 
 **安装器修复：覆盖升级不再丢失 Edge / Chrome 的扩展注册。**

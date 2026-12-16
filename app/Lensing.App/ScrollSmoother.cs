@@ -84,8 +84,15 @@ internal sealed class ScrollSmoother
         var inner = FindAncestor<ScrollViewer>(e.OriginalSource as DependencyObject);
         if (inner != null && inner != _viewer && inner.ScrollableHeight > 0) return;
         e.Handled = true;
+        Wheel(e.Delta);
+    }
+
+    /// <summary>Glide the viewer by one or more wheel notches (120 = one notch).</summary>
+    public void Wheel(int delta)
+    {
+        if (_viewer.ScrollableHeight <= 0) return;
         if (!_running) _target = _viewer.VerticalOffset;
-        double raw = _target - e.Delta / 120.0 * _step;
+        double raw = _target - delta / 120.0 * _step;
         double max = _viewer.ScrollableHeight;
         if (raw >= max) EdgeHit?.Invoke(true);
         else if (raw <= 0) EdgeHit?.Invoke(false);

@@ -20,6 +20,8 @@ public partial class ConfirmDialog : Wpf.Ui.Controls.FluentWindow
         HintText.Text = Loc.T(hint);
         CancelButton.Content = Loc.T("取消");
         ConfirmButton.Content = Loc.T(confirmText);
+        var smoother = new ScrollSmoother(ItemsScroll, 40);
+        _ = new ScrollBarFeel(ItemsScroll, smoother);
     }
 
     private void Confirm_Click(object sender, RoutedEventArgs e)

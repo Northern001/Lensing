@@ -37,6 +37,11 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
     private bool _canRestore = true;
     private bool _canDelete = true;
     private CancellationTokenSource? _loadCts;
+    private ScrollSmoother? _listSmoother;
+    private ScrollBarFeel? _listFeel;
+    private ScrollSmoother? _svcSmoother;
+    private ScrollBarFeel? _svcFeel;
+    private int _listMotionTries;
 
     public CloudFilesWindow()
     {
@@ -54,7 +59,41 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
         _stack.Push(("", "根目录"));
         ApplyMode();
         SetLoading(false);
+        List.Loaded += (_, _) => SetupListMotion();
+        // 服务下拉的列表也挂上平滑滚动与细滚动条，和窗口内其它列表一致。
+        ServiceBox.ApplyTemplate();
+        if (ServiceBox.Template?.FindName("ServiceListScroll", ServiceBox) is ScrollViewer svcScroll)
+        {
+            _svcSmoother = new ScrollSmoother(svcScroll, 44);
+            _svcFeel = new ScrollBarFeel(svcScroll, _svcSmoother);
+        }
         Loaded += async (_, _) => { _ready = true; await LoadAsync(); };
+    }
+
+    private void SetupListMotion()
+    {
+        var viewer = FindDescendant<ScrollViewer>(List);
+        if (viewer == null)
+        {
+            if (++_listMotionTries <= 6)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(SetupListMotion));
+            return;
+        }
+        _listSmoother ??= new ScrollSmoother(viewer, 48);
+        _listFeel ??= new ScrollBarFeel(viewer, _listSmoother);
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) return match;
+            var nested = FindDescendant<T>(child);
+            if (nested != null) return nested;
+        }
+        return null;
     }
 
     private static string ServiceName(string key) =>

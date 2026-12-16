@@ -2,6 +2,9 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 namespace Lensing.App;
@@ -10,7 +13,18 @@ public partial class SettingsWindow : Window
 {
     private readonly ScrollSmoother _smoother;
     private readonly ScrollBarFeel _feel;
+    private readonly ScrollSmoother _langSmoother;
+    private readonly ScrollBarFeel _langFeel;
     private readonly List<string> _langCodes = new();
+    private int _langSelected;
+
+    private sealed class LangOption
+    {
+        public int Index { get; init; }
+        public string Name { get; init; } = "";
+        public Brush Foreground { get; init; } = Brushes.Black;
+        public Visibility CheckVisibility { get; init; }
+    }
 
     public Settings Settings { get; }
 
@@ -19,8 +33,13 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         _smoother = new ScrollSmoother(Scroll, 48);
         _feel = new ScrollBarFeel(Scroll, _smoother);
+        // 语言列表在弹层里单独平滑滚动，滚轮和滚动条手感与其他列表一致。
+        _langSmoother = new ScrollSmoother(LangListScroll, 44);
+        _langFeel = new ScrollBarFeel(LangListScroll, _langSmoother);
         Scroll.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(Scroll_ScrollChanged));
         PreviewMouseWheel += Window_PreviewMouseWheel;
+        PreviewKeyDown += Window_PreviewKeyDown;
+        Deactivated += (_, _) => CloseLangPopup();
         Settings = settings;
         DirBox.Text = settings.Dir;
         ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();
@@ -43,17 +62,125 @@ public partial class SettingsWindow : Window
     {
         string value = (lang ?? "auto").Trim();
         _langCodes.Clear();
-        LangCombo.Items.Clear();
         _langCodes.Add("auto");
-        LangCombo.Items.Add(Loc.T("跟随系统") + " · " + Loc.SystemChoiceName);
         foreach (Loc.Choice choice in Loc.Choices)
-        {
             _langCodes.Add(choice.Code);
-            LangCombo.Items.Add(choice.Name);
-        }
         int index = _langCodes.FindIndex(c =>
             string.Equals(c, value, StringComparison.OrdinalIgnoreCase));
-        LangCombo.SelectedIndex = index >= 0 ? index : 0;
+        _langSelected = index >= 0 ? index : 0;
+        UpdateLangDisplay();
+    }
+
+    private string LangNameAt(int index) =>
+        index <= 0
+            ? Loc.T("跟随系统") + " · " + Loc.SystemChoiceName
+            : Loc.Choices[index - 1].Name;
+
+    private void UpdateLangDisplay() => LangToggle.Content = LangNameAt(_langSelected);
+
+    private void LangToggle_Click(object sender, RoutedEventArgs e)
+    {
+        // ToggleButton 在触发 Click 前已经翻转 IsChecked，用它判断这次是开还是关：
+        // 弹层开着时点开关，StaysOpen=False 会先因按下在弹层外把弹层收起，
+        // 这次 Click 的 IsChecked 已是 false，正好当成「关」处理，不会又打开。
+        if (LangToggle.IsChecked == true)
+        {
+            if (!LangPopup.IsOpen) OpenLangPopup();
+        }
+        else
+        {
+            CloseLangPopup();
+        }
+    }
+
+    private void CloseLangPopup()
+    {
+        if (LangPopup.IsOpen) LangPopup.IsOpen = false;
+        LangToggle.IsChecked = false;
+    }
+
+    private void OpenLangPopup()
+    {
+        var options = new List<LangOption>();
+        var normal = new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B));
+        var accent = new SolidColorBrush(Color.FromRgb(0x00, 0x67, 0xC0));
+        for (int i = 0; i < _langCodes.Count; i++)
+        {
+            bool current = i == _langSelected;
+            options.Add(new LangOption
+            {
+                Index = i,
+                Name = LangNameAt(i),
+                Foreground = current ? accent : normal,
+                CheckVisibility = current ? Visibility.Visible : Visibility.Collapsed
+            });
+        }
+        LangList.ItemsSource = options;
+        // 弹层内容不在窗口的可视树里，ElementName 绑定取不到目标，这里直接按开关按钮定位/定宽。
+        LangPopup.PlacementTarget = LangToggle;
+        LangPopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        LangPopup.HorizontalOffset = 0;
+        LangPopup.VerticalOffset = 0;
+        LangPopupCard.Width = LangToggle.ActualWidth;
+        LangPopupCard.MinWidth = LangToggle.ActualWidth;
+        // 默认向下展开；下方屏幕空间不够时压低列表高度（内部滚动），
+        // 否则 WPF 会把整个弹层挪到开关上方盖住它。
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double bottomDip = LangToggle.PointToScreen(new Point(0, LangToggle.ActualHeight)).Y / dpi.DpiScaleY;
+        double room = SystemParameters.WorkArea.Bottom - bottomDip - 16;
+        LangListScroll.MaxHeight = Math.Clamp(room, 120, 452);
+        if (!LangPopup.IsOpen) LangPopup.IsOpen = true;
+        // 打开后把当前语言滚到可见位置（和普通下拉框一致）。
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!LangPopup.IsOpen) return;
+            const double row = 36;
+            double top = _langSelected * row;
+            double view = LangListScroll.ViewportHeight;
+            double target = LangListScroll.VerticalOffset;
+            if (top < target) target = top;
+            else if (top + row > target + view) target = top + row - view;
+            LangListScroll.ScrollToVerticalOffset(Math.Clamp(target, 0, LangListScroll.ScrollableHeight));
+        }));
+    }
+
+    private void LangPopup_Closed(object? sender, EventArgs e) => LangToggle.IsChecked = false;
+
+    private void LangItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.Tag is int index && index >= 0 && index < _langCodes.Count)
+        {
+            _langSelected = index;
+            UpdateLangDisplay();
+        }
+        CloseLangPopup();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && LangPopup.IsOpen)
+        {
+            CloseLangPopup();
+            LangToggle.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private void Scroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        // 弹层不会跟随 ScrollViewer 滚动；设置页自己滚动时收起语言下拉框，避免与控件错位。
+        if (ReferenceEquals(e.OriginalSource, Scroll) && Math.Abs(e.VerticalChange) > 0.01 && LangPopup.IsOpen)
+            CloseLangPopup();
+    }
+
+    private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // 弹层打开时鼠标滑到框外滚轮，仍然滚语言列表，不去滚后面的设置页。
+        if (LangPopup.IsOpen && LangListScroll.ScrollableHeight > 0)
+        {
+            _langSmoother.Wheel(e.Delta);
+            e.Handled = true;
+        }
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -69,35 +196,6 @@ public partial class SettingsWindow : Window
     private void Generate_Click(object sender, RoutedEventArgs e)
     {
         TokenBox.Text = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-    }
-
-    private void Scroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
-    {
-        // 弹层不会跟随 ScrollViewer 滚动；设置页滚动时直接收起语言下拉框，避免与控件错位。
-        if (e.VerticalChange != 0 && LangCombo.IsDropDownOpen)
-            LangCombo.IsDropDownOpen = false;
-    }
-
-    private void LangList_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
-    {
-        ScrollLangList(e);
-    }
-
-    private void Window_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
-    {
-        // 弹层里的滚轮事件有时会穿透到后面的设置页；窗口级兜底，下拉打开时只滚语言列表并吃掉滚轮。
-        if (LangCombo.IsDropDownOpen)
-            ScrollLangList(e);
-    }
-
-    private void ScrollLangList(System.Windows.Input.MouseWheelEventArgs e)
-    {
-        if (LangCombo.Template?.FindName("LangListScroll", LangCombo) is ScrollViewer sv && sv.ScrollableHeight > 0)
-        {
-            double step = 68.0 * (e.Delta / 120.0);
-            sv.ScrollToVerticalOffset(Math.Clamp(sv.VerticalOffset - step, 0, sv.ScrollableHeight));
-        }
-        e.Handled = true;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -166,9 +264,8 @@ public partial class SettingsWindow : Window
         Settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
         Settings.NotifyDone = NotifyCheck.IsChecked == true;
         Settings.AutoStart = AutoStartCheck.IsChecked == true;
-        int langIndex = LangCombo.SelectedIndex;
-        Settings.Lang = langIndex >= 0 && langIndex < _langCodes.Count
-            ? _langCodes[langIndex]
+        Settings.Lang = _langSelected >= 0 && _langSelected < _langCodes.Count
+            ? _langCodes[_langSelected]
             : "auto";
         DialogResult = true;
     }
