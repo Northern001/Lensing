@@ -2,7 +2,9 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
-## [Unreleased]
+## [1.2.24] - 2026-12-16
+
+**安装器修复：覆盖升级不再丢失 Edge / Chrome 的扩展注册。**
 
 ### Fixed
 
