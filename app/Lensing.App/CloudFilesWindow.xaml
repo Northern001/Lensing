@@ -415,7 +415,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="12"
-                       Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="2,0,10,0" />
+                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,0,10,0" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button x:Name="RestoreButton" Content="恢复所选"
                         Style="{StaticResource ToolButtonStyle}" Height="36" Padding="14,0"
