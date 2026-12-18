@@ -64,7 +64,10 @@ def main():
             continue
         code, path = line[:2], line[3:].strip()
         if " -> " in path:
-            path = path.split(" -> ", 1)[1]
+            old_path, path = path.split(" -> ", 1)
+            if "R" in code:
+                deleted.append(old_path)  # 重命名：旧路径也要在远端删除
+
         if "D" in code:
             deleted.append(path)
         elif path.endswith("/") or (ROOT / path).is_dir():
