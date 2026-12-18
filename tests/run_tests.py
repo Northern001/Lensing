@@ -267,8 +267,12 @@ def test_flaky_retry():
         attempts = dict(srv.sc.attempts)
     check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
     check(sha256_file(out) == src_hash, "file hash mismatch after retries")
-    check(all(attempts.get(s, 0) >= 2 for s in faults),
-          "fault injection did not trigger retries: %s" % attempts)
+    # 第一次请求每个故障起点时只发一半就断开；重试应从半截处继续（Range 起点前移），
+    # 而不是重新请求同一个起点整片重来。
+    check(sorted(attempts.keys()) == sorted(faults),
+          "fault injection did not trigger: %s" % attempts)
+    check(all(attempts.get(s) == 1 for s in faults),
+          "retry should resume from the partial byte instead of re-requesting the start: %s" % attempts)
 
 
 def test_url_filename():
@@ -1319,6 +1323,114 @@ def test_mirror_sources():
     check("size mismatch" in r.stdout, "wrong-size mirror was not reported")
 
 
+def test_flaky_disconnect_keeps_progress():
+    """Server cuts every response after 300 KiB. Retries must keep the partial part file
+    (and reset the retry budget when progress is made), not restart the chunk from zero."""
+    name = "flaky_progress.bin"
+    _, src_hash = make_file(name, 2 << 20, 61)
+    out = os.path.join(OUT, "flaky_progress.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as srv:
+        srv.sc.cut_bytes = 300 * 1024
+        r = run([srv.url(name), "-o", out, "-t", "1", "-c", "1024", "--retries", "2", "-q", "-f"], timeout=120)
+        sent = srv.sc.bytes_sent
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "hash mismatch after disconnect-retry download")
+    check(sent < 6 * (1 << 20), "too many bytes re-downloaded: %d" % sent)
+
+
+def test_resume_validator():
+    """No ETag: a changed Last-Modified on the same URL must reject resume (exit 2) instead
+    of splicing two files; without ETag/Last-Modified at all the stale partial must not be reused."""
+    name = "validator.bin"
+    size = 2 << 20
+    out = os.path.join(OUT, "validator_out.bin")
+    state_dir = out + ".lensing"
+
+    def cleanup():
+        shutil.rmtree(state_dir, ignore_errors=True)
+        if os.path.exists(out):
+            os.remove(out)
+
+    def kill_after_partial(srv):
+        proc = subprocess.Popen([EXE, srv.url(name), "-o", out, "-t", "1", "-c", "512", "-q"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+        try:
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                try:
+                    if any(f.startswith("part-") and os.path.getsize(os.path.join(state_dir, f)) > 0
+                           for f in os.listdir(state_dir)):
+                        break
+                except OSError:
+                    pass
+                time.sleep(0.05)
+        finally:
+            proc.kill()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+
+    cleanup()
+    make_file(name, size, 62)
+    old_mtime = os.path.getmtime(os.path.join(SRV, name))
+    srv = ServerCtx(SRV, throttle=256 * 1024)
+    try:
+        kill_after_partial(srv)
+        check(os.path.isfile(os.path.join(state_dir, "state.json")), "state.json missing after kill")
+        # same-size replacement with a new mtime -> new Last-Modified, still no ETag
+        new_data = random.Random(63).randbytes(size)
+        with open(os.path.join(SRV, name), "wb") as f:
+            f.write(new_data)
+        os.utime(os.path.join(SRV, name), (old_mtime + 30, old_mtime + 30))
+        new_hash = hashlib.sha256(new_data).hexdigest()
+        r = run([srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q"])
+        check(r.returncode == 2, "changed Last-Modified should exit 2, got %d: %s" % (r.returncode, r.stderr))
+        blob = (r.stdout + r.stderr).lower()
+        check("changed" in blob, "missing change warning: %s" % blob)
+        r = run([srv.url(name), "-o", out, "-t", "2", "-c", "512", "-q", "--force"])
+        check(r.returncode == 0 and sha256_file(out) == new_hash, "force restart failed: %s" % r.stderr)
+    finally:
+        srv.__exit__()
+    cleanup()
+
+    # No ETag and no Last-Modified: partial data must never be resumed.
+    make_file(name, size, 64)
+    srv = ServerCtx(SRV, throttle=256 * 1024)
+    srv.sc.send_last_modified = False
+    try:
+        kill_after_partial(srv)
+        srv.sc.throttle = 0
+        r = run([srv.url(name), "-o", out, "-t", "4", "-c", "512", "-q"])
+        check(r.returncode == 0, "no-validator restart failed: %s" % r.stderr)
+        check(sha256_file(out) == sha256_file(os.path.join(SRV, name)), "hash mismatch on no-validator restart")
+        check("Resume:" not in r.stdout, "partial data reused without any validator: %s" % r.stdout[-200:])
+    finally:
+        srv.__exit__()
+    cleanup()
+
+
+def test_mirror_content_mismatch():
+    """A mirror with the same size but different bytes must be rejected, not spliced into the output."""
+    name = "mirror_same_size.bin"
+    _, src_hash = make_file(name, 4 << 20, 71)
+    out = os.path.join(OUT, "mirror_content_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    bad_root = os.path.join(WORK, "srv_bad")
+    os.makedirs(bad_root, exist_ok=True)
+    with open(os.path.join(bad_root, name), "wb") as f:
+        f.write(random.Random(72).randbytes(4 << 20))
+    with ServerCtx(SRV) as a, ServerCtx(bad_root) as b:
+        r = run([a.url(name), "--mirror", b.url(name), "-o", out, "-t", "4", "-c", "256", "-q", "-f"], timeout=180)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "a same-size mirror with different content corrupted the output")
+    check("content mismatch" in r.stdout, "mirror content mismatch not reported: %s" % r.stdout[-300:])
+    check(("Mirror: " + b.url(name)) not in r.stdout, "rejected mirror should not be listed as a valid source: %s" % r.stdout[-300:])
+
+
 def test_i18n_tables():
     """All localized tables follow Loc.cs (same row count, placeholders match)."""
     r = subprocess.run([sys.executable, os.path.join(BASE, "scripts", "gen_loc.py")],
@@ -2014,6 +2126,9 @@ TESTS = [
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
     ("CLI update check (fake release)", test_update_check),
     ("diag: SQLite migration + bundle", test_diag_cli),
+    ("flaky disconnect keeps chunk progress", test_flaky_disconnect_keeps_progress),
+    ("resume needs ETag/Last-Modified validator", test_resume_validator),
+    ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),

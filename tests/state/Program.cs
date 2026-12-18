@@ -41,6 +41,8 @@ internal static class Program
             IniMigration();
             TasksJsonMigration();
             LegacyTasksMigration();
+            CorruptLegacyTasksMigration();
+            CorruptDbRecovery();
             StructuredLogAndRotation();
             DiagnosticsRedaction();
             ConcurrentWriters();
@@ -195,6 +197,42 @@ internal static class Program
         Check(StateDb.LoadTaskRows().Count == 1, "legacy row in sqlite");
     }
 
+    private static void CorruptLegacyTasksMigration()
+    {
+        string dir = NewDir("corruptlegacy");
+        UseDir(dir);
+        _ = Settings.Load();
+        File.WriteAllText(TaskStore.PathFile, "{ this is not valid json !!", new UTF8Encoding(false));
+        var first = TaskStore.Load();
+        Check(first.Count == 0, "corrupt legacy tasks.json yields an empty list");
+        Check(StateDb.GetMeta(StateDb.TasksMigratedKey) == "corrupt", "corruption still records the migration marker");
+        Check(File.Exists(TaskStore.PathFile + ".bad"), "corrupt legacy file backed up as .bad");
+        Check(File.Exists(TaskStore.PathFile), "corrupt legacy file kept untouched");
+        TaskStore.Save(new List<TaskItem>
+        {
+            new() { Id = 5, Url = "https://example.com/new.bin", Name = "new.bin", State = TaskState.Done, Done = 1, Total = 1 }
+        });
+        var second = TaskStore.Load();
+        Check(second.Count == 1 && second[0].Name == "new.bin",
+            "tasks saved after corrupt migration are readable on restart", second.Count.ToString());
+    }
+
+    private static void CorruptDbRecovery()
+    {
+        string dir = NewDir("corruptdb");
+        UseDir(dir);
+        byte[] garbage = Encoding.ASCII.GetBytes("this is not a sqlite database at all, just garbage bytes");
+        File.WriteAllBytes(StateDb.DbPath, garbage);
+        File.WriteAllText(Settings.IniPath, "threads=7\nport=9555\n", new UTF8Encoding(false));
+        var s = Settings.Load();
+        Check(File.Exists(StateDb.DbPath) && new FileInfo(StateDb.DbPath).Length > 0, "corrupt db replaced by a fresh database");
+        Check(File.Exists(StateDb.DbPath + ".bad"), "corrupt db backed up as Lensing.db.bad");
+        Check(File.ReadAllBytes(StateDb.DbPath + ".bad").SequenceEqual(garbage), "backup holds the original corrupt bytes");
+        Check(StateDb.GetSchemaVersion() == StateDb.SchemaVersion && StateDb.IntegrityCheck() == "ok", "rebuilt db is healthy");
+        Check(s.Threads == 7 && s.Port == 9555, "settings re-imported from ini after db rebuild");
+        Check(File.ReadAllText(Path.Combine(dir, AppLog.JsonName)).Contains("state db corrupt"), "corruption logged");
+    }
+
     private static void StructuredLogAndRotation()
     {
         string dir = NewDir("log");
@@ -230,10 +268,13 @@ internal static class Program
         cfg.ApiToken = "SUPER_SECRET_TOKEN";
         cfg.Proxy = "http://alice:pw123@127.0.0.1:7890";
         cfg.NetdiskCookies["baidu"] = "BDUSS=SECRETCOOKIE";
+        cfg.OnComplete = "run:echo SUPER_SECRET_CMD --key LEAKEDCMD";
         cfg.Dir = Path.Combine(home, "Downloads");
         CoreEnv.Config = cfg;
         cfg.Save();
         AppLog.Info("test", "hello diag");
+        AppLog.Info("net", "fetch https://cdn.example.com/file.bin?token=LOGURLTOKEN&sig=1 from " + home + "\\cache\\x.bin");
+        AppLog.Error("crash", "failed at " + home + "\\tmp with dpapi:ABCDEF123==", new Exception("boom", new Exception("token=EXCTOKEN in log")));
 
         TaskStore.Save(new List<TaskItem>
         {
@@ -261,8 +302,16 @@ internal static class Program
             content[e.FullName] = sr.ReadToEnd();
         }
         string all = string.Join("\n", content.Values);
-        foreach (string secret in new[] { "SUPER_SECRET_TOKEN", "pw123", "SECRETCOOKIE", "SECRETQUERY", "SECRETCOOKIE2", "SECRETPASS" })
+        foreach (string secret in new[] { "SUPER_SECRET_TOKEN", "pw123", "SECRETCOOKIE", "SECRETQUERY", "SECRETCOOKIE2", "SECRETPASS",
+                                          "SUPER_SECRET_CMD", "LEAKEDCMD", "LOGURLTOKEN", "ABCDEF123==", "EXCTOKEN", "alice" })
             Check(!all.Contains(secret), "diagnostics hides " + secret);
+        Check(content["settings.json"].Contains("\"onComplete\": \"run\""), "onComplete command replaced by its mode");
+        var logEntries = content["log.jsonl"].Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => JsonDocument.Parse(l)).ToList();
+        Check(logEntries.Count >= 3, "sanitized log.jsonl stays valid JSON lines", logEntries.Count.ToString());
+        Check(content["log.jsonl"].Contains("https://cdn.example.com/file.bin?<redacted>"), "url query redacted inside logs");
+        Check(content["log.jsonl"].Contains("%USERPROFILE%"), "home path shortened inside logs");
+        Check(content["app.log"].Contains("https://cdn.example.com/file.bin?<redacted>"), "text log urls redacted");
         if (home.Length > 0) Check(!all.Contains(home), "diagnostics hides user profile path");
         Check(content["tasks.json"].Contains("https://example.com/path/file.bin?<redacted>"), "task url query redacted");
         Check(content["tasks.json"].Contains("%USERPROFILE%"), "output path shortened to %USERPROFILE%");

@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/Northern001/Lensing)](https://github.com/Northern001/Lensing/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue)](#)
-[![CLI tests](https://img.shields.io/badge/CLI%20tests-55%2F55-brightgreen)](#)
+[![CLI tests](https://img.shields.io/badge/CLI%20tests-58%2F58-brightgreen)](#)
 
 **多连接分段加速 · 断点续传 · 浏览器扩展接管 · 网页媒体嗅探与音视频合并 · yt-dlp 外部提取 · 十家网盘分享解析 · HLS/DASH · FTP/FTPS · SOCKS5 · 站点抓取 · 19 语言界面（含文言、猫语）**
 
@@ -11,7 +11,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.6.0**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
+> 当前版本 **1.6.1**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
 >
 > **1.5.0 更新**：桌面端、内核与命令行全部升级到 **.NET 10 LTS**（SDK 10.0.405 / 运行时 10.0.16，单文件自包含发布，不需要另装 .NET）；新增 `global.json` 固定 SDK 特性带、CI 切到 10.0.x，移除不再需要的显式 `Microsoft.Win32.Registry` 包引用，`ProtectedData` 跟随 10.0.16。
 >
@@ -62,7 +62,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 1.0 稳定性：每用户安装包/卸载项（1.1.36 起为 Inno Setup 7 向导）；任务、配置、`.tgstate` 头原子写；DPAPI 加密令牌/代理与 FTP 密码；跨进程文件名预留；`--auto-rename` | ✅ |
 | 下载后处理（0.16.0；0.17.0 起逐任务勾选）：`--post extract-audio / remux:mp4|mkv / transcode:mp4|mkv / archive / scan`；CLI/API/GUI 均可用；新建下载对话框可为本任务单独勾选，选择随任务持久化 | ✅ |
 | 版本检测与一键更新（0.8.0）：GitHub Release 检查、SHA256 校验、PowerShell 原位替换、重启；扩展版本不一致提示 | ✅ |
-| 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验，资源被替换时拒绝续传而不是拼出坏文件 | ✅ |
+| 安全续传（0.9.0）：ETag/Last-Modified 记录与 `If-Range` 校验；1.6.1 起同地址续传要求强 ETag 或 Last-Modified 一致（变了退出码 2），两者都没有就从零重下，绝不拼新旧字节 | ✅ |
 | 限速、代理、Cookie（0.9.0）：`--limit` / `--proxy` / `--cookie`，GUI 与 API 同步支持；多连接合计严格不超限 | ✅ |
 | 登录态下载（0.11.2）：扩展自动读取目标站点 Cookie（含 HttpOnly）交给本机；接管前 `/api/probe` 预检，失败保留浏览器下载 | ✅ |
 | API 令牌（0.9.0）：`serve --token` / GUI 设置；扩展弹窗填同值令牌即可继续工作 | ✅ |
@@ -78,13 +78,13 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ## 安装与运行
 
-**桌面应用（1.6.0）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
+**桌面应用（1.6.1）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.6.0
-# 日常使用：直接双击 dist\app-1.6.0\lensing-gui.exe
-# 或运行 Releases 里的 Lensing-1.6.0-setup.exe（Inno Setup 每用户安装，无需管理员权限）
+  -p:PublishSingleFile=true -o dist/app-1.6.1
+# 日常使用：直接双击 dist\app-1.6.1\lensing-gui.exe
+# 或运行 Releases 里的 Lensing-1.6.1-setup.exe（Inno Setup 每用户安装，无需管理员权限）
 ```
 
 **命令行（CLI，C# / .NET 10）：** 与桌面端共用 `Lensing.Core` 内核，由 `app/Lensing.Cli` 构建成自包含单文件 `lensing.exe`（不需要另装 .NET）；HTTP(S) 走 .NET `SocketsHttpHandler`（SOCKS5 由它原生支持），FTP/FTPS 交给 Windows 自带的 `curl.exe`。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
@@ -193,17 +193,17 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.6.0-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.6.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
+**安装版（推荐）**：运行 `Lensing-1.6.1-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.6.1-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
 
-**便携版**：`Lensing-1.6.0-win64.zip` 解压即用。
+**便携版**：`Lensing-1.6.1-win64.zip` 解压即用。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.6.0-setup.exe
+Unblock-File .\Lensing-1.6.1-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.6.0-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.6.0-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.6.1-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.6.1-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。
@@ -324,7 +324,7 @@ lensing.exe https://a.example.com/big.iso `
 
 规则与实现：
 
-- 主地址先探测；镜像必须**大小一致且支持 Range**，否则跳过并打印原因（unknown size / no range support / size mismatch）
+- 主地址先探测；镜像必须**大小一致、支持 Range 且内容一致**（强 ETag 相同，或头/中/尾各 64 KiB 的分段 SHA-256 抽样一致），否则跳过并打印原因（unknown size / no range support / size mismatch / content mismatch）
 - 每个分段选择「当前在途请求最少」的源，数量相同则轮转；某个源失败后冷却 3 秒，重试会换到其它源
 - `If-Range` 只发给主地址：不同镜像的 ETag 往往不同，发给镜像会被误判成“资源已变”
 - 已完成的段仍记录在 `<输出>.tgstate`，续传不依赖具体某个镜像
@@ -461,7 +461,7 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 
 ![done](docs/screenshots/done.png)
 
-自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 55 用例、桌面引擎与本地 API 22 项测试、状态库/日志/诊断 75 项检查，另有发布版/安装器冒烟测试）：
+自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 58 用例、桌面引擎与本地 API 22 项测试、状态库/日志/诊断 97 项检查，另有发布版/安装器冒烟测试）：
 
 ![tests](docs/screenshots/tests.png)
 
@@ -479,9 +479,9 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 py tests/run_tests.py
 ```
 
-桌面端与状态层：`dotnet run --project tests/engine -c Release`（22 项：分段/续传/HLS/AES-128/配对合并/限速/API 来源校验）；`dotnet run --project tests/state -c Release`（75 项检查：SQLite schema 与迁移、DPAPI 密文、旧 ini/tasks 导入且不重复导入、日志轮转与 JSON 行、诊断包脱敏、并发写）。
+桌面端与状态层：`dotnet run --project tests/engine -c Release`（22 项：分段/续传/HLS/AES-128/配对合并/限速/API 来源校验）；`dotnet run --project tests/state -c Release`（97 项检查：SQLite schema 与迁移、DPAPI 密文、旧 ini/tasks 导入且不重复导入、损坏旧任务文件仍能读库、损坏数据库备份重建、日志轮转与 JSON 行、诊断包对日志/命令二次脱敏、并发写）。
 
-**55/55 通过（2026-12-18，Windows 11，C# CLI `lensing.exe`；缺少 ffmpeg 时合并用例自动跳过）：**
+**58/58 通过（2026-12-18，Windows 11，C# CLI `lensing.exe`；缺少 ffmpeg 时合并用例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -519,6 +519,9 @@ py tests/run_tests.py
 | CLI update check (fake release) | 解析 GitHub Release 风格 JSON，发现新版本退出码 10，当前最新退出码 0 |
 | diag: SQLite migration + bundle | 独立目录首次 `diag`：`Lensing.ini` 导入 `Lensing.db`（`user_version=1`、settings 表、未知键保留、原 ini 不动）；zip 8 个文件、令牌密文不入包、结构化日志为合法 JSON；`-o` 与未知参数 |
 | ETag change rejects resume | 中断后服务器文件被替换（ETag 变化）：续传被拒绝（退出码 2）并提示 `--force`；强制重下得到新内容 |
+| flaky disconnect keeps chunk progress | 服务器每段传 300 KiB 就断开：分片重试从断点继续、有进展重置重试计数，2 MiB 文件 `-t 1 -c 1024 --retries 2` 仍成功且总流量 < 6 MiB |
+| resume needs ETag/Last-Modified validator | 无 ETag：同大小换文件（Last-Modified 变）→ 退出码 2 提示 changed，`--force` 重下得到新内容；无任何校验值时不复用旧分段（无 `Resume:` 提示）直接从零下 |
+| mirror same-size content mismatch rejected | 同大小但内容不同的镜像：抽样哈希不符 → `Mirror skipped (content mismatch)`，不被列为可用源，成品哈希等于主链接内容 |
 | speed limit (512 KiB/s) | `--limit 512` 时 2 MiB 文件耗时符合限速（约 4 s），哈希一致 |
 | API token required | `serve --token`：无令牌/错令牌 401，带令牌可下载且哈希一致 |
 | dynamic range splitting | 大分片小队列时触发区间折半（输出含 `Dynamic split`），哈希一致 |
@@ -688,9 +691,9 @@ Lensing/
 │   ├── ftp_server.py     # 最小 PASV FTP 服务器（SIZE/REST/RETR，可限速）
 │   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
-│   ├── run_tests.py      # 55 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver、diag）
+│   ├── run_tests.py      # 58 个端到端用例 + 基准（含 API、HLS、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver、diag、断线续传/换文件/镜像校验）
 │   ├── engine/           # 托管引擎与本地 API 测试（22 项；直接编译 Lensing.Core 源码）
-│   ├── state/            # 状态库/日志/诊断测试（75 项检查；SQLite 迁移、DPAPI、日志轮转、诊断脱敏、并发写）
+│   ├── state/            # 状态库/日志/诊断测试（97 项检查；SQLite 迁移与损坏重建、DPAPI、日志轮转、诊断脱敏、并发写）
 │   └── smoke_gui.py      # 发布版桌面应用与安装器冒烟测试（启动/下载/暂停/继续/取消/扩展注册）
 ├── scripts/              # 便携包、Inno Setup 安装包、CRX3 签名、扩展 zip、校验和、翻译表生成
 ├── docs/
@@ -699,7 +702,7 @@ Lensing/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（1.6.0）
+├── VERSION               # 版本号单一来源（1.6.1）
 ├── CHANGELOG.md          # 版本变更记录
 ├── docs/releasing.md     # 发布手册（bump → CI → tag 自动发 Release）
 ├── README.md

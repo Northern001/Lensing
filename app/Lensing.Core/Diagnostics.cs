@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace Lensing.App;
@@ -70,8 +71,9 @@ public static class Diagnostics
         string envJson = JsonSerializer.Serialize(EnvView(), Pretty);
 
         string logDir = AppLog.Dir.Length > 0 ? AppLog.Dir : CoreEnv.AppDir;
-        string logJsonl = ReadTail(Path.Combine(logDir, AppLog.JsonName), 256 * 1024);
-        string appLog = ReadTail(Path.Combine(logDir, AppLog.TextName), 256 * 1024);
+        // 日志和 app.log 是自由文本，可能夹带 URL 查询串、路径与命令；导出前统一二次脱敏。
+        string logJsonl = SanitizeJsonLines(ReadTail(Path.Combine(logDir, AppLog.JsonName), 256 * 1024));
+        string appLog = SanitizeText(ReadTail(Path.Combine(logDir, AppLog.TextName), 256 * 1024));
 
         using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
@@ -87,7 +89,9 @@ public static class Diagnostics
                 "  env.json      ffmpeg / resolver / extractor / native-host / extension checks\r\n" +
                 "  log.jsonl     recent structured log entries (ts, level, cat, msg, pid, ex)\r\n" +
                 "  app.log       recent human-readable log lines\r\n\r\n" +
-                "Secrets (API token, proxy password, cookies, task passwords) are never included.\r\n" +
+                "Secrets (API token, proxy password, cookies, task passwords, onComplete command) are never included.\r\n" +
+                "Log excerpts are scrubbed before packing: URLs keep only scheme/host/path (query and fragment become <redacted>),\r\n" +
+                "user profile paths become %USERPROFILE%, and configured secret values are replaced by <redacted>.\r\n" +
                 "Paths under your user profile are shortened to %USERPROFILE%.\r\n" +
                 "Review the files before posting them publicly.\r\n");
             AddText(zip, "info.json", info);
@@ -179,6 +183,159 @@ public static class Diagnostics
         return u.Scheme + "://" + u.Host + (u.Port > 0 ? ":" + u.Port : "") + (raw.Contains('@') ? " (credentials hidden)" : "");
     }
 
+    private static string OnCompleteMode(string? value)
+    {
+        string v = (value ?? "").Trim();
+        if (v.Length == 0) return "";
+        if (v.StartsWith("run:", StringComparison.OrdinalIgnoreCase)) return "run";
+        if (v.Equals("shutdown", StringComparison.OrdinalIgnoreCase) ||
+            v.Equals("sleep", StringComparison.OrdinalIgnoreCase)) return v.ToLowerInvariant();
+        return "custom";
+    }
+
+    // ----- text sanitizing (logs, task messages) -------------------------
+
+    private static readonly Regex UrlRx = new(@"(?i)\b(?:https?|ftps?)://[^\s""'<>\\]+", RegexOptions.Compiled);
+    private static readonly Regex DpapiRx = new(@"dpapi:[A-Za-z0-9+/=]+", RegexOptions.Compiled);
+    private static readonly Regex KeyValueSecretRx = new(
+        @"(?i)\b(token|access_token|api[_-]?key|secret|password|passwd|pwd|auth|authorization|signature|sig|session|sessionid|set-cookie|cookie)\s*([=:])\s*[^\s&""'<>\\]+",
+        RegexOptions.Compiled);
+
+    /// <summary>配置里所有值得从日志中抹掉的字面值（最长优先，避免被短串先替换掉一半）。</summary>
+    private static List<string> KnownSecrets(Settings s)
+    {
+        var secrets = new List<string>();
+        void Add(string? v, int min = 4)
+        {
+            if (!string.IsNullOrEmpty(v) && v.Length >= min) secrets.Add(v);
+        }
+        Add(s.ApiToken);
+        string proxy = (s.Proxy ?? "").Trim();
+        if (proxy.Length > 0)
+        {
+            string spec = proxy.Contains("://", StringComparison.Ordinal) ? proxy : "http://" + proxy;
+            if (Uri.TryCreate(spec, UriKind.Absolute, out var pu) && pu.UserInfo.Length > 0)
+            {
+                Add(pu.UserInfo, 3);
+                var bits = pu.UserInfo.Split(':', 2);
+                Add(Uri.UnescapeDataString(bits[0]), 3);
+                if (bits.Length > 1) Add(Uri.UnescapeDataString(bits[1]), 3);
+            }
+        }
+        foreach (string cookie in s.NetdiskCookies.Values)
+        {
+            Add(cookie);
+            if (string.IsNullOrEmpty(cookie)) continue;
+            foreach (string part in cookie.Split(';'))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                Add(part.Substring(eq + 1).Trim());
+            }
+        }
+        string onComplete = (s.OnComplete ?? "").Trim();
+        if (onComplete.StartsWith("run:", StringComparison.OrdinalIgnoreCase))
+            Add(onComplete.Substring(4).Trim(), 3);
+        return secrets.OrderByDescending(x => x.Length).ToList();
+    }
+
+    private static string SanitizeUrlMatch(string raw)
+    {
+        try
+        {
+            if (Uri.TryCreate(raw, UriKind.Absolute, out var u))
+            {
+                string tail = u.AbsolutePath;
+                if (u.Query.Length > 1) tail += "?<redacted>";
+                if (u.Fragment.Length > 1) tail += "#<redacted>";
+                return u.Scheme + "://" + u.Host + (u.IsDefaultPort ? "" : ":" + u.Port) + tail;
+            }
+        }
+        catch
+        {
+            // fall through to the conservative regex fallback
+        }
+        int cut = raw.IndexOfAny(new[] { '?', '#' });
+        string head = cut >= 0 ? raw.Substring(0, cut) : raw;
+        int scheme = head.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0)
+        {
+            int at = head.IndexOf('@', scheme + 3);
+            int slash = head.IndexOf('/', scheme + 3);
+            if (at > 0 && (slash < 0 || at < slash))
+                head = head.Substring(0, scheme + 3) + head.Substring(at + 1);
+        }
+        return cut >= 0 ? head + (raw[cut] == '?' ? "?<redacted>" : "#<redacted>") : head;
+    }
+
+    /// <summary>把日志/消息里可能出现的秘密替换掉：已配置的密钥、用户目录、URL 查询串与 userinfo、DPAPI 密文。</summary>
+    internal static string SanitizeText(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        string s = text;
+        try
+        {
+            foreach (string secret in KnownSecrets(CoreEnv.Config))
+                s = s.Replace(secret, "<redacted>", StringComparison.Ordinal);
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (home.Length > 0)
+            {
+                s = Regex.Replace(s, Regex.Escape(home), "%USERPROFILE%", RegexOptions.IgnoreCase);
+                string fwd = home.Replace('\\', '/');
+                if (fwd != home)
+                    s = Regex.Replace(s, Regex.Escape(fwd), "%USERPROFILE%", RegexOptions.IgnoreCase);
+            }
+            s = UrlRx.Replace(s, m => SanitizeUrlMatch(m.Value));
+            s = KeyValueSecretRx.Replace(s, "$1$2<redacted>");
+            s = DpapiRx.Replace(s, "dpapi:<redacted>");
+        }
+        catch
+        {
+            // sanitizing must never break the export
+        }
+        return s;
+    }
+
+    /// <summary>JSON Lines 逐行脱敏：能解析的行只改字符串值（保持合法 JSON），解析不了的行按纯文本脱敏。</summary>
+    internal static string SanitizeJsonLines(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var sb = new StringBuilder();
+        foreach (string rawLine in text.Split('\n'))
+        {
+            string line = rawLine.TrimEnd('\r');
+            if (line.Length == 0) continue;
+            string clean;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                clean = SanitizeJsonElement(doc.RootElement);
+            }
+            catch
+            {
+                clean = SanitizeText(line);
+            }
+            sb.Append(clean).Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static string SanitizeJsonElement(JsonElement e)
+    {
+        switch (e.ValueKind)
+        {
+            case JsonValueKind.Object:
+                return "{" + string.Join(",", e.EnumerateObject().Select(p =>
+                    JsonSerializer.Serialize(p.Name, Pretty) + ":" + SanitizeJsonElement(p.Value))) + "}";
+            case JsonValueKind.Array:
+                return "[" + string.Join(",", e.EnumerateArray().Select(SanitizeJsonElement)) + "]";
+            case JsonValueKind.String:
+                return JsonSerializer.Serialize(SanitizeText(e.GetString()), Pretty);
+            default:
+                return e.GetRawText();
+        }
+    }
+
     // ----- views ----------------------------------------------------------
 
     private static object SettingsView(Settings s) => new
@@ -196,7 +353,7 @@ public static class Diagnostics
         notifyDone = s.NotifyDone,
         autoStart = s.AutoStart,
         post = s.Post,
-        onComplete = s.OnComplete,
+        onComplete = OnCompleteMode(s.OnComplete),
         lang = s.Lang,
         uiScale = s.UiScale,
         resolverSet = s.Resolver.Length > 0,
@@ -217,14 +374,14 @@ public static class Diagnostics
                 {
                     id = r.Id,
                     state = r.State,
-                    name = r.Name,
+                    name = SanitizeText(r.Name),
                     url = RedactUrl(r.Url),
                     output = RedactPath(r.OutputPath),
                     done = r.Done,
                     total = r.Total,
                     sha256 = r.Sha256,
                     seconds = r.Seconds,
-                    message = r.Message
+                    message = SanitizeText(r.Message)
                 }).ToArray()
             };
         }

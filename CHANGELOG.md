@@ -2,6 +2,30 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.6.1] - 2026-12-18
+
+**可靠性补丁（先修评审指出的四个问题）：断线重试保留进度；续传与镜像做内容校验，不再拼出坏文件；旧任务文件/状态库损坏时能自愈；诊断包对日志与 `onComplete` 二次脱敏。**
+
+### Fixed — 下载正确性
+
+- 分片重试不再清空半截数据：失败后保留已写入的字节，下一次从断点续传；本次尝试有进展就把重试计数归零（服务器每传一段就断开的链路也能一段段下完），完全没进展才消耗重试额度并退避（`Engine.cs` `DownloadPartAsync`）。修复 1.4.0 回归——此前每 1.5 MiB 断开一次时 32 MiB 文件传了 42 MiB 仍失败。
+- 续传校验不再只看「有没有 ETag」：`ProbeInfo` 记录 `Last-Modified`，`state.json` 保存 `LastModified`。同地址续传要求强 ETag 相等，或（没有强 ETag 时）Last-Modified 相等——校验值变了（同大小替换文件）返回退出码 2 并提示 `--force`；两者都没有就不复用旧分段（Note 提示），从零重下，绝不把新旧字节拼在一起。直链刷新（地址变化）同样只认强 ETag / Last-Modified 相等。
+- 镜像不再只比大小：预检除大小外还比对内容——强 ETag 一致，或对主链接与镜像的头/中/尾各 64 KiB（小文件整文件）做 Range 抽样 SHA-256 比对；不一致或抽样失败则 `Mirror skipped (content mismatch / content check failed)`，不会把同尺寸的另一个文件拼进成品。
+- 测试：`tests/range_server.py` 增加 `cut_bytes`（每段只发 N 字节就断开）、按文件 mtime 的 `Last-Modified` 与 `bytes_sent` 统计；`tests/run_tests.py` 新增 3 例（`flaky disconnect keeps chunk progress`、`resume needs ETag/Last-Modified validator`、`mirror same-size content mismatch rejected`），并把 `flaky server -> per-chunk retries` 的断言改为「重试从半截处继续（同一故障起点只请求一次）」；CLI E2E 55 → 58。
+
+### Fixed — 状态库健壮性
+
+- 旧 `Lensing.tasks.json` 损坏时：备份 `.bad`、记录 `migrated.tasks=corrupt` 标记并继续从 `Lensing.db` 读取任务——不再每次启动都卡在迁移分支、读不到库里已有的新任务；迁移/导入后统一从数据库读行（单一数据源）。
+- `Lensing.db` 损坏时自愈：`StateDb.EnsureInitialized` 捕获 `SQLITE_CORRUPT / SQLITE_NOTADB` 或 `PRAGMA quick_check` 失败 → 清理连接池 → 把 `Lensing.db`（含 `-wal`/`-shm`）改名为 `Lensing.db.bad[-时间]` 留证 → 重建新库并写 `storage` 日志（设置按旧 `Lensing.ini` 重新导入）。
+- `tests/state` 75 → 97 项检查：新增损坏旧任务迁移后新任务仍可读、损坏数据库备份重建与日志断言等。
+
+### Fixed — 诊断包脱敏
+
+- `Diagnostics` 对打包内容做二次脱敏：`log.jsonl` 逐行解析只清洗字符串值（保持合法 JSON；解析失败的行按纯文本处理），`app.log` 按文本清洗；规则覆盖已配置的密钥字面值（API 令牌、代理凭据、网盘 Cookie 各值、`onComplete` 命令）、用户目录（→ `%USERPROFILE%`）、URL 的 userinfo/查询串/片段（`?<redacted>`）、`dpapi:` 密文，以及 `token= / password= / secret=` 等键值形式。
+- `settings.json` 的 `onComplete` 只保留模式（`shutdown` / `sleep` / `run` / `custom`），不输出命令文本；`tasks.json` 的 `name` / `message` 也走同一脱敏；`README.txt` 同步说明日志已二次脱敏。
+- 测试扩展：设置 `onComplete=run:echo SUPER_SECRET_CMD…`，并在日志中写入 URL 令牌、用户目录、`dpapi:` 与异常堆栈里的 `token=`，断言导出 zip 中全部不出现且 `log.jsonl` 仍是合法 JSON。
+- 浏览器扩展 1.6.1（仅版本对齐，逻辑同 1.6.0）；CRX 重签。
+
 ## [1.6.0] - 2026-12-18
 
 **状态与数据层：设置与任务迁到 SQLite 状态库 `Lensing.db`（schema 版本迁移，旧 ini/JSON 自动导入并保留备份）；新增结构化日志与一键脱敏诊断包。**

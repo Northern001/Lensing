@@ -12,6 +12,7 @@ Only used by tests/run_tests.py; not part of the shipped tool.
 """
 import base64
 import os
+from email.utils import formatdate
 import re
 import socket
 import threading
@@ -36,6 +37,9 @@ class Scenario:
         self.served = {}            # file name -> request count
         self.inflight = 0           # requests currently being served
         self.max_inflight = 0       # peak concurrent requests
+        self.cut_bytes = 0          # >0: every response body is cut to this many bytes, then closed
+        self.send_last_modified = True  # send Last-Modified from the file mtime
+        self.bytes_sent = 0         # total body bytes written (for retry-efficiency checks)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -139,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if size == 0:
             self.send_response(200)
-            self._meta_headers(sc)
+            self._meta_headers(sc, file_path)
             self.send_header("Content-Length", "0")
             if not sc.keepalive:
                 self.send_header("Connection", "close")
@@ -155,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
                         fault = True
             length = end - start + 1
             self.send_response(206)
-            self._meta_headers(sc)
+            self._meta_headers(sc, file_path)
             self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
             self.send_header("Content-Length", str(length))
             self.send_header("Accept-Ranges", "bytes")
@@ -171,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if sc.mode == "chunked":
             self.send_response(200)
-            self._meta_headers(sc)
+            self._meta_headers(sc, file_path)
             self.send_header("Transfer-Encoding", "chunked")
             if not sc.keepalive:
                 self.send_header("Connection", "close")
@@ -201,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
 
         # Plain 200 with the whole body (norange mode or no Range header).
         self.send_response(200)
-        self._meta_headers(sc)
+        self._meta_headers(sc, file_path)
         self.send_header("Content-Length", str(size))
         if not sc.keepalive:
             self.send_header("Connection", "close")
@@ -211,16 +215,23 @@ class Handler(BaseHTTPRequestHandler):
         with open(file_path, "rb") as f:
             self._stream(f, size)
 
-    def _meta_headers(self, sc):
+    def _meta_headers(self, sc, file_path=None):
         if sc.disposition:
             self.send_header("Content-Disposition", sc.disposition)
         if sc.content_type:
             self.send_header("Content-Type", sc.content_type)
         if sc.etag:
             self.send_header("ETag", sc.etag)
+        if sc.send_last_modified and file_path:
+            try:
+                self.send_header("Last-Modified", formatdate(os.path.getmtime(file_path), usegmt=True))
+            except OSError:
+                pass
 
     def _stream(self, f, n, drop=False):
         sc = self.server.scenario
+        if sc.cut_bytes and n > sc.cut_bytes:
+            n = sc.cut_bytes  # simulate a flaky link that drops the connection mid-body
         t0 = time.perf_counter()
         sent = 0
         while sent < n:
@@ -233,6 +244,8 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 return
             sent += len(chunk)
+            with sc.lock:
+                sc.bytes_sent += len(chunk)
             self._pace(t0, sent)
         # drop=True simply returns early: Connection: close makes the client
         # observe a short body, exactly what a flaky network looks like.

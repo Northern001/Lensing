@@ -70,6 +70,44 @@ public static class StateDb
         return cmd.ExecuteScalar();
     }
 
+    private sealed class StateCorruptException : Exception
+    {
+        public StateCorruptException(string message) : base(message) { }
+    }
+
+    private static bool IsCorruption(Exception ex)
+    {
+        if (ex is StateCorruptException) return true;
+        if (ex is SqliteException se)
+        {
+            int code = se.SqliteErrorCode & 0xFF;
+            return code == 11 || code == 26; // SQLITE_CORRUPT / SQLITE_NOTADB
+        }
+        return false;
+    }
+
+    /// <summary>把损坏的库（含 WAL/SHM）改名成 Lensing.db.bad[-时间] 留作取证/排查，再重建新库。</summary>
+    private static string BackupCorruptDb(string path)
+    {
+        string backup = path + ".bad";
+        if (File.Exists(backup) || File.Exists(backup + "-wal") || File.Exists(backup + "-shm"))
+            backup = path + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        foreach (string suffix in new[] { "", "-wal", "-shm" })
+        {
+            try
+            {
+                string src = path + suffix;
+                if (File.Exists(src)) File.Move(src, backup + suffix, false);
+            }
+            catch
+            {
+                // If the corrupt file cannot be moved, make sure a fresh DB can still be created.
+                try { if (File.Exists(path + suffix)) File.Delete(path + suffix); } catch { }
+            }
+        }
+        return backup;
+    }
+
     public static void EnsureInitialized()
     {
         string path = DbPath;
@@ -77,45 +115,70 @@ public static class StateDb
         lock (InitGate)
         {
             if (Volatile.Read(ref _readyPath) == path && File.Exists(path)) return;
-            string? dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            using var conn = new SqliteConnection(ConnectionString);
-            conn.Open();
-            Exec(conn, "PRAGMA journal_mode=WAL;");
-            Exec(conn, "PRAGMA synchronous=NORMAL;");
-            Exec(conn, "PRAGMA busy_timeout=5000;");
-            int version = Convert.ToInt32(Scalar(conn, "PRAGMA user_version;"));
-            if (version > SchemaVersion)
-                throw new InvalidOperationException(
-                    "Lensing.db 的 schema 版本 v" + version + " 比当前程序支持的 v" + SchemaVersion + " 新");
-            if (version < 1)
+            try
             {
-                using (var tx = conn.BeginTransaction())
-                {
-                    Exec(conn, "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);", tx);
-                    Exec(conn, "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);", tx);
-                    Exec(conn, @"CREATE TABLE IF NOT EXISTS tasks(
-                        id INTEGER PRIMARY KEY,
-                        pos INTEGER NOT NULL,
-                        state TEXT NOT NULL,
-                        name TEXT NOT NULL,
-                        url TEXT NOT NULL,
-                        output_path TEXT NOT NULL DEFAULT '',
-                        done REAL NOT NULL DEFAULT 0,
-                        total REAL NOT NULL DEFAULT 0,
-                        sha256 TEXT NOT NULL DEFAULT '',
-                        seconds REAL NOT NULL DEFAULT 0,
-                        message TEXT NOT NULL DEFAULT '',
-                        data TEXT NOT NULL,
-                        updated_at TEXT NOT NULL);", tx);
-                    Exec(conn, "CREATE INDEX IF NOT EXISTS idx_tasks_pos ON tasks(pos);", tx);
-                    Exec(conn, "INSERT OR REPLACE INTO meta(key, value) VALUES('created_with', '" +
-                        CoreEnv.Version.Replace("'", "") + "');", tx);
-                    tx.Commit();
-                }
-                Exec(conn, "PRAGMA user_version=" + SchemaVersion + ";");
+                InitializeCore(path);
+            }
+            catch (Exception ex) when (IsCorruption(ex))
+            {
+                // 状态库损坏：先备份原文件（绝不静默删掉），再重建一个新库，免得任务/设置从此打不开。
+                SqliteConnection.ClearAllPools();
+                string backup = BackupCorruptDb(path);
+                string note = "state db corrupt: " + ex.Message + "; backed up to " +
+                              Path.GetFileName(backup) + ", recreating";
+                CoreEnv.Log(note);
+                AppLog.Error("storage", note, ex);
+                InitializeCore(path);
             }
             Volatile.Write(ref _readyPath, path);
+        }
+    }
+
+    private static void InitializeCore(string path)
+    {
+        string? dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        using var conn = new SqliteConnection(ConnectionString);
+        conn.Open();
+        Exec(conn, "PRAGMA journal_mode=WAL;");
+        Exec(conn, "PRAGMA synchronous=NORMAL;");
+        Exec(conn, "PRAGMA busy_timeout=5000;");
+        int version = Convert.ToInt32(Scalar(conn, "PRAGMA user_version;"));
+        if (version > SchemaVersion)
+            throw new InvalidOperationException(
+                "Lensing.db 的 schema 版本 v" + version + " 比当前程序支持的 v" + SchemaVersion + " 新");
+        if (version >= 1)
+        {
+            string quick = Convert.ToString(Scalar(conn, "PRAGMA quick_check;")) ?? "";
+            if (!quick.Equals("ok", StringComparison.OrdinalIgnoreCase))
+                throw new StateCorruptException("PRAGMA quick_check: " + quick);
+        }
+        if (version < 1)
+        {
+            using (var tx = conn.BeginTransaction())
+            {
+                Exec(conn, "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);", tx);
+                Exec(conn, "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);", tx);
+                Exec(conn, @"CREATE TABLE IF NOT EXISTS tasks(
+                    id INTEGER PRIMARY KEY,
+                    pos INTEGER NOT NULL,
+                    state TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    output_path TEXT NOT NULL DEFAULT '',
+                    done REAL NOT NULL DEFAULT 0,
+                    total REAL NOT NULL DEFAULT 0,
+                    sha256 TEXT NOT NULL DEFAULT '',
+                    seconds REAL NOT NULL DEFAULT 0,
+                    message TEXT NOT NULL DEFAULT '',
+                    data TEXT NOT NULL,
+                    updated_at TEXT NOT NULL);", tx);
+                Exec(conn, "CREATE INDEX IF NOT EXISTS idx_tasks_pos ON tasks(pos);", tx);
+                Exec(conn, "INSERT OR REPLACE INTO meta(key, value) VALUES('created_with', '" +
+                    CoreEnv.Version.Replace("'", "") + "');", tx);
+                tx.Commit();
+            }
+            Exec(conn, "PRAGMA user_version=" + SchemaVersion + ";");
         }
     }
 

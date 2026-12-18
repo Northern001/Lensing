@@ -74,7 +74,8 @@ public sealed class DownloadResult
 
 public sealed record ProbeInfo(
     bool Ok, int Status, long Size, bool Range, string FinalUrl,
-    string FileName, string ContentType, string ETag, string Error);
+    string FileName, string ContentType, string ETag, string Error,
+    string LastModified = "");
 
 public sealed partial class DownloadEngine
 {
@@ -359,8 +360,9 @@ public sealed partial class DownloadEngine
             string contentType = resp.Content.Headers.ContentType?.MediaType ?? "";
             string finalUrl = resp.RequestMessage?.RequestUri?.ToString() ?? url;
             string etag = resp.Headers.ETag?.ToString() ?? "";
+            string lastModified = resp.Content.Headers.LastModified?.ToString("R") ?? "";
 
-            return new ProbeInfo(true, code, size, range, finalUrl, name, contentType, etag, "");
+            return new ProbeInfo(true, code, size, range, finalUrl, name, contentType, etag, "", lastModified);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -641,6 +643,7 @@ public sealed partial class DownloadEngine
         public string Url { get; set; } = "";
         public string FinalUrl { get; set; } = "";
         public string ETag { get; set; } = "";
+        public string LastModified { get; set; } = "";
         public long Total { get; set; }
         public string Mode { get; set; } = "range";
         public List<PartState> Parts { get; set; } = new();
@@ -678,7 +681,74 @@ public sealed partial class DownloadEngine
         File.Move(tmp, file, true);
     }
 
-    /// <summary>镜像预检：必须支持 Range 且文件大小与主链接一致，否则跳过并在 Notes 里说明。</summary>
+    private static bool IsStrongETag(string? etag) =>
+        etag != null && etag.Length >= 2 && etag[0] == '"' && etag[^1] == '"';
+
+    /// <summary>镜像抽检的取样区间：头、中、尾各 64 KiB（小文件直接整文件比对）。</summary>
+    private static List<(long From, long To)> SampleRanges(long size)
+    {
+        var ranges = new List<(long, long)>();
+        if (size <= 0) return ranges;
+        long sample = Math.Min(64 * 1024, size);
+        if (size <= sample * 3)
+        {
+            ranges.Add((0, size - 1));
+            return ranges;
+        }
+        ranges.Add((0, sample - 1));
+        long mid = Math.Max(0, size / 2 - sample / 2);
+        ranges.Add((mid, mid + sample - 1));
+        ranges.Add((size - sample, size - 1));
+        return ranges;
+    }
+
+    private static async Task<string?> FetchRangeHashAsync(HttpClient client, DownloadOptions o,
+        string url, long from, long to, CancellationToken ct)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(20));
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
+            ApplyHeaders(req, o);
+            req.Headers.Range = new RangeHeaderValue(from, to);
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (resp.StatusCode != HttpStatusCode.PartialContent) return null;
+            long expect = to - from + 1;
+            using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token);
+            using var sha = SHA256.Create();
+            var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            long total = 0;
+            try
+            {
+                while (total < expect)
+                {
+                    int n = await stream.ReadAsync(
+                        buffer.AsMemory(0, (int)Math.Min(buffer.Length, expect - total)), timeout.Token);
+                    if (n <= 0) break;
+                    sha.TransformBlock(buffer, 0, n, null, 0);
+                    total += n;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+            if (total != expect) return null;
+            sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            return sha.Hash != null ? Convert.ToHexString(sha.Hash).ToLowerInvariant() : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 镜像预检：必须支持 Range、文件大小与主链接一致，并且内容确实相同
+    /// （强 ETag 一致，或头/中/尾抽样字节的哈希与主链接一致），否则跳过并在 Notes 里说明。
+    /// 只比大小会把同尺寸的另一个文件当镜像，拼出坏成品。
+    /// </summary>
     private async Task<List<string>> ValidateMirrorsAsync(DownloadOptions o, ProbeInfo primary,
         CancellationToken ct)
     {
@@ -689,6 +759,9 @@ public sealed partial class DownloadEngine
             Note(o, "Note: mirrors ignored (server has no range support or size)");
             return valid;
         }
+        using var client = CreateClient(o, 4);
+        var samples = SampleRanges(primary.Size);
+        var primaryHashes = new Dictionary<(long From, long To), string?>();
         foreach (string m in o.Mirrors)
         {
             if (!IsHttp(m))
@@ -717,6 +790,31 @@ public sealed partial class DownloadEngine
             if (!mp.Ok) { Note(o, "Mirror skipped (unreachable): " + m); continue; }
             if (!mp.Range || mp.Size <= 0) { Note(o, "Mirror skipped (no range support): " + m); continue; }
             if (mp.Size != primary.Size) { Note(o, "Mirror skipped (size mismatch): " + m); continue; }
+
+            bool contentOk = IsStrongETag(primary.ETag) && IsStrongETag(mp.ETag) &&
+                             mp.ETag == primary.ETag;
+            if (!contentOk)
+            {
+                string why = "";
+                contentOk = true;
+                foreach (var r in samples)
+                {
+                    if (!primaryHashes.TryGetValue(r, out var ph))
+                    {
+                        ph = await FetchRangeHashAsync(client, o, o.Url, r.From, r.To, ct);
+                        primaryHashes[r] = ph;
+                    }
+                    if (ph == null) { contentOk = false; why = "content check failed (primary sample)"; break; }
+                    string? mh = await FetchRangeHashAsync(client, o, m, r.From, r.To, ct);
+                    if (mh == null) { contentOk = false; why = "content check failed"; break; }
+                    if (mh != ph) { contentOk = false; why = "content mismatch"; break; }
+                }
+                if (!contentOk)
+                {
+                    Note(o, "Mirror skipped (" + why + "): " + m);
+                    continue;
+                }
+            }
             Note(o, "Mirror: " + m);
             valid.Add(m);
         }
@@ -729,23 +827,38 @@ public sealed partial class DownloadEngine
     {
         string stateDir = output + ".lensing";
         DlState? state = LoadState(stateDir);
-        bool sameETag = state != null && state.ETag.Length > 0 && state.ETag == probe.ETag;
-        // 直链刷新后地址会变：强 ETag 与大小都一致就是同一个文件，保留已下载的分段。
-        bool sameFile = state != null && (state.Url == o.Url
-            ? sameETag || state.ETag.Length == 0 || probe.ETag.Length == 0
-            : sameETag && !state.ETag.StartsWith("W/", StringComparison.Ordinal));
+        bool strongETagBoth = state != null && IsStrongETag(state.ETag) && IsStrongETag(probe.ETag);
+        bool strongETagSame = strongETagBoth && state!.ETag == probe.ETag;
+        bool lastModifiedBoth = state != null && state.LastModified.Length > 0 && probe.LastModified.Length > 0;
+        bool lastModifiedSame = lastModifiedBoth && state!.LastModified == probe.LastModified;
+        bool sameFile;
+        if (state == null)
+        {
+            sameFile = false;
+        }
+        else if (state.Url == o.Url)
+        {
+            // 同一个地址：强 ETag 相等，或者（没有强 ETag 时）Last-Modified 相等，才允许续传。
+            // 两者都没有就无法证明远端没换过文件，宁可从零重下，绝不把新旧字节拼在一起。
+            sameFile = strongETagSame || (!strongETagBoth && lastModifiedSame);
+        }
+        else
+        {
+            // 直链刷新后地址会变：只有强 ETag 相等（且非弱 ETag）或 Last-Modified 相等时才算同一个文件。
+            sameFile = strongETagSame || (!strongETagBoth && lastModifiedSame);
+        }
         bool compatible = sameFile && state!.Mode == "range" && state.Total == probe.Size &&
                           state.Parts.Count > 0;
 
-        // 强 ETag 变了且没有 --force：拒绝续传（否则会把新旧两个版本的字节拼在一起）。
+        // 同一个地址的校验值变了（强 ETag 或 Last-Modified）且没有 --force：拒绝续传，否则会拼出坏文件。
         if (!o.Force && state != null && state.Url == o.Url && state.Total > 0 &&
-            state.ETag.Length > 0 && !state.ETag.StartsWith("W/", StringComparison.Ordinal) &&
-            probe.ETag.Length > 0 && state.ETag != probe.ETag)
+            ((strongETagBoth && !strongETagSame) ||
+             (!strongETagBoth && lastModifiedBoth && !lastModifiedSame)))
         {
             return new DownloadResult
             {
                 Ok = false, ExitCode = 2,
-                Error = "remote file changed since the partial download (ETag mismatch); use --force to restart",
+                Error = "remote file changed since the partial download (ETag/Last-Modified mismatch); use --force to restart",
                 Seconds = sw.Elapsed.TotalSeconds
             };
         }
@@ -755,6 +868,8 @@ public sealed partial class DownloadEngine
 
         if (!compatible)
         {
+            if (state != null && state.Url == o.Url && state.Total == probe.Size && !o.Force)
+                Note(o, "Note: existing partial data not reused (no matching ETag/Last-Modified validator)");
             if (Directory.Exists(stateDir))
                 Directory.Delete(stateDir, true);
             Directory.CreateDirectory(stateDir);
@@ -787,6 +902,7 @@ public sealed partial class DownloadEngine
             state = new DlState
             {
                 Url = o.Url, FinalUrl = probe.FinalUrl, ETag = probe.ETag,
+                LastModified = probe.LastModified,
                 Total = total, Mode = "range", Parts = parts
             };
             SaveState(stateDir, state);
@@ -797,6 +913,8 @@ public sealed partial class DownloadEngine
         {
             state.Url = o.Url;
             state.FinalUrl = probe.FinalUrl;
+            if (probe.LastModified.Length > 0) state.LastModified = probe.LastModified;
+            if (probe.ETag.Length > 0) state.ETag = probe.ETag;
             SaveState(stateDir, state);
         }
 
@@ -1097,22 +1215,22 @@ public sealed partial class DownloadEngine
             }
             catch (Exception ex)
             {
-                // 失败的分片不保留半截数据：从分片起点整片重来（与 C++ CLI 的整片重试语义一致）。
+                // 保留已经写进分片的半截数据：下一次从断点继续，而不是从分片起点清空重来。
+                // 本次尝试有进展就把重试计数归零（服务器每隔一段主动断开也能一段段下完）；
+                // 完全没进展才消耗重试额度并退避，超过上限才报错。
                 long now = File.Exists(path) ? new FileInfo(path).Length : 0;
-                if (now > 0)
+                bool progressed = now > before;
+                if (progressed)
                 {
-                    counter.Add(-now);
-                    try
-                    {
-                        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
-                        fs.SetLength(0);
-                    }
-                    catch { }
+                    attempt = 0;
                 }
-                attempt++;
+                else
+                {
+                    attempt++;
+                }
                 if (attempt > o.Retries + o.Mirrors.Count + 1)
                     throw new IOException("分段下载失败（" + ex.Message + "）", ex);
-                await Task.Delay(Math.Min(8000, 400 * Math.Max(1, attempt)), ct);
+                await Task.Delay(progressed ? 100 : Math.Min(8000, 400 * Math.Max(1, attempt)), ct);
             }
         }
     }

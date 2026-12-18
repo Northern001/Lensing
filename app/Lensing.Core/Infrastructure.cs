@@ -534,30 +534,38 @@ public static class TaskStore
             {
                 // 1.6.0 首次启动：把旧的 Lensing.tasks.json（或更早的 Lensing.tasks）一次性导入状态库，
                 // 旧文件原样保留作备份；写入标记后即使以后清空任务也不会再次导入。
-                var imported = LoadFromDiskLegacy();
-                if (imported.Count > 0) Save(imported);
-                StateDb.SetMeta(StateDb.TasksMigratedKey, imported.Count > 0 ? "imported" : "none");
-                CoreEnv.Log("tasks imported: " + imported.Count);
-                return imported;
-            }
-            var list = new List<TaskItem>();
-            foreach (var row in StateDb.LoadTaskRows())
-            {
+                // 旧文件损坏时也要落下标记（并备份 .bad），否则每次启动都会卡在迁移分支、读不到库里已有的新任务。
+                var imported = new List<TaskItem>();
+                string marker = "none";
                 try
                 {
-                    var d = JsonSerializer.Deserialize<TaskDto>(row.Data);
-                    if (d != null) list.Add(FromDto(d));
+                    imported = LoadFromDiskLegacy();
+                    if (imported.Count > 0) marker = "imported";
                 }
                 catch (Exception ex)
                 {
-                    CoreEnv.Log("tasks row " + row.Id + ": " + ex.Message);
+                    marker = "corrupt";
+                    CoreEnv.Log("tasks migration: " + ex.Message);
+                    AppLog.Warn("storage", "tasks migration failed: " + ex.Message, ex);
+                    try
+                    {
+                        if (File.Exists(PathFile)) File.Copy(PathFile, PathFile + ".bad", true);
+                    }
+                    catch
+                    {
+                        // best-effort backup only
+                    }
                 }
+                if (imported.Count > 0) Save(imported);
+                StateDb.SetMeta(StateDb.TasksMigratedKey, marker);
+                CoreEnv.Log("tasks imported: " + imported.Count + (marker == "corrupt" ? " (legacy file corrupt)" : ""));
             }
-            return list;
+            return LoadFromDbRows();
         }
         catch (Exception ex)
         {
             CoreEnv.Log("tasks load: " + ex.Message);
+            AppLog.Error("storage", "tasks load: " + ex.Message, ex);
             try
             {
                 if (File.Exists(PathFile)) File.Copy(PathFile, PathFile + ".bad", true);
@@ -575,6 +583,24 @@ public static class TaskStore
                 return new List<TaskItem>();
             }
         }
+    }
+
+    private static List<TaskItem> LoadFromDbRows()
+    {
+        var list = new List<TaskItem>();
+        foreach (var row in StateDb.LoadTaskRows())
+        {
+            try
+            {
+                var d = JsonSerializer.Deserialize<TaskDto>(row.Data);
+                if (d != null) list.Add(FromDto(d));
+            }
+            catch (Exception ex)
+            {
+                CoreEnv.Log("tasks row " + row.Id + ": " + ex.Message);
+            }
+        }
+        return list;
     }
 
     private static TaskItem FromDto(TaskDto d) => new()
