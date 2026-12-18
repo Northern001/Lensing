@@ -7,7 +7,11 @@ namespace Lensing.App;
 
 public partial class App : System.Windows.Application
 {
-    public static Settings Config { get; private set; } = new();
+    public static Settings Config
+    {
+        get => CoreEnv.Config;
+        private set => CoreEnv.Config = value;
+    }
     // Single source: <Version> in Lensing.App.csproj (VERSION is synced by hand).
     public static string Version { get; } =
         typeof(App).Assembly.GetName().Version is { } v ? v.ToString(3) : "0.0.0";
@@ -24,6 +28,7 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        CoreEnv.LogSink = Log;
         // 1.1.3 的软件渲染是压缩单文件白屏的兜底，但滚动会明显发涩。
         // 现在安装包本身已是未压缩单文件，默认恢复硬件渲染（WPF 会自动退回
         // Tier 0）；个别机器遇到白屏可设 LENSING_SOFTWARE_RENDER=1 强制软件渲染。
@@ -89,6 +94,10 @@ public partial class App : System.Windows.Application
         ApplicationThemeManager.Apply(ApplicationTheme.Light);
         NativeHost.Register();
 
+        // 让 DownloadManager 捕获 UI 线程上下文（DispatcherSynchronizationContext），
+        // 后台/API 线程改任务状态时自动切回界面线程。
+        SynchronizationContext.SetSynchronizationContext(
+            new System.Windows.Threading.DispatcherSynchronizationContext(Dispatcher));
         Manager = new DownloadManager();
         Manager.Load();
         Api = new ApiServer(Manager);

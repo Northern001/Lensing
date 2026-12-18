@@ -300,9 +300,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
             _apiForceExpanded = false;
             ApiChip.Visibility = Visibility.Visible;
             ApiChip.ToolTip = null;
-            ApiDot.Fill = TaskItem.BrushOf("#0F7B0F");
+            ApiDot.Fill = UiBrushes.Of("#0F7B0F");
             ApiText.Text = "API :" + App.Api.Port;
-            ApiText.Foreground = TaskItem.BrushOf("#0F7B0F");
+            ApiText.Foreground = UiBrushes.Of("#0F7B0F");
             MeasureApiText();
             if (_apiHover) ExpandChip(false);
             else CollapseChip(false);
@@ -321,9 +321,9 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         {
             _apiForceExpanded = true;
             ApiChip.Visibility = Visibility.Visible;
-            ApiDot.Fill = TaskItem.BrushOf("#C42B1C");
+            ApiDot.Fill = UiBrushes.Of("#C42B1C");
             ApiText.Text = Loc.T("API 启动失败");
-            ApiText.Foreground = TaskItem.BrushOf("#C42B1C");
+            ApiText.Foreground = UiBrushes.Of("#C42B1C");
             MeasureApiText();
             ExpandChip(false);
             ApiChip.ToolTip = (string.IsNullOrEmpty(App.Api.LastError)
@@ -344,7 +344,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
     private void ExpandChip(bool animate)
     {
         ApiChip.Background = Brushes.White;
-        ApiChip.BorderBrush = TaskItem.BrushOf("#E5E5E5");
+        ApiChip.BorderBrush = UiBrushes.Of("#E5E5E5");
         double from = double.IsNaN(ApiChip.Width) ? ApiChip.ActualWidth : ApiChip.Width;
         if (animate)
         {
@@ -672,7 +672,7 @@ public partial class MainWindow : Wpf.Ui.Controls.FluentWindow
         // family the popup inherits it and Chinese labels turn into boxes.
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI"),
         FontSize = 12,
-        Foreground = TaskItem.BrushOf("#2B2B2B")
+        Foreground = UiBrushes.Of("#2B2B2B")
     };
 
     private static MenuItem Item(string header, Action action)

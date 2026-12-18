@@ -50,7 +50,7 @@ def main():
         out_path = sys.argv[sys.argv.index("--out") + 1]
 
     if not os.path.isfile(EXE):
-        print("lensing.exe not found, run make first")
+        print("lensing.exe not found: build app/Lensing.Cli first")
         return 2
 
     os.makedirs(WORK, exist_ok=True)

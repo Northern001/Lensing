@@ -39,7 +39,7 @@ Lensing {{VERSION}} 免安装包（Windows x64）
    通配符批量：lensing.exe "https://x/img_[001-200].png"
 
 注意
-   - 仅 Windows 10/11 x64；lensing-gui.exe 为自包含单文件，无需安装 .NET；CLI lensing.exe 为 C++ 静态程序
+   - 仅 Windows 10/11 x64；lensing-gui.exe 为自包含单文件，无需安装 .NET；CLI lensing.exe 同为 .NET 8 自包含单文件（与桌面端共用 Lensing.Core 内核）
    - 与其它浏览器接管扩展二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
    - GUI 任务列表保存到 Lensing.tasks.json，重启后保留；扩展任务也显示在同一列表

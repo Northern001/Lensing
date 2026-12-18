@@ -9,13 +9,17 @@
     <RootNamespace>Lensing.App</RootNamespace>
     <NoWarn>$(NoWarn);CA1416;CS0649</NoWarn>
     <AppSrc Condition="'$(AppSrc)' == ''">$(MSBuildProjectDirectory)/../../app/Lensing.App</AppSrc>
+    <CoreSrc Condition="'$(CoreSrc)' == ''">$(MSBuildProjectDirectory)/../../app/Lensing.Core</CoreSrc>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="$(AppSrc)/Engine.cs" Link="App/Engine.cs" />
-    <Compile Include="$(AppSrc)/Hls.cs" Link="App/Hls.cs" />
-    <Compile Include="$(AppSrc)/Pair.cs" Link="App/Pair.cs" />
-    <Compile Include="$(AppSrc)/ApiServer.cs" Link="App/ApiServer.cs" />
+    <Compile Include="$(CoreSrc)/Engine.cs" Link="Core/Engine.cs" />
+    <Compile Include="$(CoreSrc)/Hls.cs" Link="Core/Hls.cs" />
+    <Compile Include="$(CoreSrc)/Pair.cs" Link="Core/Pair.cs" />
+    <Compile Include="$(CoreSrc)/ApiServer.cs" Link="Core/ApiServer.cs" />
+    <Compile Include="$(CoreSrc)/Dash.cs" Link="Core/Dash.cs" />
+    <Compile Include="$(CoreSrc)/Ftp.cs" Link="Core/Ftp.cs" />
+    <Compile Include="$(CoreSrc)/PostProcess.cs" Link="Core/PostProcess.cs" />
     <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
   </ItemGroup>
 

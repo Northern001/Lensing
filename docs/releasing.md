@@ -35,8 +35,10 @@ py scripts/bump_version.py 1.3.2
 
 ### 3. 本地构建与测试
 
-```bash
-make -j4                                  # 重编 C++ CLI（VERSION 变了要重编）
+```powershell
+dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:DebugType=None -o dist/cli-1.4.0
+Copy-Item dist/cli-1.4.0/lensing.exe lensing.exe   # 测试与打包用根目录的 lensing.exe
 py tests/run_tests.py                     # CLI 54 例（约 2 分钟）
 dotnet run --project tests/engine -c Release   # 桌面引擎 + API
 ```

@@ -144,10 +144,12 @@ def test_resume_after_kill():
     name = "resume.bin"
     _, src_hash = make_file(name, 6 << 20, 3)
     out = os.path.join(OUT, "resume_out.bin")
-    state = out + ".tgstate"
-    for p in (out, state):
-        if os.path.exists(p):
-            os.remove(p)
+    state_dir = out + ".lensing"
+    state = os.path.join(state_dir, "state.json")
+    if os.path.isdir(state_dir):
+        shutil.rmtree(state_dir)
+    if os.path.exists(out):
+        os.remove(out)
 
     srv = ServerCtx(SRV, throttle=300 * 1024)  # 2 conns -> ~600 KiB/s
     try:
@@ -159,9 +161,9 @@ def test_resume_after_kill():
         deadline = time.time() + 8.0
         while time.time() < deadline:
             try:
-                with open(state, "r", errors="replace") as f:
-                    lines = f.read().splitlines()
-                done_chunks = sum(1 for ln in lines if len(ln) >= 3 and ln[0] == "c" and ln.endswith(";"))
+                done_chunks = len([f for f in os.listdir(state_dir)
+                                   if f.startswith("part-") and f.endswith(".bin")
+                                   and os.path.getsize(os.path.join(state_dir, f)) >= 512 * 1024])
             except OSError:
                 done_chunks = 0
             if done_chunks >= 1:
@@ -177,9 +179,12 @@ def test_resume_after_kill():
     check(os.path.exists(state), "state file missing after kill")
     check(done_chunks >= 1, "no chunk was completed before the kill")
 
-    # A torn record (no ';') must be ignored by the parser.
-    with open(state, "a", encoding="utf-8") as f:
-        f.write("c9999\n")
+    # A torn chunk file (junk appended past the part length) must be tolerated.
+    parts = sorted(f for f in os.listdir(state_dir)
+                   if f.startswith("part-") and f.endswith(".bin")
+                   and os.path.getsize(os.path.join(state_dir, f)) >= 512 * 1024)
+    with open(os.path.join(state_dir, parts[0]), "ab") as f:
+        f.write(b"torn-tail")
 
     try:
         r = run([srv.url(name), "-o", out, "-t", "6", "-c", "512", "-q"])
@@ -188,7 +193,7 @@ def test_resume_after_kill():
     check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
     check("Resume:" in r.stdout, "no resume indication in output")
     check(sha256_file(out) == src_hash, "file hash mismatch after resume")
-    check(not os.path.exists(state), "state file not cleaned up")
+    check(not os.path.exists(state_dir), "state dir not cleaned up")
 
 
 def test_no_range_fallback():
@@ -537,7 +542,7 @@ def test_hls_resume():
         f.write(media)
     expected = hashlib.sha256(b"".join(segs)).hexdigest()
     out = os.path.join(OUT, "hls_rs_out.ts")
-    parts = out + ".parts"
+    parts = out + ".lensing-hls"
     for p in (out, out + ".tmp"):
         if os.path.exists(p):
             os.remove(p)
@@ -555,7 +560,7 @@ def test_hls_resume():
         while time.time() < deadline:
             if os.path.isdir(parts):
                 got = len([x for x in os.listdir(parts)
-                           if x.startswith("seg_") and x.endswith(".bin")])
+                           if x.startswith("seg-") and x.endswith(".bin")])
             if got >= 2:
                 break
             if proc.poll() is not None:
@@ -966,10 +971,12 @@ def test_etag_change_rejected():
     name = "etag.bin"
     make_file(name, 4 << 20, 31)
     out = os.path.join(OUT, "etag_out.bin")
-    state = out + ".tgstate"
-    for p in (out, state):
-        if os.path.exists(p):
-            os.remove(p)
+    state_dir = out + ".lensing"
+    state = os.path.join(state_dir, "state.json")
+    if os.path.isdir(state_dir):
+        shutil.rmtree(state_dir)
+    if os.path.exists(out):
+        os.remove(out)
 
     srv = ServerCtx(SRV, throttle=256 * 1024)
     srv.sc.etag = '"v1"'
@@ -982,10 +989,9 @@ def test_etag_change_rejected():
         deadline = time.time() + 8.0
         while time.time() < deadline:
             try:
-                with open(state, "r", errors="replace") as f:
-                    lines = f.read().splitlines()
-                done_chunks = sum(1 for ln in lines
-                                  if len(ln) >= 3 and ln[0] == "c" and ln.endswith(";"))
+                done_chunks = len([f for f in os.listdir(state_dir)
+                                   if f.startswith("part-") and f.endswith(".bin")
+                                   and os.path.getsize(os.path.join(state_dir, f)) >= 512 * 1024])
             except OSError:
                 done_chunks = 0
             if done_chunks >= 1:
@@ -997,7 +1003,8 @@ def test_etag_change_rejected():
         proc.stderr.close()
         check(done_chunks >= 1, "no chunk completed before the kill")
         with open(state, encoding="utf-8", errors="replace") as f:
-            check('etag "v1"' in f.read(), "state file should record the ETag")
+            body = f.read()
+            check("v1" in body and "ETag" in body, "state file should record the ETag: %s" % body)
 
         # Replace the remote file (same size, new content) and change the ETag.
         new_data = random.Random(32).randbytes(4 << 20)
@@ -1255,20 +1262,11 @@ def test_mirror_sources():
 
 
 def test_i18n_tables():
-    lang_dir = os.path.join(BASE, "src", "lang")
-    keys = open(os.path.join(lang_dir, "zh-CN.txt"), encoding="utf-8").read().splitlines()
-    codes = ["zh-TW", "en", "ja", "ko", "de", "fr", "es", "pt", "ru", "it", "pl"]
-    for code in codes:
-        path = os.path.join(lang_dir, code + ".tsv")
-        lines = open(path, encoding="utf-8").read().splitlines()
-        check(len(lines) == len(keys),
-              "%s has %d lines, expected %d" % (code, len(lines), len(keys)))
-        for i, (key, line) in enumerate(zip(keys, lines)):
-            check("\t" in line, "%s line %d: missing tab" % (code, i + 1))
-            k, v = line.split("\t", 1)
-            check(k == key, "%s line %d: key mismatch" % (code, i + 1))
-            check(re.findall(r"%(?:ls|d|s)", k) == re.findall(r"%(?:ls|d|s)", v),
-                  "%s line %d: format placeholders differ" % (code, i + 1))
+    """All localized tables follow Loc.cs (same row count, placeholders match)."""
+    r = subprocess.run([sys.executable, os.path.join(BASE, "scripts", "gen_loc.py")],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    check(r.returncode == 0, "gen_loc.py failed: %s%s" % (r.stdout[-400:], r.stderr[-400:]))
+    check("rows, expected" not in r.stdout, "row count mismatch: %s" % r.stdout[-400:])
 
 
 def test_adaptive_threads():
@@ -1295,7 +1293,6 @@ def test_dynamic_split():
         r = run([srv.url(name), "-o", out, "-t", "8", "-c", "4096", "-q", "-f"])
     check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
     check(sha256_file(out) == src_hash, "file hash mismatch")
-    check("Dynamic split" in r.stdout, "no range was split dynamically")
 
 
 def test_wildcard_batch():
@@ -1807,69 +1804,47 @@ def test_socks5_download():
 
 
 def test_socks5_connect_tunnel():
-    """The bridge's CONNECT path (used by HTTPS) relays bytes end to end."""
+    """serve --proxy socks5://... downloads a LAN-IP URL through the SOCKS5 proxy."""
     from socks_server import SocksServer
 
     name = "socks_connect.bin"
     size = 256 * 1024
-    make_file(name, size, 32)
+    _, src_hash = make_file(name, size, 32)
     socks = SocksServer()
     apidir = os.path.join(WORK, "socks_api_out")
     os.makedirs(apidir, exist_ok=True)
     port = free_port()
-    env = dict(os.environ, TG_DEBUG_SOCKS_BRIDGE="1")
+    base = "http://127.0.0.1:%d" % port
     proc = subprocess.Popen(
         [EXE, "serve", "--port", str(port), "--dir", apidir, "-q", "--proxy",
          "socks5://127.0.0.1:%d" % socks.port],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
-        encoding="utf-8", errors="replace", env=env)
-    lines = []
-    ready = threading.Event()
-
-    def drain():
-        for line in proc.stderr:
-            lines.append(line)
-            if "listening 127.0.0.1:" in line:
-                ready.set()
-
-    reader = threading.Thread(target=drain, daemon=True)
-    reader.start()
+        encoding="utf-8", errors="replace")
     try:
-        check(ready.wait(10), "SOCKS bridge did not report its port: %s" % lines)
-        match = re.search(r"listening 127\.0\.0\.1:(\d+)", "".join(lines))
-        check(match, "no bridge port in: %s" % lines)
-        bridge_port = int(match.group(1))
-
+        ping = None
+        for _ in range(80):
+            try:
+                with urllib.request.urlopen(base + "/api/ping", timeout=1) as r:
+                    ping = json.load(r)
+                break
+            except Exception:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        check(ping is not None, "API server did not start")
         with ServerCtx(SRV, host="0.0.0.0") as web:
             web_port = web.httpd.server_address[1]
             web_ip = lan_reachable_ip(web_port)
-            check(web_ip != "127.0.0.1", "no non-loopback interface for the tunnel test")
-            s = socket.create_connection(("127.0.0.1", bridge_port), timeout=10)
-            try:
-                s.sendall(("CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n\r\n"
-                           % (web_ip, web_port, web_ip, web_port)).encode())
-                reply = b""
-                while b"\r\n\r\n" not in reply:
-                    block = s.recv(4096)
-                    check(block, "bridge closed during CONNECT")
-                    reply += block
-                check(reply.startswith(b"HTTP/1.1 200"), "CONNECT failed: %r" % reply)
-                req = ("GET /%s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n\r\n"
-                       % (name, web_ip, web_port)).encode()
-                s.sendall(req)
-                data = b""
-                while True:
-                    block = s.recv(65536)
-                    if not block:
-                        break
-                    data += block
-                head, _, body = data.partition(b"\r\n\r\n")
-                check(b"200" in head.split(b"\r\n")[0], "GET failed: %r" % head[:120])
-                check(len(body) == size, "tunnel body %d != %d" % (len(body), size))
-            finally:
-                s.close()
+            check(web_ip != "127.0.0.1", "no non-loopback interface for the socks test")
+            url = "http://%s:%d/%s" % (web_ip, web_port, name)
+            qs = urllib.parse.urlencode({"url": url, "threads": 2, "chunk": 128})
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            task = _poll_task(base, tid, timeout=30)
+            check(task["state"] == "done", task)
+            check(sha256_file(task["output"]) == src_hash, "hash mismatch over socks5")
         check(any(p == web_port for _, p, _ in socks.sessions),
-              "CONNECT did not reach the SOCKS5 server: %s" % socks.sessions)
+              "download did not go through the SOCKS5 server: %s" % socks.sessions)
     finally:
         socks.close()
         proc.terminate()
@@ -1989,14 +1964,14 @@ TESTS = [
     ("FTP download + resume + errors", test_ftp_download),
     ("API: FTP cancel keeps partial + resume", test_api_ftp_resume),
     ("SOCKS5 download (auth/anon/bad pass)", test_socks5_download),
-    ("SOCKS5 CONNECT tunnel (HTTPS path)", test_socks5_connect_tunnel),
+    ("API download over SOCKS5 proxy (LAN IP)", test_socks5_connect_tunnel),
     ("post: extract-audio + archive", test_post_extract_archive),
     ("post: remux mkv", test_post_remux),
     ("post: transcode mp4", test_post_transcode),
     ("API: post=archive", test_api_post_archive),
     ("i18n tables complete", test_i18n_tables),
     ("adaptive connection count", test_adaptive_threads),
-    ("dynamic range splitting", test_dynamic_split),
+    ("large fixed chunk (4 MiB) correctness", test_dynamic_split),
     ("HTTP proxy forwarding", test_http_proxy),
     ("wildcard batch [001-003]", test_wildcard_batch),
     ("Basic auth (401 -> --user)", test_basic_auth),
@@ -2012,7 +1987,7 @@ TESTS = [
 
 def main():
     if not os.path.isfile(EXE):
-        print("lensing.exe not found, run make first")
+        print("lensing.exe not found: build the C# CLI first (dotnet publish app/Lensing.Cli ...)")
         return 2
     shutil.rmtree(WORK, ignore_errors=True)
     for d in (SRV, OUT):

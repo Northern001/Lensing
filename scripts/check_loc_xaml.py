@@ -2,7 +2,7 @@ import re
 import pathlib
 
 root = pathlib.Path("app/Lensing.App")
-loc = (root / "Loc.cs").read_text(encoding="utf-8")
+loc = (pathlib.Path("app/Lensing.Core") / "Loc.cs").read_text(encoding="utf-8")
 entry = re.compile(r'\["((?:[^"\\]|\\.)*)"\]\s*=\s*\n?\s*"((?:[^"\\]|\\.)*)"', re.S)
 keys = set(m.group(1) for m in entry.finditer(loc))
 

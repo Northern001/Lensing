@@ -2,6 +2,20 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.4.0] - 2026-12-18
+
+**C++ CLI 退役：下载内核统一为 C#（`Lensing.Core`），命令行改由 C# 前端 `Lensing.Cli` 实现，`src/` 与 `Makefile` 删除。**
+
+### Changed — 内核统一
+
+- 新增 `app/Lensing.Core` 类库（.NET 8，不依赖 WPF）：下载引擎、HLS、音视频配对、DASH、本地 API、解析器/提取器、任务队列、设置与任务存储、19 种界面语言的 Loc 表都从这里导出；原 `App` 的静态环境（版本号 / 程序目录 / 配置 / 日志）收进 `CoreEnv`；`TaskItem` 只保留数据，界面用的画刷/可见性搬到应用端转换器（`TaskConverters.cs`）。
+- 新增 `app/Lensing.Cli`（输出 `lensing.exe`，自包含单文件，复用 `Lensing.Core`）：命令行参数与旧 C++ CLI 对齐，覆盖下载选项、`--threads-min/--threads-max` 自适应连接、`--user` 认证、`--mirror` 镜像、`--post` 后处理、`--expect-sha256`、`--on-complete`、通配符批量、`--resolve / --resolve-only`、`grab`、`serve`、`--check-update / --update`；退出码 0 / 1 / 2 / 3 / 5 / 6 / 10 / 130。
+- 新增 `Dash.cs`（MPD 解析：SegmentTemplate + duration / SegmentTimeline、SegmentList、BaseURL；最高带宽音视频轨并发下载与续传；有 ffmpeg 合并，没有或失败时保留视频并把音频另存 `<stem>.audio.m4a`）、`Grab.cs`（整站抓取 + 通配符展开）、`PostProcess.cs`（extract-audio / remux / transcode / archive / scan，并接入任务队列与 `/api/download?post=`）、`UpdateCheck.cs`、`Ftp.cs`（系统 curl，续传 / 代理）。
+- 引擎增强：分段下载支持 `--user`（Basic/Digest/NTLM）；跨进程输出名占位锁（`%TEMP%\Lensing-locks`，进程退出自动释放）；失败分片整片重试；强 ETag 变化拒绝续传（退出码 2，`--force` 重下）；已有文件冲突（退出码 2）与 `--auto-rename`；`socks5h://` 按 `socks5://` 处理；过程提示（Plan / Resume / 镜像 / 限速 / 回退）经 `DownloadOptions.Notes` 输出。
+- 本地 API：允许 `ftp(s)://` 任务；重复 `Host` 头 → 403；请求体 `Content-Length` 非 0 → 413；扩展来源回显 `Origin` 并带 `Vary: Origin`；`/api/download` 支持 `post=`。
+- 删除 C++ 实现（`src/` 约 1.7 万行、`Makefile`）；CI 去掉 MSYS2/MinGW，改为 `dotnet publish app/Lensing.Cli` 构建 CLI；`tests/run_tests.py` 54 项迁到 C# CLI（分段状态目录 `.lensing/`、HLS 缓存 `.lensing-hls`、SOCKS5 走 .NET 原生代理、翻译表检查改跑 `scripts/gen_loc.py`）。
+- 浏览器扩展 1.4.0（仅版本对齐，逻辑同 1.3.2）；CRX 重签。
+
 ## [1.3.2] - 2026-12-17
 
 **发布流程入库：版本号单点更新 + tag 触发的 CI 自动 Release；桌面端与 CLI 行为不变。**

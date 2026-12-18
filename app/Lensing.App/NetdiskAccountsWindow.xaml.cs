@@ -31,7 +31,7 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
         var card = new Border
         {
             Background = Brushes.White,
-            BorderBrush = TaskItem.BrushOf("#E8E8E8"),
+            BorderBrush = UiBrushes.Of("#E8E8E8"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14, 12, 14, 12),
@@ -49,14 +49,14 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
             Text = Loc.T(service.Name),
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
-            Foreground = TaskItem.BrushOf("#2B2B2B"),
+            Foreground = UiBrushes.Of("#2B2B2B"),
             VerticalAlignment = VerticalAlignment.Center
         });
         var hint = new TextBlock
         {
             Text = Loc.T(service.LoginHint),
             FontSize = 11,
-            Foreground = TaskItem.BrushOf("#9A9A9A"),
+            Foreground = UiBrushes.Of("#9A9A9A"),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(8, 0, 8, 0)
@@ -84,7 +84,7 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
             Style = (Style)FindResource("ToolButtonStyle"),
             Height = 28,
             Padding = new Thickness(8, 0, 8, 0),
-            Foreground = TaskItem.BrushOf("#6B6B6B"),
+            Foreground = UiBrushes.Of("#6B6B6B"),
             FontSize = 12
         };
         AutomationProperties.SetAutomationId(clear, "Clear_" + service.Key);
@@ -135,11 +135,5 @@ public partial class NetdiskAccountsWindow : Wpf.Ui.Controls.FluentWindow
         DialogResult = true;
     }
 
-    internal static string SanitizeCookie(string value)
-    {
-        string text = (value ?? "").Replace("\r", "").Replace("\n", "").Trim();
-        if (text.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase))
-            text = text.Substring(7).Trim();
-        return text;
-    }
+    internal static string SanitizeCookie(string value) => PanServices.SanitizeCookie(value);
 }

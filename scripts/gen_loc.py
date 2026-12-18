@@ -10,9 +10,9 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LOC_CS = ROOT / "app" / "Lensing.App" / "Loc.cs"
+LOC_CS = ROOT / "app" / "Lensing.Core" / "Loc.cs"
 SRC = ROOT / "scripts" / "loc_src"
-OUT = ROOT / "app" / "Lensing.App" / "Localization"
+OUT = ROOT / "app" / "Lensing.Core" / "Localization"
 
 LANGUAGES = {
     "zh-TW": "ZhTw",

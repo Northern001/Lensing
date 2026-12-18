@@ -30,7 +30,7 @@ def main() -> None:
     if not gui.exists():
         gui = ROOT / "lensing-gui.exe"
     if not exe.exists():
-        raise SystemExit("lensing.exe not found; run make first")
+        raise SystemExit("lensing.exe not found; build app/Lensing.Cli first (copy dist/cli-<ver>/lensing.exe to the repo root)")
     if not gui.exists():
         raise SystemExit("lensing-gui.exe not found; run dotnet publish first")
 

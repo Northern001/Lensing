@@ -378,7 +378,7 @@ public partial class AddWindow : Window
             App.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored) &&
             !string.IsNullOrWhiteSpace(stored))
         {
-            serviceCookie = NetdiskAccountsWindow.SanitizeCookie(stored);
+            serviceCookie = PanServices.SanitizeCookie(stored);
         }
         if (!viaExtractor && pan != null && serviceCookie.Length == 0 &&
             LoginServices.Contains(pan.Key))
@@ -388,7 +388,7 @@ public partial class AddWindow : Window
                 App.Config.NetdiskCookies.TryGetValue(pan.Key, out var saved) &&
                 !string.IsNullOrWhiteSpace(saved))
             {
-                serviceCookie = NetdiskAccountsWindow.SanitizeCookie(saved);
+                serviceCookie = PanServices.SanitizeCookie(saved);
             }
             else
             {

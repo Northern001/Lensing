@@ -62,11 +62,13 @@ def main():
 
     (ROOT / "VERSION").write_text(new + "\n", encoding="utf-8", newline="")
 
-    patch(ROOT / "app" / "Lensing.App" / "Lensing.App.csproj", [
-        ("<Version>%s</Version>" % old, "<Version>%s</Version>" % new),
-        ("<FileVersion>%s</FileVersion>" % old4, "<FileVersion>%s</FileVersion>" % new4),
-        ("<AssemblyVersion>%s</AssemblyVersion>" % old4, "<AssemblyVersion>%s</AssemblyVersion>" % new4),
-    ])
+    for rel in ("app/Lensing.App/Lensing.App.csproj", "app/Lensing.Core/Lensing.Core.csproj",
+                "app/Lensing.Cli/Lensing.Cli.csproj"):
+        patch(ROOT / rel, [
+            ("<Version>%s</Version>" % old, "<Version>%s</Version>" % new),
+            ("<FileVersion>%s</FileVersion>" % old4, "<FileVersion>%s</FileVersion>" % new4),
+            ("<AssemblyVersion>%s</AssemblyVersion>" % old4, "<AssemblyVersion>%s</AssemblyVersion>" % new4),
+        ])
 
     patch(ROOT / "browser-extension" / "manifest.json", [
         ('"version": "%s"' % old, '"version": "%s"' % new),
@@ -76,6 +78,7 @@ def main():
         ("当前版本 **%s**" % old, "当前版本 **%s**" % new),
         ("**桌面应用（%s）：**" % old, "**桌面应用（%s）：**" % new),
         ("dist/app-%s" % old, "dist/app-%s" % new),
+        ("dist\\app-%s" % old, "dist\\app-%s" % new),
         ("Lensing-%s-setup.exe" % old, "Lensing-%s-setup.exe" % new),
         ("Lensing-%s-win64.zip" % old, "Lensing-%s-win64.zip" % new),
         ("版本号单一来源（%s）" % old, "版本号单一来源（%s）" % new),
@@ -90,7 +93,7 @@ def main():
         crx_note = "re-signed"
 
     print("bump: %s -> %s" % (old, new))
-    print("  VERSION, Lensing.App.csproj, manifest.json, README.md (%d README replacements)" % hits)
+    print("  VERSION, 3 csproj (App/Core/Cli), manifest.json, README.md (%d README replacements)" % hits)
     print("  CRX: %s" % crx_note)
     print("  next: build/test, commit + push, then tag v%s (docs/releasing.md)" % new)
 

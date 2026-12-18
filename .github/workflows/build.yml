@@ -22,28 +22,23 @@ jobs:
           $ver = (Get-Content VERSION -Raw).Trim()
           if ("v$ver" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} != VERSION v$ver" }
 
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/setup-dotnet@v4
         with:
-          msystem: MINGW64
-          update: true
-          install: >-
-            mingw-w64-x86_64-gcc
-            make
+          dotnet-version: "8.0.x"
 
-      - name: Build
-        shell: msys2 {0}
+      - name: Build CLI (C# / Lensing.Core)
+        shell: pwsh
         run: |
-          g++ --version
-          make -j4
-          ./lensing.exe --help | head -n 2
+          $ver = (Get-Content VERSION -Raw).Trim()
+          dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:DebugType=None -o "dist/cli-$ver"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item "dist/cli-$ver/lensing.exe" "lensing.exe" -Force
+          ./lensing.exe --help | Select-Object -First 2
 
       - name: Test
         shell: pwsh
         run: python tests/run_tests.py
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
 
       - name: Test desktop engine and API
         shell: pwsh

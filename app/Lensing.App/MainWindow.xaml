@@ -16,6 +16,12 @@
         SnapsToDevicePixels="True">
 
     <Grid>
+        <Grid.Resources>
+            <local:StateBrushConverter x:Key="StateBrush" />
+            <local:StateVisibilityConverter x:Key="StateVisibility" />
+            <local:BoolVisibilityConverter x:Key="BoolVisibility" />
+        </Grid.Resources>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -191,10 +197,10 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
 
-                                    <Border Width="38" Height="38" CornerRadius="9" Background="{Binding GlyphBackground}"
+                                    <Border Width="38" Height="38" CornerRadius="9" Background="{Binding State, Converter={StaticResource StateBrush}, ConverterParameter=glyphbg}"
                                             VerticalAlignment="Top">
                                         <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons" FontSize="17"
-                                                   Foreground="{Binding GlyphBrush}" HorizontalAlignment="Center"
+                                                   Foreground="{Binding State, Converter={StaticResource StateBrush}, ConverterParameter=glyph}" HorizontalAlignment="Center"
                                                    VerticalAlignment="Center" />
                                     </Border>
 
@@ -202,7 +208,7 @@
                                         <DockPanel LastChildFill="True">
                                             <Border DockPanel.Dock="Right" Background="#EAF1FB" CornerRadius="4"
                                                     Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                                    Visibility="{Binding ApiVisibility}">
+                                                    Visibility="{Binding IsApi, Converter={StaticResource BoolVisibility}}">
                                                 <TextBlock Text="扩展" FontSize="10" Foreground="#0067C0" />
                                             </Border>
                                             <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
@@ -212,7 +218,7 @@
 
                                         <ProgressBar Style="{StaticResource ThinProgressStyle}" Maximum="100"
                                                      Value="{Binding Percent, Mode=OneWay}"
-                                                     Foreground="{Binding ProgressBrush}" Margin="0,9,0,7" />
+                                                     Foreground="{Binding State, Converter={StaticResource StateBrush}, ConverterParameter=progress}" Margin="0,9,0,7" />
 
                                         <DockPanel LastChildFill="True">
                                             <TextBlock Text="{Binding MetaText}" FontSize="12"
@@ -225,17 +231,17 @@
 
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding PercentText}" FontSize="13" FontWeight="SemiBold"
-                                                   Foreground="{Binding StatusBrush}" Width="46" TextAlignment="Right"
+                                                   Foreground="{Binding State, Converter={StaticResource StateBrush}, ConverterParameter=status}" Width="46" TextAlignment="Right"
                                                    VerticalAlignment="Center" Margin="0,0,6,0" />
                                         <Button Style="{StaticResource IconButtonStyle}" Content="&#xE768;"
                                                 ToolTip="继续" Click="Resume_Click"
-                                                Visibility="{Binding ResumeVisibility}" />
+                                                Visibility="{Binding State, Converter={StaticResource StateVisibility}, ConverterParameter=resume}" />
                                         <Button Style="{StaticResource IconButtonStyle}" Content="&#xE769;"
                                                 ToolTip="暂停" Click="Pause_Click"
-                                                Visibility="{Binding PauseVisibility}" />
+                                                Visibility="{Binding State, Converter={StaticResource StateVisibility}, ConverterParameter=pause}" />
                                         <Button Style="{StaticResource IconButtonStyle}" Content="&#xE838;"
                                                 ToolTip="打开所在文件夹" Click="Open_Click"
-                                                Visibility="{Binding OpenVisibility}" />
+                                                Visibility="{Binding State, Converter={StaticResource StateVisibility}, ConverterParameter=open}" />
                                         <Button Style="{StaticResource IconButtonStyle}" Content="&#xE712;"
                                                 ToolTip="更多操作" Click="More_Click" />
                                     </StackPanel>

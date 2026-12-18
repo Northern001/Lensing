@@ -347,7 +347,7 @@
 
 ## 1.2 计划（统一与深化）
 
-- [ ] 用 C# 实现 CLI 前端（复用托管引擎），把 FTP/FTPS、DASH、resolver、grab 逐步迁入；C++ `lensing.exe` 退役
+- [x] 用 C# 实现 CLI 前端（`app/Lensing.Cli` 复用 `Lensing.Core`）：FTP/FTPS、DASH、resolver、grab、后处理、serve、更新检查全部迁入；C++ `lensing.exe` 与 `src/` 于 1.4.0 退役
 - [ ] `TransferService` 与命名管道 JSON-RPC；GUI/CLI 都变成客户端；每任务限速/优先级与速度曲线
 - [ ] SQLite 任务库（JSON/`.tasks` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
 - [ ] GUI 新建下载的 Cookie/提取码与 resolver（禁止请求方传命令）、解析结果批量建任务

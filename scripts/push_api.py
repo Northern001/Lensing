@@ -57,7 +57,7 @@ def main():
         h.update(data)
         return h.hexdigest()
 
-    status = git("-c", "core.quotepath=false", "status", "--porcelain").decode("utf-8").splitlines()
+    status = git("-c", "core.quotepath=false", "status", "--porcelain", "-uall").decode("utf-8").splitlines()
     changed, deleted = [], []
     for line in status:
         if not line.strip():

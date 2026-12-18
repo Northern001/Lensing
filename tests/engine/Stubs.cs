@@ -13,15 +13,25 @@ public class Settings
     public void Save() { }
 }
 
-public static class App
+public static class CoreEnv
 {
     public static string Version => "0.0.0";
     public static string AppDir => AppContext.BaseDirectory;
     public static Settings Config { get; } = new();
+    public static void Log(string message) { }
 }
 
 public static class Fmt
 {
+    public static string Bytes(double bytes)
+    {
+        if (bytes < 1024) return string.Format("{0:0} B", bytes);
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return string.Format("{0:0.0} KB", kb);
+        double mb = kb / 1024.0;
+        if (mb < 1024) return string.Format("{0:0.00} MB", mb);
+        return string.Format("{0:0.00} GB", mb / 1024.0);
+    }
     public static string GuessName(string url)
     {
         var u = new Uri(url);
@@ -47,7 +57,7 @@ public class TaskRequest
     public string ResolveUrl = "", ResolveCookie = "", Password = "";
     public int Threads, ChunkKiB;
     public bool Force, IsApi, ViaExtractor, Start, ExplicitName;
-    public List<string> Headers = new(), Mirrors = new();
+    public List<string> Headers = new(), Mirrors = new(), Posts = new();
 }
 
 public class DownloadManager
@@ -97,6 +107,7 @@ public static class PanServices
 {
     public static readonly PanService[] All = { new("baidu") };
     public static PanService? Of(string url) => null;
+    public static string SanitizeCookie(string value) => (value ?? "").Replace("\r", "").Replace("\n", "").Trim();
 }
 
 public static class NetdiskAccountsWindow
