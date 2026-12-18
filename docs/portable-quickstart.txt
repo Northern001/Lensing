@@ -25,7 +25,8 @@ Lensing {{VERSION}} 免安装包（Windows x64）
      --token mySecret   要求 API 调用携带令牌（扩展弹窗底部填同值）
 
 3) 安装浏览器扩展（Edge 或 Chrome）
-   安装版会顺带把扩展装好（在扩展页把「Lensing 下载接管」的开关打开一次即可）。
+   安装版会顺带把扩展装好（在扩展页把「Lensing 下载接管」的开关打开一次即可；新版 Edge 若开关为灰色
+   无法打开，请改用下面的开发者模式方式，选安装目录下的 extension\unpacked 目录）。
    免安装包：
    Edge:   edge://extensions  -> 打开“开发人员模式” -> “加载解压缩的扩展” -> 选择 browser-extension 目录
    Chrome: chrome://extensions -> 同上
@@ -39,7 +40,7 @@ Lensing {{VERSION}} 免安装包（Windows x64）
    通配符批量：lensing.exe "https://x/img_[001-200].png"
 
 注意
-   - 仅 Windows 10/11 x64；lensing-gui.exe 为自包含单文件，无需安装 .NET；CLI lensing.exe 同为 .NET 8 自包含单文件（与桌面端共用 Lensing.Core 内核）
+   - 仅 Windows 10/11 x64；lensing-gui.exe 为自包含单文件，无需安装 .NET；CLI lensing.exe 同为 .NET 10 自包含单文件（与桌面端共用 Lensing.Core 内核）
    - 与其它浏览器接管扩展二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
    - GUI 任务列表保存到 Lensing.tasks.json，重启后保留；扩展任务也显示在同一列表

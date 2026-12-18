@@ -29,7 +29,7 @@ Lensing 目前是新课设项目，公开声量有限，直接申请**可能被�
 | Repository URL | https://github.com/Northern001/Lensing |
 | License | MIT（OSI-approved），链接到仓库 LICENSE |
 | Download / release URL | https://github.com/Northern001/Lensing/releases |
-| Project description | Lensing is a Windows 10/11 multi-connection segmented downloader written in C#/.NET 8 (WPF) with a C++17 CLI. It supports HTTP/HTTPS, HLS, DASH, FTP, netdisk share links and a browser extension for Edge/Chrome. Distributed as a per-user Inno Setup installer, a portable zip and an extension package; the repository includes a 54-case end-to-end test suite. |
+| Project description | Lensing is a Windows 10/11 multi-connection segmented downloader written in C#/.NET 10 (WPF) with a C# CLI on the same shared core. It supports HTTP/HTTPS, HLS, DASH, FTP, netdisk share links and a browser extension for Edge/Chrome. Distributed as a per-user Inno Setup installer, a portable zip and an extension package; the repository includes a 54-case end-to-end test suite. |
 | Build / CI | GitHub Actions (`.github/workflows/build.yml`), artifacts built from source on `windows-latest` |
 | Maintainer | Northern001（GitHub），联系方式见账号 |
 | 期望签名对象 | `lensing.exe`、`lensing-gui.exe` 与 Inno 安装包 `Lensing-<version>-setup.exe`（安装包在 GUI 签名后构建） |
@@ -109,7 +109,7 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation
 | Category | Productivity |
 | Maintainer Type | Individual maintainer(s) |
 | Build System | GitHub Actions |
-| Description | Lensing is an open-source Windows download manager for HTTP/HTTPS, HLS, DASH, FTP and netdisk share links. It uses multi-connection segmented transfers with resume, supports browser integration and a command-line interface, and stores all settings and credentials locally. The desktop app is C#/.NET 8 + WPF; the CLI is C++17. Distributed under the MIT license via GitHub Releases as a per-user installer, portable zip and browser extension. |
+| Description | Lensing is an open-source Windows download manager for HTTP/HTTPS, HLS, DASH, FTP and netdisk share links. It uses multi-connection segmented transfers with resume, supports browser integration and a command-line interface, and stores all settings and credentials locally. The desktop app is C#/.NET 10 + WPF; the CLI is C# on the same shared core. Distributed under the MIT license via GitHub Releases as a per-user installer, portable zip and browser extension. |
 | Reputation | GitHub repo (MIT, created 2026-12-09): 3 stars, 0 forks; 89 releases, 475 asset downloads; GitHub Insights last 14 days: 43 unique visitors, 420 unique cloners; CI on every push with 54 E2E tests. No third-party coverage yet; new project used by a small group of testers. |
 
 署名文案（README、Release、通过后安装包）：

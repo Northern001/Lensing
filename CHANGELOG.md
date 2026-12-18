@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.5.0] - 2026-12-18
+
+**技术栈升级：桌面端、内核与命令行统一升到 .NET 10 LTS（运行时 10.0.16 / SDK 10.0.405）；补充新版 Edge 下浏览器扩展外部注册失效的说明。**
+
+### Changed — .NET 10 LTS
+
+- `app/Lensing.Core`、`app/Lensing.Cli`（`net10.0`）与 `app/Lensing.App`（`net10.0-windows`）全部切到 .NET 10，`tests/engine` 同步；产物仍是自包含单文件（`lensing-gui.exe` 约 181 MB、`lensing.exe` 约 37.8 MB），用户无需另装 .NET。
+- 新增 `global.json` 固定 SDK 特性带（10.0.405，`rollForward: latestFeature`）；CI `actions/setup-dotnet` 改为 `10.0.x`。
+- `System.Security.Cryptography.ProtectedData` 升到 10.0.16（桌面端改为框架自带，不再显式引用）；移除 .NET 10 下提示冗余的 `Microsoft.Win32.Registry` 包引用（框架已内置）。
+- README / CONTRIBUTING / docs 同步到 .NET 10（CONTRIBUTING 按 C# 现状重写）；浏览器扩展 1.5.0（仅版本对齐，逻辑同 1.4.0），CRX 重签。
+
+### Fixed — 浏览器扩展说明（Edge 159）
+
+- 新版 Edge 对外部注册（`HKCU\Software\Microsoft\Edge\Extensions\<id>`）的非商店扩展标记 `disable_reasons=256` 且启用开关置灰，无法在 `edge://extensions` 里打开，扩展因此从工具栏消失。README 与 `docs/portable-quickstart.txt` 补充说明：改用 `edge://extensions` 的「开发人员模式」→「加载解压缩的扩展」，选择安装目录下的 `extension\unpacked\`（或仓库的 `browser-extension/`）。
+
 ## [1.4.0] - 2026-12-18
 
 **C++ CLI 退役：下载内核统一为 C#（`Lensing.Core`），命令行改由 C# 前端 `Lensing.Cli` 实现，`src/` 与 `Makefile` 删除。**

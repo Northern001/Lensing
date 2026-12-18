@@ -338,7 +338,7 @@
 
 ## 1.1（已完成：桌面端 C# / WPF 重写）
 
-- [x] 新桌面应用 `app/Lensing.App`：.NET 8 + WPF-UI Fluent，自包含单文件发布
+- [x] 新桌面应用 `app/Lensing.App`：.NET 8 + WPF-UI Fluent，自包含单文件发布（1.5.0 起升至 .NET 10 LTS）
 - [x] 托管下载引擎：HTTP(S) Range 分段、`.lensing` 续传、ETag/If-Range、重试/镜像、限速、SHA-256、文件名解析/自动改名
 - [x] HLS（master/media、AES-128、fMP4）与音视频配对 + ffmpeg 合并
 - [x] 应用内置本地 API（ping/probe/download/tasks/pause/resume/cancel，token、Host/Origin 校验）
@@ -348,6 +348,7 @@
 ## 1.2 计划（统一与深化）
 
 - [x] 用 C# 实现 CLI 前端（`app/Lensing.Cli` 复用 `Lensing.Core`）：FTP/FTPS、DASH、resolver、grab、后处理、serve、更新检查全部迁入；C++ `lensing.exe` 与 `src/` 于 1.4.0 退役
+- [x] 1.5.0：桌面端 / 内核 / CLI 升级到 .NET 10 LTS（SDK 10.0.405、运行时 10.0.16，`global.json` 固定特性带，CI `10.0.x`）
 - [ ] `TransferService` 与命名管道 JSON-RPC；GUI/CLI 都变成客户端；每任务限速/优先级与速度曲线
 - [ ] SQLite 任务库（JSON/`.tasks` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
 - [ ] GUI 新建下载的 Cookie/提取码与 resolver（禁止请求方传命令）、解析结果批量建任务

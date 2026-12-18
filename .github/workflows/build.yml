@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Build CLI (C# / Lensing.Core)
         shell: pwsh
@@ -44,7 +44,7 @@ jobs:
         shell: pwsh
         run: dotnet run --project tests/engine -c Release
 
-      - name: Publish desktop app (C# / .NET 8)
+      - name: Publish desktop app (C# / .NET 10)
         shell: pwsh
         run: |
           $ver = (Get-Content VERSION -Raw).Trim()

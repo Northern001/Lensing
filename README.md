@@ -7,11 +7,13 @@
 
 **多连接分段加速 · 断点续传 · 浏览器扩展接管 · 网页媒体嗅探与音视频合并 · yt-dlp 外部提取 · 十家网盘分享解析 · HLS/DASH · FTP/FTPS · SOCKS5 · 站点抓取 · 19 语言界面（含文言、猫语）**
 
-Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。桌面端用 C# / .NET 8 + WPF 写成自包含单文件 `lensing-gui.exe`（双击即用，不需要另装 .NET），配 Edge / Chrome 扩展与内置本地 API；还能解析十家网盘分享链接、把 YouTube 等站点交给 yt-dlp 提取，并支持 HLS/DASH、FTP/FTPS、SOCKS5 与 19 种界面语言。命令行 `lensing.exe` 保留给脚本、DASH、站点抓取等高级用法。
+Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区间，多个连接同时下载不同区间，最后合并成完整文件；已完成的区间会记录，中断后继续，不会因为单连接被限速而拖慢整体速度。桌面端用 C# / .NET 10 + WPF 写成自包含单文件 `lensing-gui.exe`（双击即用，不需要另装 .NET），配 Edge / Chrome 扩展与内置本地 API；还能解析十家网盘分享链接、把 YouTube 等站点交给 yt-dlp 提取，并支持 HLS/DASH、FTP/FTPS、SOCKS5 与 19 种界面语言。命令行 `lensing.exe` 保留给脚本、DASH、站点抓取等高级用法。
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.4.0**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 8 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
+> 当前版本 **1.5.0**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 54/54 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
+>
+> **1.5.0 更新**：桌面端、内核与命令行全部升级到 **.NET 10 LTS**（SDK 10.0.405 / 运行时 10.0.16，单文件自包含发布，不需要另装 .NET）；新增 `global.json` 固定 SDK 特性带、CI 切到 10.0.x，移除不再需要的显式 `Microsoft.Win32.Registry` 包引用，`ProtectedData` 跟随 10.0.16。
 >
 > **1.2.0 更新**：十家网盘（夸克 / UC / 123 / 阿里 / 115 / 百度 / 迅雷 / 移动 / 天翼 / 蓝奏）分享解析全部接入并实测；蓝奏公开分享免登录；系统代理在每次连接重建时动态读取；YouTube/X 等提取站点的悬浮「Lensing」按钮优先走 yt-dlp 音视频合并。1.1 起桌面端为 **C# / .NET 8 + WPF（Fluent UI）** 重写，`lensing-gui.exe` 为自包含单文件，不需要另装 .NET；旧 C++ 命令行保留（FTP/DASH/站点抓取）。安装包尚未代码签名（正在申请 SignPath Foundation 免费 OSS 签名），SmartScreen 说明见下文。
 
@@ -75,16 +77,16 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 ## 安装与运行
 
-**桌面应用（1.4.0）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 8 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 8 SDK：
+**桌面应用（1.5.0）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.4.0
-# 日常使用：直接双击 dist\app-1.4.0\lensing-gui.exe
-# 或运行 Releases 里的 Lensing-1.4.0-setup.exe（Inno Setup 每用户安装，无需管理员权限）
+  -p:PublishSingleFile=true -o dist/app-1.5.0
+# 日常使用：直接双击 dist\app-1.5.0\lensing-gui.exe
+# 或运行 Releases 里的 Lensing-1.5.0-setup.exe（Inno Setup 每用户安装，无需管理员权限）
 ```
 
-**命令行（CLI，C# / .NET 8）：** 与桌面端共用 `Lensing.Core` 内核，由 `app/Lensing.Cli` 构建成自包含单文件 `lensing.exe`（不需要另装 .NET）；HTTP(S) 走 .NET `SocketsHttpHandler`（SOCKS5 由它原生支持），FTP/FTPS 交给 Windows 自带的 `curl.exe`。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
+**命令行（CLI，C# / .NET 10）：** 与桌面端共用 `Lensing.Core` 内核，由 `app/Lensing.Cli` 构建成自包含单文件 `lensing.exe`（不需要另装 .NET）；HTTP(S) 走 .NET `SocketsHttpHandler`（SOCKS5 由它原生支持），FTP/FTPS 交给 Windows 自带的 `curl.exe`。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
 
 ```powershell
 # 构建 CLI（在项目根目录，产物 dist\cli-1.4.0\lensing.exe）
@@ -139,9 +141,9 @@ dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
 
 退出码：`0` 成功，`1` 本地错误，`2` 输出/状态冲突（加 `--force`），`3` 哈希不匹配，`5` 网络/服务器错误，`6` 媒体协议/分片错误（HLS/DASH 解析或分片失败），`130` 被中断（重跑可续传）。
 
-## 桌面应用（C# / .NET 8 + WPF）
+## 桌面应用（C# / .NET 10 + WPF）
 
-1.1 起桌面端用 **C# / .NET 8 + WPF（WPF-UI Fluent）** 重写，下载内核也是托管实现；`lensing-gui.exe` 是自包含单文件，双击即可，不需要安装 .NET。1.2.0 在此基础上补齐十家网盘解析、系统代理动态读取与扩展外部提取，旧版 C++ GUI 已由它取代。
+1.1 起桌面端用 **C# / WPF（WPF-UI Fluent）** 重写，1.5.0 起基于 **.NET 10 LTS**，下载内核也是托管实现；`lensing-gui.exe` 是自包含单文件，双击即可，不需要安装 .NET。1.2.0 在此基础上补齐十家网盘解析、系统代理动态读取与扩展外部提取，旧版 C++ GUI 已由它取代。
 
 ![GUI 主界面](docs/screenshots/gui-main.png)
 
@@ -189,17 +191,17 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.4.0-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.4.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
+**安装版（推荐）**：运行 `Lensing-1.5.0-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.5.0-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
 
-**便携版**：`Lensing-1.4.0-win64.zip` 解压即用。
+**便携版**：`Lensing-1.5.0-win64.zip` 解压即用。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.4.0-setup.exe
+Unblock-File .\Lensing-1.5.0-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.4.0-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.4.0-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.5.0-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.5.0-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。
@@ -222,7 +224,7 @@ Get-FileHash .\Lensing-1.4.0-win64.zip -Algorithm SHA256
 
 1. 直接运行 `lensing-gui.exe`，默认监听 `127.0.0.1:8765`（设置里可关/改端口与令牌）；无桌面环境时用 `lensing.exe serve --port 8765 --dir D:\Downloads\Lensing`
 2. 安装扩展：
-   - **安装版会顺带装好**：安装向导「浏览器集成」默认勾选，会把随包的扩展解出到安装目录的 `extension\`，并写入 Edge / Chrome 的每用户外部扩展注册（`HKCU\Software\Microsoft\Edge\Extensions\<id>`、`HKCU\Software\Google\Chrome\Extensions\<id>`，无需管理员权限）。重启浏览器后在扩展页「来自其他源」里把「Lensing 下载接管」的开关打开一次即可（Chrome / Edge 要求用户亲自确认非商店扩展，安装包不能代为静默启用）；卸载时自动清理。完成页还可直接勾选「重启后打开 Edge / Chrome 扩展页」；
+   - **安装版会顺带装好**：安装向导「浏览器集成」默认勾选，会把随包的扩展解出到安装目录的 `extension\`（签名的 `Lensing.crx` + 解包版 `unpacked\`），并写入 Edge / Chrome 的每用户外部扩展注册（`HKCU\Software\Microsoft\Edge\Extensions\<id>`、`HKCU\Software\Google\Chrome\Extensions\<id>`，无需管理员权限）；卸载时自动清理。完成页还可直接勾选「重启后打开 Edge / Chrome 扩展页」。重启浏览器后在扩展页「来自其他源」里把「Lensing 下载接管」的开关打开一次即可（Chrome / Edge 要求用户亲自确认非商店扩展，安装包不能代为静默启用）。**注意**：2026-12 的 Edge 159 起，外部注册的非商店扩展会显示「此扩展不是来自任何已知来源」且开关变灰、无法在扩展页启用——此时请改用下一项的开发者模式方式，加载安装目录里的 `extension\unpacked\`（或仓库的 `browser-extension/`）；
    - 商店上架材料已准备（[docs/store](docs/store/README.md)），审核通过后可从 Edge Add-ons / Chrome Web Store 安装（上架后外部注册可改用商店 `update_url`，连那一次开关都不需要）；
    - 免安装包或想自己加载：Edge 打开 `edge://extensions` → 开发人员模式 → 加载解压缩的扩展 → 选 `browser-extension/`（Chrome 用 `chrome://extensions`，步骤相同）；或把 `Lensing-extension.crx`（便携包附带）拖进扩展页；
    - 商店上传包：`dist/Lensing-extension-<version>.zip`（`py scripts/build_extension_zip.py` 生成）；自托管安装用 CRX 由 `py -3 scripts/build_extension_crx.py` 生成到 `installer/ext/Lensing.crx`（需要仓库外的私钥）
@@ -653,7 +655,7 @@ py tests/run_tests.py
 
 ## 已知局限与改进方向
 
-- **仅 Windows x64（win64）：** 发布包只有 64 位构建，32 位 Windows 无法运行。桌面端（.NET 8 + WPF）与 CLI（`Lensing.Cli`）都基于同一套 `Lensing.Core`（.NET 8，自包含发布）；跨平台需要补 .NET 的 Linux/macOS 打包与 DPAPI/注册表等平台层适配（1.x 计划）。
+- **仅 Windows x64（win64）：** 发布包只有 64 位构建，32 位 Windows 无法运行。桌面端（.NET 10 + WPF）与 CLI（`Lensing.Cli`）都基于同一套 `Lensing.Core`（.NET 10，自包含发布）；跨平台需要补 .NET 的 Linux/macOS 打包与 DPAPI/注册表等平台层适配（1.x 计划）。
 - **HLS/DASH 续传边界：** HLS 分片与 DASH 分片都并发下载并支持续传（已完成分片分别在 `<输出>.lensing-hls`、`<输出>.lensing-dash`，重跑跳过）；但直播 HLS、动态 MPD（`type=dynamic`）、DRM/ContentProtection、DASH SegmentBase/on-demand 与多 Period 暂不支持；播放列表/清单发生变化（分片数、总时长等）会自动重新下载。普通文件任务用 `<输出>.lensing/`（`state.json` + `part-NNN.bin`）续传，带强 ETag/If-Range 校验（资源变化会拒绝续传，加 `--force` 重下）。
 - **SOCKS5：** 可用 `--proxy socks5://[user:pass@]host:port`（`socks5h://` 按 `socks5://` 处理），由 .NET `SocketsHttpHandler` 原生支持，支持匿名与用户名/密码两种握手；FTP/FTPS 由 curl 直接走 SOCKS5。
 - **FTP/FTPS：** 复用系统 `curl.exe`，只支持被动模式；FTP 本身是单流，`-t` 无效；隐式 FTPS（`ftps://`）可用，显式 `AUTH TLS` 升级暂未暴露；FTP 续传依赖服务器的 `REST`/`SIZE` 支持（不支持时重建失败会从头重下一次）。
@@ -669,10 +671,10 @@ py tests/run_tests.py
 ```text
 Lensing/
 ├── app/
-│   ├── Lensing.Core/     # 内核类库（.NET 8，无 WPF）：下载引擎、HLS、DASH、音视频配对、后处理、整站抓取、
+│   ├── Lensing.Core/     # 内核类库（.NET 10，无 WPF）：下载引擎、HLS、DASH、音视频配对、后处理、整站抓取、
 │   │                     #   本地 API、解析器/提取器运行器、任务队列、设置与任务存储、19 种界面语言 Loc 表
 │   ├── Lensing.Cli/      # 命令行前端（输出 lensing.exe，自包含单文件；下载/grab/serve/resolve/更新检查）
-│   └── Lensing.App/      # 桌面端（C# / .NET 8 + WPF-UI Fluent 界面、对话框、托盘、本地 API 宿主）
+│   └── Lensing.App/      # 桌面端（C# / .NET 10 + WPF-UI Fluent 界面、对话框、托盘、本地 API 宿主）
 ├── browser-extension/    # Edge/Chrome MV3 扩展（弹窗、右键、下载接管）
 ├── installer/            # Inno Setup 7 脚本 + 向导插画（开始菜单/卸载/升级）
 ├── tests/
@@ -691,7 +693,7 @@ Lensing/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（1.4.0）
+├── VERSION               # 版本号单一来源（1.5.0）
 ├── CHANGELOG.md          # 版本变更记录
 ├── docs/releasing.md     # 发布手册（bump → CI → tag 自动发 Release）
 ├── README.md
@@ -705,7 +707,7 @@ Lensing/
           只读审计的并行子代理辅助排查）。
 
 参与环节：需求梳理与方案比较、命令行（调度/网络/续传/HLS/DASH/FTP/SOCKS5/抓取/后处理；1.4 起为 C# 实现）、
-          C# / .NET 8 + WPF 桌面端（托管下载引擎、本地 API、界面与对话框、19 种语言表）、
+          C# / .NET 10 + WPF 桌面端（托管下载引擎、本地 API、界面与对话框、19 种语言表）、
           网盘解析器与外部提取器插件接入、浏览器扩展（MV3）、测试服务器与自动化测试、
           构建/打包/发布脚本、README/CHANGELOG/STATUS 等文档初稿。
 
@@ -753,7 +755,7 @@ Lensing/
           记录位置：CHANGELOG.md（1.2.25–1.3.0 条目）、STATUS.md（排查过程与验证数据）、
           docs/benchmark.md（基准方法）、docs/SUITE.md（长期架构判断）。
 
-引用与复用的外部资源：WinHTTP / Win32 / Direct2D（1.4.0 退役的 C++ CLI 与旧版 GUI 时代）；.NET 8、WPF、WPF-UI
+引用与复用的外部资源：WinHTTP / Win32 / Direct2D（1.4.0 退役的 C++ CLI 与旧版 GUI 时代）；.NET 10、WPF、WPF-UI
           4.3.0（Fluent 控件与 FluentWindow）、Microsoft.Web.WebView2、System.Security.
           Cryptography.ProtectedData（DPAPI，NuGet）；Python 标准库与 python-docx（仅用于
           本地生成交作业文档，不随程序分发）；ffmpeg 为可选外部工具（不随项目分发）；
