@@ -280,6 +280,19 @@
                     </StackPanel>
                 </Border>
 
+                <TextBlock Text="数据与诊断" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="任务、设置与网盘登录态保存在程序目录的 Lensing.db（SQLite，WAL）；旧 Lensing.ini / Lensing.tasks.json 首次启动自动导入并原样保留。"
+                                   Foreground="#2B2B2B" FontSize="12" TextWrapping="Wrap" />
+                        <Button x:Name="DiagButton" Content="导出诊断包" Style="{StaticResource ToolButtonStyle}"
+                                Height="34" Padding="14,0" HorizontalAlignment="Left" Margin="0,12,0,0"
+                                Click="Diag_Click" />
+                        <TextBlock Text="打包版本、脱敏设置、任务列表、数据库自检与最近日志；不含令牌、Cookie 与密码，分享前可自行检查。"
+                                   Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
                 <TextBlock x:Name="ErrorText" Foreground="#C42B1C" FontSize="12" Margin="0,14,0,8"
                            TextWrapping="Wrap" Visibility="Collapsed" />
             </StackPanel>
@@ -293,7 +306,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="设置保存在 Lensing.ini" FontSize="11" Foreground="#9A9A9A"
+                <TextBlock Text="设置保存在 Lensing.db" FontSize="11" Foreground="#9A9A9A"
                            VerticalAlignment="Center" />
                 <Button x:Name="CancelButton" Grid.Column="1" Content="取消" Style="{StaticResource ToolButtonStyle}"
                         Height="36" Padding="18,0" Margin="0,0,10,0" IsCancel="True" />

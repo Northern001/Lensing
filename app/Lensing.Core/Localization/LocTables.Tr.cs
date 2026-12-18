@@ -275,5 +275,13 @@ internal static partial class LocTables
         ["关闭"] = "Kapat",
         ["正在读取…"] = "Okunuyor…",
         ["登录网盘"] = "Bulut girişi",
+        ["数据与诊断"] = "Veri ve tanılama",
+        ["任务、设置与网盘登录态保存在程序目录的 Lensing.db（SQLite，WAL）；旧 Lensing.ini / Lensing.tasks.json 首次启动自动导入并原样保留。"] = "Görevler, ayarlar ve bulut oturumları uygulama klasöründeki Lensing.db (SQLite, WAL) içinde tutulur; eski Lensing.ini / Lensing.tasks.json ilk açılışta otomatik içe aktarılır ve olduğu gibi saklanır.",
+        ["导出诊断包"] = "Tanılama paketini dışa aktar",
+        ["打包版本、脱敏设置、任务列表、数据库自检与最近日志；不含令牌、Cookie 与密码，分享前可自行检查。"] = "Sürüm, hassas verileri gizlenmiş ayarlar, görev listesi, veritabanı denetimi ve son günlükleri paketler; belirteç, çerez veya parola içermez — paylaşmadan önce gözden geçirin.",
+        ["诊断包已导出：{0}"] = "Tanılama paketi dışa aktarıldı: {0}",
+        ["可把它发给开发者排查问题；已自动隐藏令牌、Cookie、密码与链接查询参数。"] = "Sorun gidermesi için geliştiriciye gönderebilirsiniz; belirteçler, çerezler, parolalar ve bağlantı sorgu parametreleri otomatik gizlenir.",
+        ["设置保存在 Lensing.db"] = "Ayarlar Lensing.db içinde saklanır",
+        ["导出诊断包失败：{0}"] = "Tanılama paketi dışa aktarılamadı: {0}",
     };
 }

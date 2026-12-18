@@ -263,3 +263,11 @@ Nanti saja
 Tutup
 Membaca…
 Masuk cloud
+Data & diagnostik
+Tugas, pengaturan, dan login cloud disimpan di Lensing.db (SQLite, WAL) di folder aplikasi; Lensing.ini / Lensing.tasks.json lama diimpor saat pertama kali dijalankan dan dibiarkan utuh.
+Ekspor bundel diagnostik
+Memuat versi, pengaturan tersensor, daftar tugas, pemeriksaan basis data, dan log terbaru; tanpa token, cookie, atau kata sandi — tinjau sebelum membagikan.
+Bundel diagnostik diekspor: {0}
+Anda dapat mengirimnya ke pengembang untuk mencari masalah; token, cookie, kata sandi, dan parameter kueri tautan disembunyikan otomatis.
+Pengaturan disimpan di Lensing.db
+Gagal mengekspor bundel diagnostik: {0}

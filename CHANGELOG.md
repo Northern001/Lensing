@@ -2,6 +2,27 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.6.0] - 2026-12-18
+
+**状态与数据层：设置与任务迁到 SQLite 状态库 `Lensing.db`（schema 版本迁移，旧 ini/JSON 自动导入并保留备份）；新增结构化日志与一键脱敏诊断包。**
+
+### Added — 状态库、日志与诊断
+
+- `app/Lensing.Core/StateDb.cs`：SQLite 状态库（`Microsoft.Data.Sqlite`，WAL + `synchronous=NORMAL` + `busy_timeout`），三张表：`settings`（键值；令牌/Cookie 等仍是 DPAPI 密文，未知键原样保留）、`tasks`（一行一个任务：常用列 + `data` 完整 JSON）、`meta`（一次性迁移标记）；schema 版本记在 `PRAGMA user_version` 并按版本逐级迁移；保存任务为单事务整体替换。数据库在程序目录，GUI 与 CLI `diag` 共用。
+- 一次性迁移：`Settings.Load()` 首次启动把 `Lensing.ini` 导入 `settings` 表并写 `migrated.settings` 标记；`TaskStore.Load()` 把 `Lensing.tasks.json`（或更早的 `Lensing.tasks` / `TurboGet.tasks`）导入 `tasks` 表并写 `migrated.tasks` 标记；原文件保持不动作为备份，清空任务后也不会再次导入；状态库不可用时退回旧的 ini/JSON 读取，配置不会丢。
+- `app/Lensing.Core/Logging.cs`（`AppLog`）：同时写 `app.log`（人类可读，`时间 [级别/类别] 消息 :: 异常`）和 `Lensing.log.jsonl`（JSON Lines：ts / level / cat / msg / pid / ex 堆栈），超过 1 MB 轮转保留 `.1`；GUI 启动时初始化，命令行默认静默，只有 `diag` 初始化；下载引擎、解析器、清理/后处理、API、网盘登录保存、存储与崩溃等失败路径带上类别与异常（engine / resolver / post / api / netdisk / storage / crash / core）。
+- `app/Lensing.Core/Diagnostics.cs` + GUI/CLI 入口：设置窗口新增「数据与诊断」→「导出诊断包」（导出后应用内提示，可直接打开所在文件夹）；CLI 新增 `lensing diag [-o <zip>]`。诊断包含 `info.json`（版本/运行时/系统/脱敏路径）、`settings.json`（令牌只留布尔、代理只留协议与主机端口）、`tasks.json`（URL 只留协议/主机/路径、查询串 `<redacted>`、输出路径 `%USERPROFILE%` 缩写）、`db.json`（schema 版本、表计数、`PRAGMA integrity_check`、日志模式）、`env.json`（ffmpeg / 解析器 / 提取器 / native host / 扩展文件检查）、`log.jsonl` 与 `app.log` 近 256 KB、`README.txt`；令牌、Cookie、密码与代理账号不会进入 zip。默认导出到下载目录（可用 `LENSING_DIAG_DIR` 覆盖）。
+- 设置窗口「数据与诊断」分区（8 条新文案 × 19 种语言，翻译表 265 → 273 条，重新生成 `Localization/LocTables.*.cs`）；底部文案改为「设置保存在 Lensing.db」。
+
+### Changed
+
+- 设置保存改走 `StateDb.SaveSettings`（失败时退回旧的原子 ini 写入）；任务保存改走 `StateDb.SaveTaskRows`（单事务）；`CoreEnv.AppDir` 可重定向（测试用），`CoreEnv.Log` 转发到 `AppLog` 并新增 `CoreEnv.Log(message, category, level)`；桌面端未处理异常经 `AppLog.Error("crash", …)` 记录（保留 `dispatcher:` / `domain:` / `task:` 前缀）。
+- 命令行单文件发布开启 `IncludeNativeLibrariesForSelfExtract`，SQLite 原生库打进 `lensing.exe`（仍是单文件）。
+- 安装器卸载清理新增 `Lensing.db` / `-wal` / `-shm`、`Lensing.log.jsonl`（及 `.1`）、`app.log.1`；`.gitignore` 忽略状态库与日志文件。
+- 测试：新增 `tests/state`（75 项检查：schema/完整性/WAL、设置与 DPAPI 往返、ini 迁移、tasks.json 与 `.tasks` 迁移及不重复导入、日志 JSON 与轮转、诊断包脱敏、并发写）；CLI E2E 54 → 55（新增 `diag: SQLite migration + bundle`）；`smoke_gui.py` 增加 `Lensing.db` 创建、ini 导入及删除 ini 后从库启动、结构化日志校验；CI 增加 `tests/state` 步骤。
+- 文档：README（功能表 / 数据 / 日志与诊断 / 测试 / 目录）、CONTRIBUTING（StateDb 与 AppLog 约定、测试命令）、docs/releasing.md、docs/portable-quickstart.txt、docs/privacy.md、ROADMAP 同步。
+- 浏览器扩展 1.6.0（仅版本对齐，逻辑同 1.5.0）；CRX 重签。
+
 ## [1.5.0] - 2026-12-18
 
 **技术栈升级：桌面端、内核与命令行统一升到 .NET 10 LTS（运行时 10.0.16 / SDK 10.0.405）；补充新版 Edge 下浏览器扩展外部注册失效的说明。**

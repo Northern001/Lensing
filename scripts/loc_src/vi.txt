@@ -263,3 +263,11 @@ Khởi động lại ngay
 Đóng
 Đang đọc…
 Đăng nhập ổ đĩa đám mây
+Dữ liệu & chẩn đoán
+Tác vụ, cài đặt và đăng nhập ổ đĩa đám mây được lưu trong Lensing.db (SQLite, WAL) tại thư mục ứng dụng; Lensing.ini / Lensing.tasks.json cũ được tự động nhập lần đầu khởi động và giữ nguyên.
+Xuất gói chẩn đoán
+Đóng gói phiên bản, cài đặt đã ẩn thông tin nhạy cảm, danh sách tác vụ, kiểm tra cơ sở dữ liệu và nhật ký gần đây; không gồm token, cookie hay mật khẩu — hãy xem lại trước khi chia sẻ.
+Đã xuất gói chẩn đoán: {0}
+Bạn có thể gửi cho nhà phát triển để tìm lỗi; token, cookie, mật khẩu và tham số truy vấn của liên kết được ẩn tự động.
+Cài đặt được lưu trong Lensing.db
+Xuất gói chẩn đoán thất bại: {0}

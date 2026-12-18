@@ -349,8 +349,9 @@
 
 - [x] 用 C# 实现 CLI 前端（`app/Lensing.Cli` 复用 `Lensing.Core`）：FTP/FTPS、DASH、resolver、grab、后处理、serve、更新检查全部迁入；C++ `lensing.exe` 与 `src/` 于 1.4.0 退役
 - [x] 1.5.0：桌面端 / 内核 / CLI 升级到 .NET 10 LTS（SDK 10.0.405、运行时 10.0.16，`global.json` 固定特性带，CI `10.0.x`）
+- [x] 1.6.0：SQLite 状态库 `Lensing.db`（settings/tasks/meta，`user_version` 迁移，旧 ini/tasks 首次导入并备份）、结构化日志（`app.log` + `Lensing.log.jsonl` 轮转）、一键诊断包（设置窗口 / `lensing diag`，自动脱敏）
 - [ ] `TransferService` 与命名管道 JSON-RPC；GUI/CLI 都变成客户端；每任务限速/优先级与速度曲线
-- [ ] SQLite 任务库（JSON/`.tasks` 导入迁移）、`.part` + 原子落地、DPAPI 凭据表
+- [x] SQLite 任务库（1.6.0：`Lensing.db`，settings/tasks/meta，旧 ini / `.tasks.json` / `.tasks` 导入迁移并保留备份）；DPAPI 凭据（1.0 已完成）；`.part` + 原子落地仍待办
 - [ ] GUI 新建下载的 Cookie/提取码与 resolver（禁止请求方传命令）、解析结果批量建任务
   - 1.1.14 已完成 GUI 侧（提取码、文件勾选、403 重解析、`/api/resolve`）
 - [ ] 安装包代码签名路径（SignPath/Certum）、SBOM、winget 清单

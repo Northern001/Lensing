@@ -14,7 +14,7 @@ Lensing {{VERSION}} 免安装包（Windows x64）
    - 任务卡片支持暂停/继续/取消/重试、打开文件/文件夹与搜索筛选
    - 设置里可开启“剪贴板监听”，复制 http(s) 链接会自动建任务
    - 关闭窗口默认最小化到托盘，托盘图标双击恢复
-   配置保存在同目录 Lensing.ini，任务在 Lensing.tasks.json。
+   配置、任务与登录态保存在同目录 Lensing.db（SQLite）；旧 Lensing.ini / Lensing.tasks.json 首次启动自动导入并保留为备份。
 
 2) 本地服务（给浏览器扩展用）
    双击 start-server.bat（可把下载目录作为参数，如：start-server.bat D:\Downloads）
@@ -38,12 +38,13 @@ Lensing {{VERSION}} 免安装包（Windows x64）
                     [--limit KiB/s] [--proxy host:port] [--cookie "a=b"]
                     [--user 用户:密码] [--on-complete shutdown|sleep|run:命令]
    通配符批量：lensing.exe "https://x/img_[001-200].png"
+   导出诊断包：lensing.exe diag [-o 诊断包.zip]（设置窗口「导出诊断包」同款，自动隐藏令牌/Cookie/密码）
 
 注意
    - 仅 Windows 10/11 x64；lensing-gui.exe 为自包含单文件，无需安装 .NET；CLI lensing.exe 同为 .NET 10 自包含单文件（与桌面端共用 Lensing.Core 内核）
    - 与其它浏览器接管扩展二选一，避免互相抢下载
    - serve 未启动时扩展会保留浏览器下载，不会丢文件
-   - GUI 任务列表保存到 Lensing.tasks.json，重启后保留；扩展任务也显示在同一列表
+   - GUI 任务列表保存到 Lensing.db，重启后保留；扩展任务也显示在同一列表
    - 网页里的视频角上会出现 Lensing 浮条，点一下即可下载该标签页抓到的媒体
      （桌面程序没开时，扩展会自动拉起它；首次请先双击一次 lensing-gui.exe 完成注册）
    - 扩展弹窗可「列出链接」批量下载本页文件；FTP/DASH/站点抓取等高级能力仍用 CLI

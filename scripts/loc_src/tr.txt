@@ -263,3 +263,11 @@ Daha sonra
 Kapat
 Okunuyor…
 Bulut girişi
+Veri ve tanılama
+Görevler, ayarlar ve bulut oturumları uygulama klasöründeki Lensing.db (SQLite, WAL) içinde tutulur; eski Lensing.ini / Lensing.tasks.json ilk açılışta otomatik içe aktarılır ve olduğu gibi saklanır.
+Tanılama paketini dışa aktar
+Sürüm, hassas verileri gizlenmiş ayarlar, görev listesi, veritabanı denetimi ve son günlükleri paketler; belirteç, çerez veya parola içermez — paylaşmadan önce gözden geçirin.
+Tanılama paketi dışa aktarıldı: {0}
+Sorun gidermesi için geliştiriciye gönderebilirsiniz; belirteçler, çerezler, parolalar ve bağlantı sorgu parametreleri otomatik gizlenir.
+Ayarlar Lensing.db içinde saklanır
+Tanılama paketi dışa aktarılamadı: {0}

@@ -263,3 +263,11 @@ Mais tarde
 Fechar
 Lendo…
 Login na nuvem
+Dados e diagnósticos
+Tarefas, configurações e logins na nuvem ficam em Lensing.db (SQLite, WAL) na pasta do programa; os antigos Lensing.ini / Lensing.tasks.json são importados na primeira inicialização e mantidos intactos.
+Exportar pacote de diagnóstico
+Reúne versão, configurações sanitizadas, lista de tarefas, verificação do banco e logs recentes; sem tokens, cookies ou senhas — revise antes de compartilhar.
+Pacote de diagnóstico exportado: {0}
+Você pode enviá-lo ao desenvolvedor para investigar problemas; tokens, cookies, senhas e parâmetros de consulta dos links são ocultados automaticamente.
+As configurações são salvas em Lensing.db
+Falha ao exportar o pacote de diagnóstico: {0}

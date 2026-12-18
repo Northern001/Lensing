@@ -147,6 +147,20 @@ def smoke_app(exe, work):
     try:
         ping = wait(lambda: api("/api/ping"), 60)
         check(ping and ping["version"] == VERSION, "app starts and answers ping", str(ping))
+        check((app / "Lensing.db").is_file(), "SQLite state database created next to the exe")
+        check((app / "Lensing.ini").is_file(), "legacy ini kept as backup")
+        import sqlite3
+        con = sqlite3.connect(str(app / "Lensing.db"))
+        try:
+            rows = dict(con.execute("SELECT key, value FROM settings").fetchall())
+            check(rows.get("port") == str(API_PORT) and rows.get("lang") == "en",
+                  "settings imported from Lensing.ini into SQLite", str(rows.get("port")))
+        finally:
+            con.close()
+        try:
+            os.remove(app / "Lensing.ini")  # further saves must come from the database, not the ini
+        except OSError:
+            pass
 
         tid = api("/api/download", url=url)["id"]
         check(bool(wait(lambda: task(tid)["done"] > 1024 * 1024)), "download makes progress")
@@ -172,6 +186,12 @@ def smoke_app(exe, work):
         check(proc.wait(20) == 0, "app closes cleanly")
         log = (app / "app.log").read_text(encoding="utf-8", errors="replace")
         check(not any(k in log for k in ("dispatcher:", "domain:")), "no unhandled errors in app.log", "")
+        jlog = (app / "Lensing.log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+        entries = [json.loads(ln) for ln in jlog if ln.strip()]
+        check(len(entries) >= 2 and all({"ts", "level", "cat", "msg"} <= set(e) for e in entries),
+              "structured jsonl log written", f"{len(entries)} entries")
+        check(any(e["cat"] == "app" and e["msg"].startswith("start pid=") for e in entries),
+              "startup logged with category app")
     finally:
         if proc.poll() is None:
             proc.kill()

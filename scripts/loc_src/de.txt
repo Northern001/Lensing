@@ -263,3 +263,11 @@ Später
 Schließen
 Wird gelesen…
 Cloud-Anmeldung
+Daten & Diagnose
+Aufgaben, Einstellungen und Cloud-Anmeldungen liegen in Lensing.db (SQLite, WAL) im Programmordner; alte Lensing.ini / Lensing.tasks.json werden beim ersten Start automatisch importiert und unverändert aufbewahrt.
+Diagnosepaket exportieren
+Enthält Version, geschwärzte Einstellungen, Aufgabenliste, Datenbankprüfung und aktuelle Protokolle; keine Tokens, Cookies oder Passwörter — vor dem Teilen prüfen.
+Diagnosepaket exportiert: {0}
+Sie können es zur Fehlersuche an den Entwickler senden; Tokens, Cookies, Passwörter und URL-Abfrageparameter werden automatisch ausgeblendet.
+Einstellungen werden in Lensing.db gespeichert
+Diagnosepaket konnte nicht exportiert werden: {0}

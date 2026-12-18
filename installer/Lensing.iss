@@ -104,7 +104,13 @@ Filename: "{app}\{#AppExe}"; Description: "运行 {#AppName}"; Flags: nowait pos
 Type: files; Name: "{app}\com.lensing.host.json"
 Type: files; Name: "{app}\com.turboget.host.json"
 Type: files; Name: "{app}\app.log"
+Type: files; Name: "{app}\app.log.1"
 Type: files; Name: "{app}\gui.log"
+Type: files; Name: "{app}\Lensing.log.jsonl"
+Type: files; Name: "{app}\Lensing.log.jsonl.1"
+Type: files; Name: "{app}\Lensing.db"
+Type: files; Name: "{app}\Lensing.db-wal"
+Type: files; Name: "{app}\Lensing.db-shm"
 
 [Code]
 function FindWindowW(lpClassName, lpWindowName: String): Integer;
@@ -314,7 +320,13 @@ begin
       DeleteFile(AppDir + '\Lensing.ini');
       DeleteFile(AppDir + '\Lensing.tasks');
       DeleteFile(AppDir + '\Lensing.tasks.json');
+      DeleteFile(AppDir + '\Lensing.db');
+      DeleteFile(AppDir + '\Lensing.db-wal');
+      DeleteFile(AppDir + '\Lensing.db-shm');
+      DeleteFile(AppDir + '\Lensing.log.jsonl');
+      DeleteFile(AppDir + '\Lensing.log.jsonl.1');
       DeleteFile(AppDir + '\app.log');
+      DeleteFile(AppDir + '\app.log.1');
       DeleteFile(AppDir + '\gui.log');
     end;
   end;

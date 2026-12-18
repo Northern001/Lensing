@@ -140,6 +140,7 @@ public static class Resolver
         }
         catch (Exception ex)
         {
+            AppLog.Warn("resolver", "write input: " + ex.Message, ex);
             return ("", "无法写入解析器输入文件：" + ex.Message);
         }
         try
@@ -344,6 +345,7 @@ public static class Resolver
         }
         catch (Exception ex)
         {
+            AppLog.Warn("resolver", "write input: " + ex.Message, ex);
             result.Error = "无法写入解析器输入文件：" + ex.Message;
             return result;
         }
@@ -488,6 +490,7 @@ public static class Resolver
         }
         catch (Exception ex)
         {
+            AppLog.Error("resolver", "start failed: " + ex.Message, ex);
             throw new ResolverException("解析器启动失败：" + ex.Message);
         }
         if (proc == null) throw new ResolverException("解析器启动失败");
@@ -542,6 +545,7 @@ public static class Resolver
         }
         catch (Exception ex) when (ex is not ResolverException)
         {
+            AppLog.Error("resolver", "start failed: " + ex.Message, ex);
             throw new ResolverException("解析器启动失败：" + ex.Message);
         }
 

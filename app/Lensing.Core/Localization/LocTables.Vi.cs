@@ -275,5 +275,13 @@ internal static partial class LocTables
         ["关闭"] = "Đóng",
         ["正在读取…"] = "Đang đọc…",
         ["登录网盘"] = "Đăng nhập ổ đĩa đám mây",
+        ["数据与诊断"] = "Dữ liệu & chẩn đoán",
+        ["任务、设置与网盘登录态保存在程序目录的 Lensing.db（SQLite，WAL）；旧 Lensing.ini / Lensing.tasks.json 首次启动自动导入并原样保留。"] = "Tác vụ, cài đặt và đăng nhập ổ đĩa đám mây được lưu trong Lensing.db (SQLite, WAL) tại thư mục ứng dụng; Lensing.ini / Lensing.tasks.json cũ được tự động nhập lần đầu khởi động và giữ nguyên.",
+        ["导出诊断包"] = "Xuất gói chẩn đoán",
+        ["打包版本、脱敏设置、任务列表、数据库自检与最近日志；不含令牌、Cookie 与密码，分享前可自行检查。"] = "Đóng gói phiên bản, cài đặt đã ẩn thông tin nhạy cảm, danh sách tác vụ, kiểm tra cơ sở dữ liệu và nhật ký gần đây; không gồm token, cookie hay mật khẩu — hãy xem lại trước khi chia sẻ.",
+        ["诊断包已导出：{0}"] = "Đã xuất gói chẩn đoán: {0}",
+        ["可把它发给开发者排查问题；已自动隐藏令牌、Cookie、密码与链接查询参数。"] = "Bạn có thể gửi cho nhà phát triển để tìm lỗi; token, cookie, mật khẩu và tham số truy vấn của liên kết được ẩn tự động.",
+        ["设置保存在 Lensing.db"] = "Cài đặt được lưu trong Lensing.db",
+        ["导出诊断包失败：{0}"] = "Xuất gói chẩn đoán thất bại: {0}",
     };
 }

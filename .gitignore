@@ -29,3 +29,16 @@ app/**/app.log
 app/**/com.lensing.host.json
 app/**/com.turboget.host.json
 resolvers/resolve.log
+
+Lensing.db
+Lensing.db-wal
+Lensing.db-shm
+Lensing.log.jsonl
+Lensing.log.jsonl.1
+app.log
+app.log.1
+app/**/Lensing.db*
+app/**/Lensing.log.jsonl*
+app/**/app.log*
+tests/state/bin/
+tests/state/obj/

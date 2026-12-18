@@ -69,6 +69,7 @@ public sealed class ApiServer : IDisposable
         }
         catch (Exception ex)
         {
+            AppLog.Error("api", "start failed on port " + port + ": " + ex.Message, ex);
             Running = false;
             LastError = ex.Message;
             _listener = null;
@@ -441,6 +442,7 @@ public sealed class ApiServer : IDisposable
             }
             catch (Exception ex)
             {
+                AppLog.Warn("netdisk", "login save: " + ex.Message, ex);
                 return (200, Error("save failed: " + ex.Message));
             }
             return (200, JsonSerializer.Serialize(new { ok = true, service }));

@@ -151,9 +151,42 @@ public class Settings
 
     public static Settings Load()
     {
-        var s = new Settings();
-        string path = IniPath;
-        if (!File.Exists(path)) return s;
+        try
+        {
+            StateDb.EnsureInitialized();
+            var map = StateDb.LoadSettings();
+            if (StateDb.GetMeta(StateDb.SettingsMigratedKey) == null)
+            {
+                // 1.6.0 首次启动：把旧的 Lensing.ini 一次性导入状态库；原文件保留为只读备份。
+                var ini = ReadIniMap(IniPath);
+                if (ini != null && ini.Count > 0)
+                {
+                    try
+                    {
+                        StateDb.SaveSettings(ini);
+                        map = StateDb.LoadSettings();
+                    }
+                    catch (Exception ex)
+                    {
+                        CoreEnv.Log("settings import: " + ex.Message);
+                    }
+                }
+                StateDb.SetMeta(StateDb.SettingsMigratedKey, ini != null ? "ini" : "none");
+            }
+            return FromMap(map);
+        }
+        catch (Exception ex)
+        {
+            // 状态库不可用（只读目录、文件损坏等）时退回旧的 ini，至少不让设置丢失。
+            CoreEnv.Log("settings load: " + ex.Message);
+            return FromMap(ReadIniMap(IniPath) ??
+                           new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+        }
+    }
+
+    private static Dictionary<string, string>? ReadIniMap(string path)
+    {
+        if (!File.Exists(path)) return null;
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
         {
@@ -163,6 +196,12 @@ public class Settings
             if (eq <= 0) continue;
             map[line.Substring(0, eq).Trim()] = line.Substring(eq + 1);
         }
+        return map;
+    }
+
+    private static Settings FromMap(Dictionary<string, string> map)
+    {
+        var s = new Settings();
         string Get(string k, string d) => map.TryGetValue(k, out var v) ? v : d;
         int GetInt(string k, int d) => int.TryParse(Get(k, ""), out var v) ? v : d;
         long GetLong(string k, long d) => long.TryParse(Get(k, ""), out var v) ? v : d;
@@ -261,7 +300,22 @@ public class Settings
             ["winH"] = WinH.ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
 
-        // Keep unknown keys (CLI-only options and future versions) intact.
+        try
+        {
+            StateDb.EnsureInitialized();
+            StateDb.SaveSettings(values);
+        }
+        catch (Exception ex)
+        {
+            // 状态库写入失败时退回旧的 ini（原子替换），设置仍然可用。
+            CoreEnv.Log("settings save: " + ex.Message);
+            WriteIni(values);
+        }
+    }
+
+    /// <summary>兼容兜底：状态库不可写时按老格式原子写 Lensing.ini，未知 key 原样保留。</summary>
+    private static void WriteIni(Dictionary<string, string> values)
+    {
         var lines = new List<string>();
         var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string path = IniPath;
@@ -475,46 +529,83 @@ public static class TaskStore
     {
         try
         {
-            if (!File.Exists(PathFile))
+            StateDb.EnsureInitialized();
+            if (StateDb.GetMeta(StateDb.TasksMigratedKey) == null)
             {
-                var legacy = LoadLegacy();
-                if (legacy.Count > 0)
-                {
-                    try { Save(legacy); } catch { }
-                }
-                return legacy;
+                // 1.6.0 首次启动：把旧的 Lensing.tasks.json（或更早的 Lensing.tasks）一次性导入状态库，
+                // 旧文件原样保留作备份；写入标记后即使以后清空任务也不会再次导入。
+                var imported = LoadFromDiskLegacy();
+                if (imported.Count > 0) Save(imported);
+                StateDb.SetMeta(StateDb.TasksMigratedKey, imported.Count > 0 ? "imported" : "none");
+                CoreEnv.Log("tasks imported: " + imported.Count);
+                return imported;
             }
-            var dtos = JsonSerializer.Deserialize<List<TaskDto>>(File.ReadAllText(PathFile, Encoding.UTF8));
-            if (dtos == null) return new List<TaskItem>();
             var list = new List<TaskItem>();
-            foreach (var d in dtos)
+            foreach (var row in StateDb.LoadTaskRows())
             {
-                var t = new TaskItem
+                try
                 {
-                    Id = d.Id, Url = d.Url, Name = d.Name, Dir = d.Dir, Referer = d.Referer,
-                    Cookie = Secret.Unprotect(d.CookieSecret), AudioUrl = d.AudioUrl ?? "",
-                    ResolveUrl = d.ResolveUrl ?? "", ResolveCookie = Secret.Unprotect(d.ResolveCookieSecret),
-                    Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
-                    Pending = d.Pending ?? "", Cleanup = d.Cleanup ?? "",
-                    Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
-                    Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
-                    ViaExtractor = d.ViaExtractor, ExplicitName = d.ExplicitName,
-                    State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
-                    Done = d.Done, Total = d.Total, OutputPath = d.OutputPath,
-                    Message = d.Message, Sha256 = d.Sha256, Seconds = d.Seconds
-                };
-                list.Add(t);
+                    var d = JsonSerializer.Deserialize<TaskDto>(row.Data);
+                    if (d != null) list.Add(FromDto(d));
+                }
+                catch (Exception ex)
+                {
+                    CoreEnv.Log("tasks row " + row.Id + ": " + ex.Message);
+                }
             }
             return list;
         }
         catch (Exception ex)
         {
-            // 下一次保存会覆盖原文件，先留一份备份，避免任务列表直接丢失。
             CoreEnv.Log("tasks load: " + ex.Message);
-            try { File.Copy(PathFile, PathFile + ".bad", true); } catch { }
-            return new List<TaskItem>();
+            try
+            {
+                if (File.Exists(PathFile)) File.Copy(PathFile, PathFile + ".bad", true);
+            }
+            catch
+            {
+                // best-effort backup only
+            }
+            try
+            {
+                return LoadFromDiskLegacy();
+            }
+            catch
+            {
+                return new List<TaskItem>();
+            }
         }
     }
+
+    private static TaskItem FromDto(TaskDto d) => new()
+    {
+        Id = d.Id, Url = d.Url, Name = d.Name, Dir = d.Dir, Referer = d.Referer,
+        Cookie = Secret.Unprotect(d.CookieSecret), AudioUrl = d.AudioUrl ?? "",
+        ResolveUrl = d.ResolveUrl ?? "", ResolveCookie = Secret.Unprotect(d.ResolveCookieSecret),
+        Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
+        Pending = d.Pending ?? "", Cleanup = d.Cleanup ?? "",
+        Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
+        Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
+        ViaExtractor = d.ViaExtractor, ExplicitName = d.ExplicitName,
+        State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
+        Done = d.Done, Total = d.Total, OutputPath = d.OutputPath,
+        Message = d.Message, Sha256 = d.Sha256, Seconds = d.Seconds
+    };
+
+    /// <summary>旧格式读取（只用于首次迁移和状态库失败时的兜底）：Lensing.tasks.json → Lensing.tasks。</summary>
+    private static List<TaskItem> LoadFromDiskLegacy()
+    {
+        if (!File.Exists(PathFile)) return LoadLegacy();
+        var dtos = JsonSerializer.Deserialize<List<TaskDto>>(File.ReadAllText(PathFile, Encoding.UTF8));
+        if (dtos == null) return new List<TaskItem>();
+        var list = new List<TaskItem>();
+        foreach (var d in dtos) list.Add(FromDto(d));
+        return list;
+    }
+
+    private static bool LooksHttp(string url) =>
+        url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+        url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
     private static List<TaskItem> LoadLegacy()
     {
@@ -557,9 +648,9 @@ public static class TaskStore
         {
             section.TryGetValue("url", out var url);
             url ??= "";
-            if (!DownloadEngine.IsHttp(url) && section.TryGetValue("urlsecret", out var secret))
+            if (!LooksHttp(url) && section.TryGetValue("urlsecret", out var secret))
                 url = Secret.Unprotect(secret);
-            if (!DownloadEngine.IsHttp(url)) continue;
+            if (!LooksHttp(url)) continue;
 
             section.TryGetValue("output", out var output);
             output ??= "";
@@ -614,11 +705,27 @@ public static class TaskStore
             OutputPath = t.OutputPath, Message = t.Message, Sha256 = t.Sha256,
             Seconds = t.Seconds
         }).ToList();
-        string tmp = PathFile + ".tmp." + Environment.ProcessId;
-        File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, new JsonSerializerOptions { WriteIndented = true }),
-            new UTF8Encoding(false));
-        using (var fs = new FileStream(tmp, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) fs.Flush(true);
-        File.Move(tmp, PathFile, true);
+        var rows = new List<TaskRow>();
+        for (int i = 0; i < dtos.Count; i++)
+        {
+            var d = dtos[i];
+            rows.Add(new TaskRow
+            {
+                Id = d.Id > 0 ? d.Id : i + 1,
+                Pos = i,
+                State = d.State.ToString(),
+                Name = d.Name,
+                Url = d.Url,
+                OutputPath = d.OutputPath,
+                Done = d.Done,
+                Total = d.Total,
+                Sha256 = d.Sha256,
+                Seconds = d.Seconds,
+                Message = d.Message,
+                Data = JsonSerializer.Serialize(d)
+            });
+        }
+        StateDb.SaveTaskRows(rows);
     }
 
     private class TaskDto

@@ -263,3 +263,11 @@ Más tarde
 Cerrar
 Leyendo…
 Inicio de sesión en la nube
+Datos y diagnóstico
+Tareas, ajustes e inicios de sesión en la nube se guardan en Lensing.db (SQLite, WAL) en la carpeta del programa; los antiguos Lensing.ini / Lensing.tasks.json se importan al primer inicio y se conservan intactos.
+Exportar paquete de diagnóstico
+Reúne versión, ajustes saneados, lista de tareas, comprobación de la base y registros recientes; sin tokens, cookies ni contraseñas: revísalo antes de compartirlo.
+Paquete de diagnóstico exportado: {0}
+Puedes enviarlo al desarrollador para investigar problemas; los tokens, cookies, contraseñas y parámetros de consulta de los enlaces se ocultan automáticamente.
+Los ajustes se guardan en Lensing.db
+Error al exportar el paquete de diagnóstico: {0}

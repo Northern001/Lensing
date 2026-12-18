@@ -263,3 +263,11 @@ py -3 ...\\extractors\\ytdlp.py（空則自尋）
 閉
 方讀…
 登雲盤
+簡冊與診斷
+任、設、登雲之態，皆存於程序之冊 Lensing.db（SQLite，WAL）；舊 Lensing.ini / Lensing.tasks.json 初啟自入，仍存其原。
+出診斷包
+包版本、隱要之設、任錄、庫驗與近誌；不錄令牌、Cookie、密碼，分享前可自察。
+診斷包已出：{0}
+可付匠人以察患；令牌、Cookie、密碼與鏈之問參，已自隱之。
+設存於 Lensing.db
+出診斷包未成：{0}

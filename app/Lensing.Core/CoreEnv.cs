@@ -12,16 +12,17 @@ public static class CoreEnv
     public static string Version { get; } =
         (Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0)).ToString(3);
     public static string VersionLabel => "v" + Version;
-    public static string AppDir => AppContext.BaseDirectory;
 
-    /// <summary>当前配置（GUI 启动时从 Lensing.ini 载入；CLI 需要时自行赋值）。</summary>
+    /// <summary>程序目录（数据库、配置备份与日志都在这里）；测试可改为临时目录。</summary>
+    public static string AppDir { get; set; } = AppContext.BaseDirectory;
+
+    /// <summary>当前配置（GUI 启动时从状态库载入；CLI 需要时自行赋值）。</summary>
     public static Settings Config { get; set; } = new();
 
-    /// <summary>日志接收者（GUI 写 app.log）；为空则丢弃。</summary>
-    public static Action<string>? LogSink { get; set; }
+    /// <summary>普通日志（core 类别）；只有 GUI 启动或 CLI diag 初始化过 AppLog 后才会落盘。</summary>
+    public static void Log(string message) => AppLog.Info("core", message);
 
-    public static void Log(string message)
-    {
-        try { LogSink?.Invoke(message); } catch { /* logging is best-effort */ }
-    }
+    /// <summary>带类别/级别的结构化日志。</summary>
+    public static void Log(string message, string category, string level = "info")
+        => AppLog.Write(level, category, message);
 }

@@ -1,0 +1,305 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Lensing.App;
+
+namespace Lensing.App;
+
+internal static class Program
+{
+    private static int _passed;
+
+    private static void Check(bool ok, string name, string detail = "")
+    {
+        if (!ok) throw new Exception("FAIL " + name + (detail.Length > 0 ? "  [" + detail + "]" : ""));
+        _passed++;
+        Console.WriteLine("PASS " + name + (detail.Length > 0 ? "  [" + detail + "]" : ""));
+    }
+
+    private static string NewDir(string tag)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "lensing-state-tests", tag + "-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static void UseDir(string dir)
+    {
+        CoreEnv.AppDir = dir;
+        AppLog.Init(dir);
+        CoreEnv.Config = new Settings();
+        AppLog.MaxBytes = 1_000_000;
+    }
+
+    private static int Main()
+    {
+        string root = NewDir("root");
+        try
+        {
+            FreshDb();
+            SettingsRoundTripAndSecret();
+            IniMigration();
+            TasksJsonMigration();
+            LegacyTasksMigration();
+            StructuredLogAndRotation();
+            DiagnosticsRedaction();
+            ConcurrentWriters();
+            Console.WriteLine("all " + _passed + " state checks passed");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+        finally
+        {
+            try { Directory.Delete(Path.Combine(Path.GetTempPath(), "lensing-state-tests"), true); } catch { }
+        }
+    }
+
+    private static void FreshDb()
+    {
+        string dir = NewDir("fresh");
+        UseDir(dir);
+        var s = Settings.Load();
+        Check(File.Exists(StateDb.DbPath), "fresh dir creates Lensing.db");
+        Check(StateDb.GetSchemaVersion() == StateDb.SchemaVersion, "schema version is 1");
+        Check(StateDb.GetMeta(StateDb.SettingsMigratedKey) == "none", "settings import marked none without ini");
+        Check(StateDb.GetMeta(StateDb.TasksMigratedKey) == null, "tasks marker waits for first Load");
+        Check(StateDb.IntegrityCheck() == "ok", "integrity_check ok");
+        Check(StateDb.JournalMode().Equals("wal", StringComparison.OrdinalIgnoreCase), "journal_mode is wal", StateDb.JournalMode());
+        Check(s.Threads == 8 && s.Port == 8765, "defaults intact");
+    }
+
+    private static void SettingsRoundTripAndSecret()
+    {
+        string dir = NewDir("settings");
+        UseDir(dir);
+        var s = Settings.Load();
+        s.Threads = 12;
+        s.Port = 9001;
+        s.ApiToken = "tok-secret-123";
+        s.Proxy = "http://alice:pw@127.0.0.1:7890";
+        s.Dir = Path.Combine(dir, "dl");
+        s.Lang = "en";
+        s.NetdiskCookies["baidu"] = "BDUSS=abc";
+        s.Save();
+
+        var raw = StateDb.LoadSettings();
+        Check(raw["apiToken"].StartsWith("dpapi:"), "apiToken stored as DPAPI ciphertext");
+        Check(!raw.Values.Any(v => v.Contains("tok-secret-123")), "plaintext token not in db");
+        Check(!raw["proxy"].Contains("pw@"), "proxy credentials encrypted");
+
+        // unknown keys written by other tools / future versions must survive a Save()
+        StateDb.SaveSettings(new Dictionary<string, string> { ["customCliKey"] = "keep-me" });
+        s.Threads = 13;
+        s.Save();
+        Check(StateDb.LoadSettings().TryGetValue("customCliKey", out var kept) && kept == "keep-me", "unknown settings key preserved");
+
+        var back = Settings.Load();
+        Check(back.Threads == 13 && back.Port == 9001 && back.Lang == "en", "roundtrip scalar settings");
+        Check(back.ApiToken == "tok-secret-123", "token decrypts after reload");
+        Check(back.NetdiskCookies.TryGetValue("baidu", out var ck) && ck == "BDUSS=abc", "netdisk cookie decrypts after reload");
+        Check(back.Proxy == "http://alice:pw@127.0.0.1:7890", "proxy decrypts after reload");
+        Check(StateDb.TableCounts()["settings"] >= 15, "settings table populated", StateDb.TableCounts()["settings"].ToString());
+    }
+
+    private static void IniMigration()
+    {
+        string dir = NewDir("ini");
+        UseDir(dir);
+        string iniPath = Settings.IniPath;
+        string cookieJson = JsonSerializer.Serialize(new Dictionary<string, string> { ["115"] = "UID=1; CID=2" });
+        string ini =
+            "dir=" + Path.Combine(dir, "out") + "\n" +
+            "threads=6\n" +
+            "port=9111\n" +
+            "apiToken=" + Secret.Protect("legacy-tok") + "\n" +
+            "netdiskCookies=" + Secret.Protect(cookieJson) + "\n" +
+            "someFutureKey=abc\n";
+        File.WriteAllText(iniPath, ini, new UTF8Encoding(false));
+        byte[] iniBefore = File.ReadAllBytes(iniPath);
+
+        var s = Settings.Load();
+        Check(s.Threads == 6 && s.Port == 9111, "ini imported on first load");
+        Check(s.ApiToken == "legacy-tok", "ini token decrypts");
+        Check(s.NetdiskCookies.TryGetValue("115", out var ck) && ck == "UID=1; CID=2", "ini netdisk cookies imported");
+        Check(StateDb.GetMeta(StateDb.SettingsMigratedKey) == "ini", "ini import marker set");
+        Check(File.ReadAllBytes(iniPath).SequenceEqual(iniBefore), "legacy ini left untouched as backup");
+        Check(StateDb.LoadSettings().TryGetValue("someFutureKey", out var fut) && fut == "abc", "unknown ini key imported");
+
+        s.Threads = 9;
+        s.Save();
+        var back = Settings.Load();
+        Check(back.Threads == 9 && back.Port == 9111, "saves go to db after migration");
+        Check(File.ReadAllBytes(iniPath).SequenceEqual(iniBefore), "saves no longer rewrite the legacy ini");
+    }
+
+    private static void TasksJsonMigration()
+    {
+        string dir = NewDir("tasksjson");
+        UseDir(dir);
+        _ = Settings.Load(); // initialise db
+        string legacyJson = JsonSerializer.Serialize(new[]
+        {
+            new Dictionary<string, object?>
+            {
+                ["Id"] = 3, ["Url"] = "https://example.com/a.bin?token=t", ["Name"] = "a.bin", ["Dir"] = dir,
+                ["CookieSecret"] = Secret.Protect("sid=1"), ["Threads"] = 6, ["ChunkKiB"] = 1024,
+                ["Mirrors"] = new[] { "https://mirror.example.com/a.bin" }, ["Posts"] = new[] { "archive" },
+                ["State"] = (int)TaskState.Running, ["Done"] = 512.0, ["Total"] = 2048.0,
+                ["OutputPath"] = Path.Combine(dir, "a.bin"), ["Message"] = "", ["Sha256"] = "", ["Seconds"] = 1.5
+            },
+            new Dictionary<string, object?>
+            {
+                ["Id"] = 4, ["Url"] = "https://example.com/b.iso", ["Name"] = "b.iso", ["Dir"] = dir,
+                ["Threads"] = 8, ["State"] = (int)TaskState.Done, ["Done"] = 100.0, ["Total"] = 100.0,
+                ["OutputPath"] = Path.Combine(dir, "b.iso"), ["Sha256"] = "abc123", ["Seconds"] = 2.0
+            }
+        }, new JsonSerializerOptions { WriteIndented = true });
+        string jsonPath = TaskStore.PathFile;
+        File.WriteAllText(jsonPath, legacyJson, new UTF8Encoding(false));
+
+        var list = TaskStore.Load();
+        Check(list.Count == 2, "tasks.json imported", list.Count.ToString());
+        Check(list[0].Id == 3 && list[0].Name == "a.bin" && list[0].Cookie == "sid=1", "task fields restored with secret");
+        Check(list[0].State == TaskState.Paused, "running task becomes paused (like before)");
+        Check(list[0].Mirrors.Count == 1 && list[0].Posts.Contains("archive"), "mirrors/posts restored");
+        Check(list[1].State == TaskState.Done && list[1].Sha256 == "abc123", "done task restored");
+        Check(StateDb.TableCounts()["tasks"] == 2, "two rows in tasks table");
+        Check(StateDb.GetMeta(StateDb.TasksMigratedKey) == "imported", "tasks import marker set");
+        Check(File.Exists(jsonPath), "legacy tasks json kept as backup");
+        Check(!File.Exists(jsonPath + ".tmp." + Environment.ProcessId), "no temp files left behind");
+
+        var rawData = StateDb.LoadTaskRows()[0].Data;
+        Check(!rawData.Contains("sid=1"), "task cookie stored encrypted in db");
+
+        // clearing the list must NOT resurrect the legacy json
+        TaskStore.Save(new List<TaskItem>());
+        Check(TaskStore.Load().Count == 0, "saved empty list stays empty (no re-import)");
+        Check(File.Exists(jsonPath), "legacy json still untouched after saves");
+    }
+
+    private static void LegacyTasksMigration()
+    {
+        string dir = NewDir("taskslegacy");
+        UseDir(dir);
+        _ = Settings.Load();
+        string legacy = "[task]\nurl=https://example.com/old.bin\noutput=" + Path.Combine(dir, "old.bin") +
+                        "\nstate=done\ndone=10\ntotal=10\nthreads=4\nchunk=512\n";
+        File.WriteAllText(Path.Combine(dir, "Lensing.tasks"), legacy, new UTF8Encoding(false));
+        var list = TaskStore.Load();
+        Check(list.Count == 1 && list[0].Url == "https://example.com/old.bin", "legacy Lensing.tasks imported");
+        Check(list[0].Name == "old.bin" && list[0].State == TaskState.Done && list[0].Threads == 4, "legacy fields mapped");
+        Check(StateDb.LoadTaskRows().Count == 1, "legacy row in sqlite");
+    }
+
+    private static void StructuredLogAndRotation()
+    {
+        string dir = NewDir("log");
+        UseDir(dir);
+        AppLog.MaxBytes = 250;
+        for (int i = 0; i < 12; i++) AppLog.Info("test", "line-" + i);
+        AppLog.Error("crash", "boom", new InvalidOperationException("bad state"));
+        string jsonPath = Path.Combine(dir, AppLog.JsonName);
+        string textPath = Path.Combine(dir, AppLog.TextName);
+        Check(File.Exists(jsonPath) && File.Exists(textPath), "log files written");
+        Check(File.Exists(jsonPath + ".1") && File.Exists(textPath + ".1"), "rotation keeps one .1 backup");
+        var lines = File.ReadAllLines(jsonPath);
+        Check(lines.Length > 0, "current jsonl has lines", lines.Length.ToString());
+        using (var doc = JsonDocument.Parse(lines[^1]))
+        {
+            var r = doc.RootElement;
+            Check(r.GetProperty("level").GetString() == "error", "last json line is the error");
+            Check(r.GetProperty("cat").GetString() == "crash" && r.GetProperty("msg").GetString() == "boom", "cat/msg present");
+            Check(r.TryGetProperty("ts", out _) && r.TryGetProperty("pid", out _), "ts/pid present");
+            Check(r.GetProperty("ex").GetString()!.Contains("InvalidOperationException"), "exception stack captured");
+        }
+        string text = File.ReadAllText(textPath);
+        Check(text.Contains("[error/crash] boom"), "text log has level/category tag");
+        Check(text.Contains(":: InvalidOperationException: bad state"), "text log has exception summary");
+    }
+
+    private static void DiagnosticsRedaction()
+    {
+        string dir = NewDir("diag");
+        UseDir(dir);
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var cfg = Settings.Load();
+        cfg.ApiToken = "SUPER_SECRET_TOKEN";
+        cfg.Proxy = "http://alice:pw123@127.0.0.1:7890";
+        cfg.NetdiskCookies["baidu"] = "BDUSS=SECRETCOOKIE";
+        cfg.Dir = Path.Combine(home, "Downloads");
+        CoreEnv.Config = cfg;
+        cfg.Save();
+        AppLog.Info("test", "hello diag");
+
+        TaskStore.Save(new List<TaskItem>
+        {
+            new()
+            {
+                Id = 7, Url = "https://example.com/path/file.bin?token=SECRETQUERY&x=1",
+                Name = "file.bin", Dir = cfg.Dir, Cookie = "session=SECRETCOOKIE2",
+                Password = "SECRETPASS", Threads = 8, State = TaskState.Done,
+                Done = 100, Total = 100, OutputPath = Path.Combine(cfg.Dir, "file.bin"),
+                Sha256 = "deadbeef", Seconds = 3
+            }
+        });
+
+        string zipPath = Path.Combine(dir, "diag.zip");
+        string returned = Diagnostics.Export(zipPath);
+        Check(returned == Path.GetFullPath(zipPath) && File.Exists(zipPath), "diagnostics zip exported");
+        using var zip = ZipFile.OpenRead(zipPath);
+        var names = zip.Entries.Select(e => e.FullName).ToArray();
+        foreach (string want in new[] { "README.txt", "info.json", "settings.json", "tasks.json", "db.json", "env.json", "log.jsonl", "app.log" })
+            Check(names.Contains(want), "zip contains " + want);
+        var content = new Dictionary<string, string>();
+        foreach (var e in zip.Entries)
+        {
+            using var sr = new StreamReader(e.Open(), Encoding.UTF8);
+            content[e.FullName] = sr.ReadToEnd();
+        }
+        string all = string.Join("\n", content.Values);
+        foreach (string secret in new[] { "SUPER_SECRET_TOKEN", "pw123", "SECRETCOOKIE", "SECRETQUERY", "SECRETCOOKIE2", "SECRETPASS" })
+            Check(!all.Contains(secret), "diagnostics hides " + secret);
+        if (home.Length > 0) Check(!all.Contains(home), "diagnostics hides user profile path");
+        Check(content["tasks.json"].Contains("https://example.com/path/file.bin?<redacted>"), "task url query redacted");
+        Check(content["tasks.json"].Contains("%USERPROFILE%"), "output path shortened to %USERPROFILE%");
+        Check(content["settings.json"].Contains("\"apiTokenSet\": true"), "settings json marks token presence");
+        Check(content["settings.json"].Contains("127.0.0.1:7890"), "proxy host kept without credentials");
+        Check(content["db.json"].Contains("\"integrity\": \"ok\""), "db integrity reported");
+        using (var doc = JsonDocument.Parse(content["env.json"]))
+            Check(doc.RootElement.TryGetProperty("ffmpegFound", out _), "env.json has checks");
+        using (var doc = JsonDocument.Parse(content["info.json"]))
+            Check(doc.RootElement.GetProperty("appVersion").GetString() == CoreEnv.Version, "info.json has app version");
+        Check(content["log.jsonl"].Contains("hello diag"), "recent structured log included");
+        Check(content["app.log"].Contains("hello diag"), "recent text log included");
+    }
+
+    private static void ConcurrentWriters()
+    {
+        string dir = NewDir("concurrent");
+        UseDir(dir);
+        _ = Settings.Load();
+        var errors = new List<string>();
+        Parallel.For(0, 16, i =>
+        {
+            try
+            {
+                StateDb.SaveSettings(new Dictionary<string, string> { ["k" + i] = "v" + i });
+                StateDb.SaveTaskRows(new[]
+                {
+                    new TaskRow { Id = i + 1, Pos = i, State = "Done", Name = "t" + i, Url = "https://e.com/" + i,
+                        Data = "{}", OutputPath = "", Sha256 = "", Message = "" }
+                });
+            }
+            catch (Exception ex)
+            {
+                lock (errors) errors.Add(ex.Message);
+            }
+        });
+        Check(errors.Count == 0, "parallel settings/task writers do not fail", string.Join("; ", errors).Substring(0, Math.Min(120, string.Join("; ", errors).Length)));
+        Check(StateDb.TableCounts()["settings"] >= 16, "all parallel settings keys stored");
+    }
+}

@@ -22,6 +22,7 @@ internal static class Program
         Out("  lensing grab <url> [--depth <n>] [--accept <ext,ext|*>] [--dir <path>]");
         Out("  lensing resolve <url> [--cookie <c>] [--password <p>] [--resolver <cmd>]");
         Out("  lensing serve [--port <n>] [--dir <path>] [download defaults]");
+        Out("  lensing diag [-o <file.zip>]   # export a sanitized diagnostics bundle");
         Out("  lensing \"https://host/img_[001-200].png\"   # wildcard batch");
         Out("");
         Out("  Site grabber: `lensing grab --help` for depth/rules/size filters.");
@@ -103,6 +104,8 @@ internal static class Program
         {
             if (args.Length >= 1 && args[0] == "grab")
                 return RunGrabAsync(args.Skip(1).ToArray()).GetAwaiter().GetResult();
+            if (args.Length >= 1 && args[0] == "diag")
+                return RunDiag(args.Skip(1).ToArray());
             return RunAsync(args).GetAwaiter().GetResult();
         }
         catch (Exception ex)
@@ -110,6 +113,43 @@ internal static class Program
             Err("[Lensing] ERROR: " + ex.Message);
             return 1;
         }
+    }
+
+    private static int RunDiag(string[] args)
+    {
+        string? output = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "-o":
+                case "--output":
+                    if (i + 1 >= args.Length)
+                    {
+                        Err("[Lensing] ERROR: missing value for " + args[i]);
+                        return 1;
+                    }
+                    output = args[++i];
+                    break;
+                case "-h":
+                case "--help":
+                    Out("Usage: lensing diag [-o <file.zip>]");
+                    Out("  Exports a sanitized diagnostics bundle: app/runtime info, redacted settings,");
+                    Out("  saved tasks, SQLite schema/integrity check, recent structured logs.");
+                    Out("  Default output: <Downloads>\\Lensing-diagnostics-<version>-<time>.zip");
+                    return 0;
+                default:
+                    Err("[Lensing] ERROR: unknown diag option: " + args[i]);
+                    return 1;
+            }
+        }
+        AppLog.Init(CoreEnv.AppDir);
+        // 让诊断包反映真实配置：顺带触发一次旧 ini / 任务文件的迁移（与 GUI 首次启动相同）。
+        try { CoreEnv.Config = Settings.Load(); } catch (Exception ex) { AppLog.Warn("diag", "settings: " + ex.Message, ex); }
+        try { _ = TaskStore.Load(); } catch (Exception ex) { AppLog.Warn("diag", "tasks: " + ex.Message, ex); }
+        string path = Diagnostics.Export(output);
+        Out("diagnostics: " + path + " (" + new FileInfo(path).Length + " bytes)");
+        return 0;
     }
 
     private static bool HasHttp(string u) =>

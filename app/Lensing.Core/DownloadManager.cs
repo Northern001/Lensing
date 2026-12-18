@@ -303,7 +303,7 @@ public sealed class DownloadManager
             }
             catch (Exception ex)
             {
-                CoreEnv.Log("cleanup: " + ex.Message);
+                AppLog.Warn("resolver", "cleanup: " + ex.Message, ex);
             }
             if (!ok) return;
             Ui(() =>
@@ -446,7 +446,7 @@ public sealed class DownloadManager
                 }
                 catch (Exception ex)
                 {
-                    CoreEnv.Log("re-resolve: " + ex.Message);
+                    AppLog.Warn("resolver", "re-resolve: " + ex.Message, ex);
                 }
                 if (match != null && !cts.IsCancellationRequested)
                 {
@@ -502,6 +502,7 @@ public sealed class DownloadManager
                     }
                     catch (Exception ex)
                     {
+                        AppLog.Warn("post", ex.Message, ex);
                         postMsg = "post failed: " + ex.Message;
                     }
                 }
@@ -578,6 +579,7 @@ public sealed class DownloadManager
         }
         catch (Exception ex)
         {
+            AppLog.Error("engine", ex.Message, ex);
             return new DownloadResult { Ok = false, ExitCode = 1, Error = ex.Message };
         }
     }
@@ -636,9 +638,9 @@ public sealed class DownloadManager
             {
                 TaskStore.Save(Tasks);
             }
-            catch
+            catch (Exception ex)
             {
-                // persistence is best-effort
+                AppLog.Error("storage", "tasks save: " + ex.Message, ex);
             }
         }
     }

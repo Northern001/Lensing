@@ -432,5 +432,14 @@ public static class Loc
         ["关闭"] = "Close",
         ["正在读取…"] = "Reading…",
         ["登录网盘"] = "Netdisk login",
+        // Data & diagnostics (1.6.0)
+        ["数据与诊断"] = "Data & diagnostics",
+        ["任务、设置与网盘登录态保存在程序目录的 Lensing.db（SQLite，WAL）；旧 Lensing.ini / Lensing.tasks.json 首次启动自动导入并原样保留。"] = "Tasks, settings and netdisk logins live in Lensing.db (SQLite, WAL) next to the app; legacy Lensing.ini / Lensing.tasks.json are imported on first start and kept untouched.",
+        ["导出诊断包"] = "Export diagnostics",
+        ["打包版本、脱敏设置、任务列表、数据库自检与最近日志；不含令牌、Cookie 与密码，分享前可自行检查。"] = "Packs version, redacted settings, task list, database check and recent logs; no tokens, cookies or passwords — review before sharing.",
+        ["诊断包已导出：{0}"] = "Diagnostics bundle exported: {0}",
+        ["可把它发给开发者排查问题；已自动隐藏令牌、Cookie、密码与链接查询参数。"] = "You can send it to the developer for troubleshooting; tokens, cookies, passwords and URL query strings are hidden automatically.",
+        ["设置保存在 Lensing.db"] = "Settings are saved in Lensing.db",
+        ["导出诊断包失败：{0}"] = "Failed to export diagnostics: {0}",
     };
 }

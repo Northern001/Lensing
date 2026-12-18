@@ -263,3 +263,11 @@ Più tardi
 Chiudi
 Lettura…
 Accesso cloud
+Dati e diagnostica
+Attività, impostazioni e accessi cloud sono salvati in Lensing.db (SQLite, WAL) nella cartella del programma; i vecchi Lensing.ini / Lensing.tasks.json vengono importati al primo avvio e lasciati intatti.
+Esporta pacchetto di diagnostica
+Raccoglie versione, impostazioni ripulite, elenco attività, controllo del database e log recenti; senza token, cookie o password: controlla prima di condividere.
+Pacchetto di diagnostica esportato: {0}
+Puoi inviarlo allo sviluppatore per cercare problemi; token, cookie, password e parametri di query dei link vengono nascosti automaticamente.
+Le impostazioni sono salvate in Lensing.db
+Esportazione del pacchetto di diagnostica non riuscita: {0}

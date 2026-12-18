@@ -19,6 +19,15 @@ public static class CoreEnv
     public static string AppDir => AppContext.BaseDirectory;
     public static Settings Config { get; } = new();
     public static void Log(string message) { }
+    public static void Log(string message, string category, string level = "info") { }
+}
+
+public static class AppLog
+{
+    public static void Info(string cat, string msg) { }
+    public static void Warn(string cat, string msg, Exception? ex = null) { }
+    public static void Error(string cat, string msg, Exception? ex = null) { }
+    public static void Write(string level, string cat, string msg, Exception? ex = null) { }
 }
 
 public static class Fmt

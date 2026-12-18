@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Windows;
@@ -279,6 +280,37 @@ public partial class SettingsWindow : Window
             ? _langCodes[_langSelected]
             : "auto";
         DialogResult = true;
+    }
+
+    private void Diag_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string path = Diagnostics.Export();
+            var dialog = new MessageDialog(
+                Loc.F("诊断包已导出：{0}", path) + "\n\n" +
+                Loc.T("可把它发给开发者排查问题；已自动隐藏令牌、Cookie、密码与链接查询参数。"),
+                "打开所在文件夹", "关闭", "\uE838") { Owner = this };
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"")
+                    {
+                        UseShellExecute = true
+                    });
+                }
+                catch
+                {
+                    // opening Explorer is optional
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("diag", "export failed: " + ex.Message, ex);
+            ShowError(Loc.F("导出诊断包失败：{0}", ex.Message));
+        }
     }
 
     private void ShowError(string message)

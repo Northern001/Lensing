@@ -263,3 +263,11 @@ Później
 Zamknij
 Wczytywanie…
 Logowanie do chmury
+Dane i diagnostyka
+Zadania, ustawienia i logowania do chmury są przechowywane w Lensing.db (SQLite, WAL) w folderze programu; stare Lensing.ini / Lensing.tasks.json są importowane przy pierwszym uruchomieniu i pozostają nietknięte.
+Eksportuj pakiet diagnostyczny
+Zawiera wersję, oczyszczone ustawienia, listę zadań, sprawdzenie bazy i ostatnie logi; bez tokenów, cookies i haseł — sprawdź przed udostępnieniem.
+Wyeksportowano pakiet diagnostyczny: {0}
+Możesz wysłać go deweloperowi, aby znaleźć problem; tokeny, cookies, hasła i parametry zapytań linków są ukrywane automatycznie.
+Ustawienia są zapisywane w Lensing.db
+Nie udało się wyeksportować pakietu diagnostycznego: {0}

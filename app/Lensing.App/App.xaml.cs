@@ -28,7 +28,7 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        CoreEnv.LogSink = Log;
+        AppLog.Init(CoreEnv.AppDir);
         // 1.1.3 的软件渲染是压缩单文件白屏的兜底，但滚动会明显发涩。
         // 现在安装包本身已是未压缩单文件，默认恢复硬件渲染（WPF 会自动退回
         // Tier 0）；个别机器遇到白屏可设 LENSING_SOFTWARE_RENDER=1 强制软件渲染。
@@ -44,14 +44,16 @@ public partial class App : System.Windows.Application
 
         DispatcherUnhandledException += (_, ex) =>
         {
-            Log("dispatcher: " + ex.Exception);
+            AppLog.Error("crash", "dispatcher: " + ex.Exception.Message, ex.Exception);
             MessageBox.Show(ex.Exception.Message, "Lensing", MessageBoxButton.OK, MessageBoxImage.Error);
             ex.Handled = true;
         };
-        AppDomain.CurrentDomain.UnhandledException += (_, ex) => Log("domain: " + ex.ExceptionObject);
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+            AppLog.Error("crash", "domain: " + ex.ExceptionObject,
+                ex.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, ex) =>
         {
-            Log("task: " + ex.Exception);
+            AppLog.Error("crash", "task: " + ex.Exception.Message, ex.Exception);
             ex.SetObserved();
         };
 
@@ -165,18 +167,7 @@ public partial class App : System.Windows.Application
         }
     }
 
-    public static void Log(string message)
-    {
-        try
-        {
-            File.AppendAllText(Path.Combine(AppDir, "app.log"),
-                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + Environment.NewLine);
-        }
-        catch
-        {
-            // logging is best-effort
-        }
-    }
+    public static void Log(string message) => AppLog.Info("app", message);
 
     protected override void OnExit(ExitEventArgs e)
     {

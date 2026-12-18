@@ -15,8 +15,9 @@ Lensing 是 Windows x64 的下载管理器：C# / .NET 10（WPF 桌面端 + `Len
 dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:DebugType=None -o dist/cli-<version>
 Copy-Item dist/cli-<version>/lensing.exe lensing.exe   # 测试与打包用根目录的 lensing.exe
-py tests/run_tests.py                                  # 54 个端到端用例（C# CLI）
+py tests/run_tests.py                                  # 55 个端到端用例（C# CLI）
 dotnet run --project tests/engine -c Release           # 桌面端引擎与本地 API（22 项，Windows / Linux 均可）
+dotnet run --project tests/state -c Release            # 状态库/日志/诊断（75 项检查，Windows：DPAPI）
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:DebugType=None -o dist/app-<version>
 py scripts/build_portable.py
@@ -32,7 +33,9 @@ py tests/smoke_gui.py dist/app-<version>/lensing-gui.exe [dist/Lensing-<version>
 - 内核在 `app/Lensing.Core`（不引用 WPF），桌面端 `app/Lensing.App` 与命令行 `app/Lensing.Cli` 共用；不要把界面类型塞回内核。
 - 网络请求走 `SocketsHttpHandler`（HTTP/HTTPS/SOCKS5）或系统 `curl.exe`（FTP/FTPS）；界面不直接发网络请求。
 - 用户可见字符串走 `Loc`（`app/Lensing.Core/Loc.cs` 与 XAML）；改文案后运行 `py scripts/gen_loc.py`，并用 `check_loc_cs.py` / `check_loc_xaml.py` 核对。
-- 持久化必须原子：配置/任务写入用临时文件 + 替换；跨进程同名输出由 `%TEMP%\Lensing-locks` 占位锁保护。
+- 状态保存在程序目录的 SQLite 库 `Lensing.db`（`StateDb.cs`：settings/tasks/meta 三张表，`PRAGMA user_version` 做 schema 迁移；旧 `Lensing.ini`/`Lensing.tasks.json` 只在首次导入且保留原文件）；凭据值加密后再入库。不要绕过 `StateDb` 直接写库。
+- 日志走 `AppLog`（`app.log` + `Lensing.log.jsonl`，按类别/级别记录，异常带堆栈）；新功能的失败路径请 `AppLog.Warn/Error("类别", …)`，别静默 `catch {}`。诊断包在 `Diagnostics.cs`，新增字段注意脱敏。
+- 跨进程同名输出由 `%TEMP%\Lensing-locks` 占位锁保护。
 - 凭据不写明文：令牌/代理/网盘登录态用 `Secret`（DPAPI）封装。
 - 改动内核签名后，`tests/engine`（直接编译 Core 源文件 + Stubs）可能也要同步。
 

@@ -275,5 +275,13 @@ internal static partial class LocTables
         ["关闭"] = "Fermer",
         ["正在读取…"] = "Lecture…",
         ["登录网盘"] = "Connexion cloud",
+        ["数据与诊断"] = "Données et diagnostics",
+        ["任务、设置与网盘登录态保存在程序目录的 Lensing.db（SQLite，WAL）；旧 Lensing.ini / Lensing.tasks.json 首次启动自动导入并原样保留。"] = "Tâches, réglages et connexions cloud sont enregistrés dans Lensing.db (SQLite, WAL) dans le dossier du programme ; les anciens Lensing.ini / Lensing.tasks.json sont importés au premier démarrage et conservés tels quels.",
+        ["导出诊断包"] = "Exporter le pack de diagnostic",
+        ["打包版本、脱敏设置、任务列表、数据库自检与最近日志；不含令牌、Cookie 与密码，分享前可自行检查。"] = "Regroupe la version, les réglages expurgés, la liste des tâches, le contrôle de la base et les journaux récents ; sans jetons, cookies ni mots de passe — à relire avant de partager.",
+        ["诊断包已导出：{0}"] = "Pack de diagnostic exporté : {0}",
+        ["可把它发给开发者排查问题；已自动隐藏令牌、Cookie、密码与链接查询参数。"] = "Vous pouvez l'envoyer au développeur pour rechercher un problème ; jetons, cookies, mots de passe et paramètres d'URL sont masqués automatiquement.",
+        ["设置保存在 Lensing.db"] = "Les réglages sont enregistrés dans Lensing.db",
+        ["导出诊断包失败：{0}"] = "Échec de l'export du pack de diagnostic : {0}",
     };
 }

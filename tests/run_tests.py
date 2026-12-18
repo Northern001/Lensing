@@ -967,6 +967,64 @@ def test_update_check():
         check("已是最新版本" in r.stdout, r.stdout)
 
 
+def test_diag_cli():
+    import sqlite3
+    work = os.path.join(WORK, "diag")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    exe = os.path.join(work, "lensing.exe")
+    shutil.copy2(EXE, exe)
+    ini = os.path.join(work, "Lensing.ini")
+    with open(ini, "w", encoding="utf-8") as f:
+        f.write("threads=5\nport=9222\napiToken=dpapi:not-a-real-token\nlang=en\ncustomKey=keep\n")
+    ini_bytes = open(ini, "rb").read()
+    env = os.environ.copy()
+    env["LENSING_DIAG_DIR"] = work
+
+    r = subprocess.run([exe, "diag"], cwd=work, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", env=env, timeout=120)
+    check(r.returncode == 0, "diag exit 0: %s %s" % (r.stdout, r.stderr))
+    out = r.stdout.strip()
+    check(out.startswith("diagnostics: ") and out.endswith(")"), out)
+    zip_path = out[len("diagnostics: "):].rsplit(" (", 1)[0]
+    check(os.path.basename(zip_path).startswith("Lensing-diagnostics-" + VERSION + "-"), zip_path)
+    check(os.path.isfile(zip_path), "diagnostics zip exists: " + zip_path)
+
+    db = os.path.join(work, "Lensing.db")
+    check(os.path.isfile(db), "Lensing.db created next to the exe")
+    check(open(ini, "rb").read() == ini_bytes, "legacy ini left untouched as backup")
+    con = sqlite3.connect(db)
+    try:
+        check(con.execute("PRAGMA user_version").fetchone()[0] == 1, "user_version is 1")
+        rows = dict(con.execute("SELECT key, value FROM settings").fetchall())
+        check(rows.get("threads") == "5" and rows.get("port") == "9222", "ini imported into settings table")
+        check(rows.get("customKey") == "keep", "unknown ini key imported")
+        check(con.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "integrity_check ok")
+        meta = dict(con.execute("SELECT key, value FROM meta").fetchall())
+        check(meta.get("migrated.settings") == "ini", "settings migration marker recorded")
+    finally:
+        con.close()
+
+    with zipfile.ZipFile(zip_path) as z:
+        names = set(z.namelist())
+        for want in ("README.txt", "info.json", "settings.json", "tasks.json", "db.json", "env.json", "log.jsonl", "app.log"):
+            check(want in names, "zip has " + want)
+        blob = b"".join(z.read(n) for n in names).decode("utf-8", "replace")
+        check("not-a-real-token" not in blob, "token ciphertext excluded from diagnostics")
+        check('"threads": 5' in z.read("settings.json").decode("utf-8"), "settings snapshot has threads")
+        check(json.loads(z.read("db.json").decode("utf-8")).get("integrity") == "ok", "db.json reports integrity ok")
+        log_lines = [ln for ln in z.read("log.jsonl").decode("utf-8").splitlines() if ln.strip()]
+        check(all("ts" in json.loads(ln) for ln in log_lines), "structured log lines are valid json")
+
+    out2 = os.path.join(work, "sub", "diag2.zip")
+    r2 = subprocess.run([exe, "diag", "-o", out2], cwd=work, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", env=env, timeout=120)
+    check(r2.returncode == 0 and os.path.isfile(out2), "diag -o writes to the given path: " + r2.stdout + r2.stderr)
+    r3 = subprocess.run([exe, "diag", "--bogus"], cwd=work, capture_output=True, text=True,
+                        encoding="utf-8", errors="replace", env=env, timeout=60)
+    check(r3.returncode == 1, "diag rejects unknown options")
+
+
 def test_etag_change_rejected():
     name = "etag.bin"
     make_file(name, 4 << 20, 31)
@@ -1955,6 +2013,7 @@ TESTS = [
     ("API: reject 2-byte fake video", test_api_pair_rejects_tiny_video),
     ("API: pair fallback without ffmpeg", test_api_merge_without_ffmpeg),
     ("CLI update check (fake release)", test_update_check),
+    ("diag: SQLite migration + bundle", test_diag_cli),
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),

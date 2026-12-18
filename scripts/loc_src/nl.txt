@@ -263,3 +263,11 @@ Later
 Sluiten
 Lezen…
 Cloud-login
+Gegevens & diagnostiek
+Taken, instellingen en cloud-logins staan in Lensing.db (SQLite, WAL) in de programmamap; oude Lensing.ini / Lensing.tasks.json worden bij de eerste start automatisch geïmporteerd en blijven ongewijzigd.
+Diagnostiekbundel exporteren
+Bundelt versie, geschoonde instellingen, takenlijst, databasecontrole en recente logs; geen tokens, cookies of wachtwoorden — controleer vóór delen.
+Diagnostiekbundel geëxporteerd: {0}
+Je kunt het naar de ontwikkelaar sturen om problemen op te sporen; tokens, cookies, wachtwoorden en queryparameters van links worden automatisch verborgen.
+Instellingen worden opgeslagen in Lensing.db
+Diagnostiekbundel exporteren mislukt: {0}

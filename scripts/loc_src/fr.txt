@@ -263,3 +263,11 @@ Plus tard
 Fermer
 Lecture…
 Connexion cloud
+Données et diagnostics
+Tâches, réglages et connexions cloud sont enregistrés dans Lensing.db (SQLite, WAL) dans le dossier du programme ; les anciens Lensing.ini / Lensing.tasks.json sont importés au premier démarrage et conservés tels quels.
+Exporter le pack de diagnostic
+Regroupe la version, les réglages expurgés, la liste des tâches, le contrôle de la base et les journaux récents ; sans jetons, cookies ni mots de passe — à relire avant de partager.
+Pack de diagnostic exporté : {0}
+Vous pouvez l'envoyer au développeur pour rechercher un problème ; jetons, cookies, mots de passe et paramètres d'URL sont masqués automatiquement.
+Les réglages sont enregistrés dans Lensing.db
+Échec de l'export du pack de diagnostic : {0}
