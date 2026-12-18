@@ -2,6 +2,19 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.3.2] - 2026-12-17
+
+**发布流程入库：版本号单点更新 + tag 触发的 CI 自动 Release；桌面端与 CLI 行为不变。**
+
+### Changed — 发布工程
+
+- 新增 `scripts/bump_version.py`：一条命令把 `VERSION` 同步到 `Lensing.App.csproj`、扩展 `manifest.json`、`README.md` 的当前版本与下载文件名，并重签 `installer/ext/Lensing.crx`（需要仓库外私钥）；`CHANGELOG.md` 缺对应节时直接拒绝。
+- 新增 `scripts/build_release_notes.py`：从 `CHANGELOG.md` 对应节 + `dist/` 构建产物生成 Release 说明（下载列表、文件大小、SHA-256 表），CI 发布前自动运行。
+- 新增 `scripts/release_tag.py`（经 API 建 annotated tag `vX.Y.Z`，校验远端 VERSION 与本地一致；`--wait` 跟踪 tag 工作流）与 `scripts/push_api.py`（`git push` 不通时经 Git Data API 推送工作区改动的兜底）。
+- `.github/workflows/build.yml`：`push` 触发器新增 `tags: ["v*"]`；tag 运行先校验 `v<VERSION>` 与 tag 一致，构建/测试完成后自动 `gh release create` 上传 4 个资产、正文取生成的 Release 说明（job 权限 `contents: write`）。
+- 新增 `docs/releasing.md` 发布手册（bump → 构建测试 → 提交推送 → tag → 自动 Release → 收尾），README 版本策略处加链接。
+- 浏览器扩展 1.3.2（仅版本对齐，逻辑同 1.3.1）；CRX 重签。
+
 ## [1.3.1] - 2026-12-17
 
 **界面修复：网盘文件窗口的状态栏不再截断长提示；网盘登录相关的错误提示改为当前界面的操作路径。**
