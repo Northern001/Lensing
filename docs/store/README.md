@@ -11,25 +11,27 @@
 
 ## 商店信息（可直接复制）
 
-**名称**：Lensing 下载助手
+**名称**：Lensing 下载接管（取自程序包清单 `manifest.json` 的 `name`，商店展示名随包更新）
 
 **简短描述（≤132 字符）**：
 > 把网页下载与媒体交给本机 Lensing 多连接下载器：接管下载、嗅探网页媒体、音视频合并。
 
-**详细描述**：
+**详细描述**（2026-12-19 已用于 1.7.0 商店更新提交；英文(美国) Store 一览实际填写的版本）：
 
 ```text
-Lensing 下载助手是桌面下载器 Lensing 的浏览器桥接扩展，需要先在本机运行 Lensing（Windows x64 / win64）。
+Lensing 下载接管是桌面下载器 Lensing 的浏览器桥接扩展，需要先在本机运行 Lensing（Windows x64，GitHub Releases 提供安装包与免安装包）。
 
 功能：
-• 接管浏览器下载：浏览器新建的 http(s) 下载自动转交给本机 Lensing，多连接分段加速。
-• 网页媒体嗅探：列出当前页面实际请求的 m3u8 / mp4 / m4s / webm / flv 地址。
-• 音视频合并：视频、音频分轨的页面可自动配对，交给本机 ffmpeg 合并为一个文件。
-• 画质选择：显示 4K / 1080P / 480P 等实际画质，优先最高分辨率（取决于站点账号权限）。
-• 任务可见：工具栏角标、弹窗与桌面 GUI 同步显示进度，可取消/查看。
+• 接管浏览器下载：浏览器新建的 http(s) 下载自动转交给本机 Lensing，多连接分段加速；桌面程序未运行时自动拉起或提示。
+• 网页媒体嗅探：列出当前页面实际请求的 m3u8 / mp4 / m4s / webm / flv 等媒体地址，分离的音视频轨可自动配对，交给本机 ffmpeg 合并为一个文件；显示 4K / 1080P / 480P 等实际画质并优先选择高分辨率。
+• 悬浮下载按钮：在网页视频角上显示「Lensing」悬浮按钮，一键把当前页最佳媒体交给 Lensing；YouTube / X 等提取站点交给本机 yt-dlp 合并音视频。
+• 页面链接批量：列出当前页全部 http(s) 链接，文件类默认勾选，批量提交下载。
+• 登录态转发：提交下载时把目标站点的 Cookie（含 HttpOnly 登录态）交给本机 Lensing，用于下载需要登录的私有文件；登录态只发往本机 127.0.0.1，不保存到其它地方。
+• 任务可见：工具栏角标、弹窗与桌面界面同步显示进度，可暂停 / 继续 / 取消 / 查看。
 
 隐私：
-扩展只与本机 127.0.0.1 的 Lensing API 通信；嗅探到的 URL 与请求头仅保存在扩展内存并发送给本机，不向任何外部服务器发送数据。
+扩展只与本机 127.0.0.1 的 Lensing 本地 API（以及本机安装的 Lensing 桌面程序）通信；嗅探到的 URL、请求头与 Cookie 仅保存在扩展内存并发送给本机，不向任何外部服务器发送数据，也不出售或共享用户数据。
+隐私政策：https://github.com/Northern001/Lensing/blob/main/docs/store/privacy.md
 ```
 
 **分类**：生产力 / 工具
@@ -52,6 +54,11 @@ Lensing 下载助手是桌面下载器 Lensing 的浏览器桥接扩展，需要
 
 **远程代码**：无。所有 JS 随扩展打包，不使用 `eval`、远程脚本或 `@require`。
 **单一用途**：作为本机 Lensing 下载器的浏览器桥接（接管下载 + 媒体嗅探 + 任务展示）。
+
+## 商店状态
+
+- 2026-12-19：旧提交 **0.8.1（TurboGet 下载接管）已通过审核并上架 Live**：https://microsoftedge.microsoft.com/addons/detail/lagknhobkbcgegjngbnlfaffckppciab （Store ID `0RDCKF9TQC76`，CRX ID `lagknohbkbcgegjngbnlfaffckppciab`）。
+- 2026-12-19：已提交 **1.7.0 更新审核中**（预计 7 个工作日）：包 `dist/Lensing-extension-1.7.0.zip`（44,767 B，sha256 `5a26a3fd…`；CI Release 附件 44,559 B），清单名变为「Lensing 下载接管」，更新网站/支持链接、Store 一览说明与 nativeMessaging/cookies 权限理由，认证说明 1,687 字符（见 `docs/releasing.md` 与项目记忆）。审核通过前商店 Live 仍是 0.8.1。
 
 ## 提交流程
 
