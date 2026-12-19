@@ -33,6 +33,7 @@ def main():
     body = (rest[:nxt.start()] if nxt else rest).strip()
 
     setup = DIST / ("Lensing-%s-setup.exe" % ver)
+    lite = DIST / ("Lensing-%s-setup-lite.exe" % ver)
     portable = DIST / ("Lensing-%s-win64.zip" % ver)
     extzip = DIST / ("Lensing-extension-%s.zip" % ext)
     sums = DIST / "SHA256SUMS.txt"
@@ -43,6 +44,8 @@ def main():
     lines = ["# Lensing %s" % ver, "", body, "", "## 下载", ""]
     if setup.is_file():
         lines.append("- `%s`（%s B；Inno Setup 每用户安装，升级保留设置/任务/登录库/解析器）" % (setup.name, format(setup.stat().st_size, ",")))
+    if lite.is_file():
+        lines.append("- `%s`（%s B；精简版安装包，需 .NET 10 Desktop Runtime，缺运行时会提示打开官方下载页）" % (lite.name, format(lite.stat().st_size, ",")))
     if portable.is_file():
         lines.append("- `%s`（%s B，便携）" % (portable.name, format(portable.stat().st_size, ",")))
     if extzip.is_file():

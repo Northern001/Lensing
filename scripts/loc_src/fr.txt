@@ -79,7 +79,7 @@ Le lien {0} n'est pas en http/https (le moteur managé 1.1 ne prend pas en charg
 Lien trop long : n° {0}.
 Choisissez un dossier de destination.
 Dossier de destination inutilisable : {0}
-Le nombre de connexions doit être compris entre 1 et 32.
+Le nombre de connexions doit être compris entre 1 et 64.
 L'URL miroir doit être en http/https : {0}
 L'extracteur externe ne traite qu'un seul lien à la fois.
 L'analyse cloud ne traite qu'un seul lien de partage à la fois.
@@ -97,7 +97,7 @@ Impossible d'obtenir l'URL directe ({0}) : {1}
 Téléchargements, connexions et API locale ; les modifications s'appliquent immédiatement.
 Téléchargements
 Dossier de destination par défaut
-Connexions par tâche (1–32)
+Connexions par tâche (1–64)
 Téléchargements simultanés (1–8)
 Limite par tâche (Kio/s, 0 = illimitée)
 Connexions
@@ -121,7 +121,7 @@ Afficher une notification en fin de téléchargement
 Les paramètres sont enregistrés dans Lensing.ini
 Enregistrer
 Le dossier de destination ne peut pas être vide.
-Le nombre de connexions par tâche doit être compris entre 1 et 32.
+Le nombre de connexions par tâche doit être compris entre 1 et 64.
 Le nombre de téléchargements simultanés doit être compris entre 1 et 8.
 La limite doit être 0 ou un entier positif (Kio/s).
 Le port de l'API doit être compris entre 1 et 65535.
@@ -271,3 +271,29 @@ Pack de diagnostic exporté : {0}
 Vous pouvez l'envoyer au développeur pour rechercher un problème ; jetons, cookies, mots de passe et paramètres d'URL sont masqués automatiquement.
 Les réglages sont enregistrés dans Lensing.db
 Échec de l'export du pack de diagnostic : {0}
+Catégorisation automatique
+Déplacer automatiquement les téléchargements terminés dans des sous-dossiers selon le type ou le site source
+Règles de catégorie (une par ligne : Dossier : règle1, règle2…)
+Les règles peuvent être des extensions (ex. mp4, zip) ou des domaines de site (ex. example.com, *.example.com, sous-domaines inclus) ; la première correspondance de haut en bas l'emporte, les fichiers sans correspondance restent dans le dossier de téléchargement. Laisser vide pour les règles intégrées : Video / Audio / Programs / Archives / Documents / Images.
+La ligne de règle de catégorie {0} est mal formée (attendu : Dossier : règle1, règle2).
+Le nom de dossier de la ligne de règle de catégorie {0} n'est pas utilisable.
+Convertir automatiquement les fichiers média en MP4 à la fin du téléchargement (HLS / DASH, etc. ; ffmpeg requis)
+Ne s'applique que si ffmpeg est disponible (PATH ou dossier du programme) ; change de conteneur sans réencodage, en cas d'échec le fichier d'origine est conservé avec une note dans la tâche.
+Convertir les fichiers média en MP4 à la fin du téléchargement (HLS / DASH, etc., ffmpeg requis)
+Vérification de yt-dlp…
+yt-dlp {0} trouvé ({1})
+yt-dlp introuvable : cliquez sur le bouton à droite pour télécharger le yt-dlp.exe officiel dans le dossier du programme (sans Python).
+Installer yt-dlp
+Mettre à jour yt-dlp
+Téléchargement de yt-dlp…
+yt-dlp est prêt : {0}
+Échec de l'installation : {0}
+Aucun extracteur externe disponible : cliquez sur Installer yt-dlp dans Paramètres → Connexion (ou exécutez py -m pip install -U yt-dlp) et laissez la commande d'extracteur vide.
+Un seul lien de dépôt de modèles peut être traité à la fois.
+Le dépôt de modèles ne contient aucun fichier.
+Démarrage planifié (facultatif)
+2026-12-20 09:00 (vide = démarrer maintenant)
+Répéter toutes les (minutes, 0 = pas de répétition)
+Format de l'heure de démarrage planifiée incorrect (ex. : 2026-12-20 09:00).
+L'heure de démarrage planifiée doit être dans le futur.
+Intervalle de répétition incorrect (minutes, 0 = pas de répétition).

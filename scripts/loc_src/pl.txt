@@ -79,7 +79,7 @@ Link {0} nie jest http/https (silnik zarządzany 1.1 nie obsługuje FTP).
 Link jest zbyt długi: nr {0}.
 Wybierz folder docelowy.
 Folder docelowy jest niedostępny: {0}
-Liczba połączeń musi mieścić się w zakresie od 1 do 32.
+Liczba połączeń musi mieścić się w zakresie od 1 do 64.
 Adres mirror musi być http/https: {0}
 Zewnętrzny ekstraktor obsługuje tylko jeden link naraz.
 Analiza chmury obsługuje tylko jeden link udostępniania naraz.
@@ -97,7 +97,7 @@ Nie udało się pobrać bezpośredniego adresu URL ({0}): {1}
 Pobieranie, połączenia i lokalne API; zmiany są stosowane natychmiast.
 Pobieranie
 Domyślny folder docelowy
-Połączenia na zadanie (1–32)
+Połączenia na zadanie (1–64)
 Jednoczesne pobierania (1–8)
 Limit na zadanie (KiB/s, 0 = bez limitu)
 Połączenia
@@ -121,7 +121,7 @@ Pokazuj powiadomienie po ukończeniu pobierania
 Ustawienia są zapisywane w Lensing.ini
 Zapisz
 Folder docelowy nie może być pusty.
-Liczba połączeń na zadanie musi mieścić się w zakresie od 1 do 32.
+Liczba połączeń na zadanie musi mieścić się w zakresie od 1 do 64.
 Liczba jednoczesnych pobrań musi mieścić się w zakresie od 1 do 8.
 Limit musi wynosić 0 lub być dodatnią liczbą całkowitą (KiB/s).
 Port API musi mieścić się w zakresie od 1 do 65535.
@@ -271,3 +271,29 @@ Wyeksportowano pakiet diagnostyczny: {0}
 Możesz wysłać go deweloperowi, aby znaleźć problem; tokeny, cookies, hasła i parametry zapytań linków są ukrywane automatycznie.
 Ustawienia są zapisywane w Lensing.db
 Nie udało się wyeksportować pakietu diagnostycznego: {0}
+Automatyczne kategoryzowanie
+Automatycznie przenoś ukończone pobierania do podfolderów według typu lub witryny źródłowej
+Reguły kategorii (jedna w wierszu: Folder: reguła1, reguła2…)
+Reguły to rozszerzenia plików (np. mp4, zip) lub domeny witryn (np. example.com, *.example.com, wraz z subdomenami); stosowana jest pierwsza pasująca reguła od góry, a niepasujące pliki zostają w folderze pobierania. Puste pole oznacza reguły wbudowane: Video / Audio / Programs / Archives / Documents / Images.
+Wiersz reguły kategorii {0} ma nieprawidłowy format (oczekiwano: Folder: reguła1, reguła2).
+Nazwa folderu w wierszu reguły kategorii {0} jest nieprawidłowa.
+Automatycznie konwertuj pliki multimedialne do MP4 po zakończeniu pobierania (HLS / DASH itp.; wymaga ffmpeg)
+Działa tylko, gdy dostępny jest ffmpeg (PATH lub folder programu); zmienia kontener bez ponownego kodowania, a przy niepowodzeniu zachowuje oryginalny plik i dopisuje uwagę do zadania.
+Konwertuj pliki multimedialne do MP4 po zakończeniu pobierania (HLS / DASH itp., wymaga ffmpeg)
+Sprawdzanie yt-dlp…
+Znaleziono yt-dlp {0} ({1})
+Nie znaleziono yt-dlp: kliknij przycisk po prawej, aby pobrać oficjalny yt-dlp.exe do folderu programu (Python nie jest potrzebny).
+Zainstaluj yt-dlp
+Zaktualizuj yt-dlp
+Pobieranie yt-dlp…
+yt-dlp gotowy: {0}
+Instalacja nie powiodła się: {0}
+Brak dostępnego zewnętrznego ekstraktora: kliknij Zainstaluj yt-dlp w Ustawienia → Połączenie (lub uruchom py -m pip install -U yt-dlp) i pozostaw pole polecenia ekstraktora puste.
+Naraz można przetworzyć tylko jeden link repozytorium modeli.
+Repozytorium modeli nie zawiera plików.
+Zaplanuj start (opcjonalnie)
+2026-12-20 09:00 (puste = start teraz)
+Powtarzaj co (minuty, 0 = nie powtarzaj)
+Nieprawidłowy format zaplanowanej godziny startu (np. 2026-12-20 09:00).
+Zaplanowana godzina startu musi być w przyszłości.
+Nieprawidłowy interwał powtarzania (minuty, 0 = brak powtarzania).

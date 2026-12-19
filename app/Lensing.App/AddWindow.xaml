@@ -141,6 +141,9 @@
                     </StackPanel>
                 </Grid>
 
+                <CheckBox x:Name="FinalizeCheck" Content="下载完成后把媒体文件转为 MP4（HLS / DASH 等，需要 ffmpeg）"
+                          Foreground="#2B2B2B" FontSize="12" Margin="0,14,0,0" />
+
                 <ToggleButton x:Name="AdvToggle" Style="{StaticResource AdvancedHeaderStyle}"
                               Margin="0,18,0,0" Checked="AdvToggle_Changed" Unchecked="AdvToggle_Changed" />
                 <Border x:Name="AdvClip" Height="0" ClipToBounds="True">
@@ -164,6 +167,22 @@
                                     PlaceholderText="分流失效时自动尝试其他源" />
                         <CheckBox x:Name="ForceCheck" Content="覆盖同名文件（默认自动改名，不覆盖）"
                                   Foreground="#2B2B2B" FontSize="12" Margin="0,14,0,0" />
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="170" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="计划开始（可选）" Style="{StaticResource Label}" />
+                                <ui:TextBox x:Name="StartAtBox" Height="34" FontSize="12"
+                                            PlaceholderText="2026-12-20 09:00（留空立即开始）" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="重复间隔（分钟，0=不重复）" Style="{StaticResource Label}" />
+                                <ui:TextBox x:Name="RepeatBox" Height="34" FontSize="12" />
+                            </StackPanel>
+                        </Grid>
                         <TextBlock Text="所有内容只在本机使用。" Style="{StaticResource Hint}" />
                     </StackPanel>
                 </Border>

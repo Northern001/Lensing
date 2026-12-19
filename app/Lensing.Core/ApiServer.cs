@@ -377,11 +377,10 @@ public sealed class ApiServer : IDisposable
                 return (400, Error("invalid url"));
             string cookie = SanitizeHeaderValue(GetParam(q, "cookie"));
             string password = SanitizeHeaderValue(GetParam(q, "password"));
-            string command = Extractor.Command();
-            if (command.Length == 0)
-                return (200, Error("extractor not configured: install yt-dlp or set 'extractor' in Lensing.ini"));
+            if (!Extractor.IsAvailable)
+                return (200, Error("extractor not configured: click Install yt-dlp in Settings (or set 'extractor' in the config)"));
             using var extractCts = new CancellationTokenSource(TimeSpan.FromSeconds(125));
-            var extracted = await Resolver.RunAsync(url, cookie, password, command, extractCts.Token, true);
+            var extracted = await Extractor.RunAsync(url, cookie, password, extractCts.Token, true);
             if (!extracted.Handled)
             {
                 if (extracted.Error.Length > 0) return (200, Error(extracted.Error));
@@ -460,10 +459,31 @@ public sealed class ApiServer : IDisposable
 
             int threads = cfg.Threads;
             if (int.TryParse(GetParam(q, "threads"), out var th))
-                threads = Math.Clamp(th, 1, 32);
+                threads = Math.Clamp(th, DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
             int chunk = 0;
             if (int.TryParse(GetParam(q, "chunk"), out var ck))
                 chunk = Math.Clamp(ck, 0, 65536);
+            DateTime? startAt = null;
+            string startRaw = GetParam(q, "start_at").Trim();
+            if (startRaw.Length > 0)
+            {
+                if (long.TryParse(startRaw, out long unixTs) && unixTs > 0)
+                    startAt = DateTimeOffset.FromUnixTimeSeconds(unixTs).LocalDateTime;
+                else if (DateTime.TryParse(startRaw, System.Globalization.CultureInfo.InvariantCulture,
+                             System.Globalization.DateTimeStyles.AssumeLocal, out var parsedStart))
+                    startAt = parsedStart;
+                else
+                    return (400, Error("invalid start_at"));
+            }
+            double repeatMinutes = 0;
+            string repeatRaw = GetParam(q, "repeat").Trim();
+            if (repeatRaw.Length > 0)
+            {
+                if (!double.TryParse(repeatRaw, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out repeatMinutes) || repeatMinutes < 0)
+                    return (400, Error("invalid repeat"));
+                repeatMinutes = Math.Min(repeatMinutes, 60 * 24 * 365);
+            }
 
             string audio = GetParam(q, "audio");
             if (audio.Length > 0 && (!DownloadEngine.IsHttp(audio) || audio.Length > 8192))
@@ -510,7 +530,9 @@ public sealed class ApiServer : IDisposable
                 Headers = headers,
                 Mirrors = mirrors,
                 Posts = posts,
-                AudioUrl = audio
+                AudioUrl = audio,
+                StartAt = startAt,
+                RepeatMinutes = repeatMinutes
             };
             var task = _manager.Add(request);
             if (task == null)

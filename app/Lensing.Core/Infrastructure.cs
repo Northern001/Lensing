@@ -115,7 +115,7 @@ public class Settings
         if (Directory.Exists(downloads)) return downloads;
         return home;
     }
-    public int Threads { get; set; } = 8;
+    public int Threads { get; set; } = DownloadLimits.DefaultThreads;
     public int MaxConcurrent { get; set; } = 1;
     public bool ApiEnabled { get; set; } = true;
     public int Port { get; set; } = 8765;
@@ -126,6 +126,9 @@ public class Settings
     public bool CloseToTray { get; set; } = true;
     public bool NotifyDone { get; set; }
     public bool AutoStart { get; set; }
+    public bool AutoCategorize { get; set; }
+    public string CategoryRules { get; set; } = "";
+    public bool AutoFinalizeMedia { get; set; }
     public string Post { get; set; } = "";
     public string OnComplete { get; set; } = "";
     public string Lang { get; set; } = "auto";
@@ -210,7 +213,7 @@ public class Settings
                 System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : d;
 
         s.Dir = Get("dir", s.Dir);
-        s.Threads = Math.Clamp(GetInt("threads", s.Threads), 1, 32);
+        s.Threads = Math.Clamp(GetInt("threads", s.Threads), DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
         s.MaxConcurrent = Math.Max(0, GetInt("maxConcurrent", s.MaxConcurrent));
         s.ApiEnabled = GetInt("apiEnabled", s.ApiEnabled ? 1 : 0) != 0;
         s.Port = Math.Clamp(GetInt("port", s.Port), 1, 65535);
@@ -221,6 +224,9 @@ public class Settings
         s.CloseToTray = GetInt("closeToTray", 1) != 0;
         s.NotifyDone = GetInt("notifyDone", 0) != 0;
         s.AutoStart = GetInt("autoStart", 0) != 0;
+        s.AutoCategorize = GetInt("autoCategorize", 0) != 0;
+        s.CategoryRules = Get("categoryRules", "").Replace("\\n", "\n");
+        s.AutoFinalizeMedia = GetInt("autoFinalizeMedia", 0) != 0;
         s.Post = Get("post", "");
         s.OnComplete = Get("onComplete", "");
         s.Lang = Get("lang", "auto");
@@ -286,6 +292,9 @@ public class Settings
             ["closeToTray"] = CloseToTray ? "1" : "0",
             ["notifyDone"] = NotifyDone ? "1" : "0",
             ["autoStart"] = AutoStart ? "1" : "0",
+            ["autoCategorize"] = AutoCategorize ? "1" : "0",
+            ["categoryRules"] = CategoryRules,
+            ["autoFinalizeMedia"] = AutoFinalizeMedia ? "1" : "0",
             ["post"] = Post,
             ["onComplete"] = OnComplete,
             ["lang"] = Lang,
@@ -314,6 +323,11 @@ public class Settings
     }
 
     /// <summary>兼容兜底：状态库不可写时按老格式原子写 Lensing.ini，未知 key 原样保留。</summary>
+    private static string IniValue(string key, string value) =>
+        key.Equals("categoryRules", StringComparison.OrdinalIgnoreCase)
+            ? value.Replace("\r", "").Replace("\n", "\\n")
+            : value;
+
     private static void WriteIni(Dictionary<string, string> values)
     {
         var lines = new List<string>();
@@ -333,7 +347,7 @@ public class Settings
                 string key = line.Substring(0, eq).Trim();
                 if (values.TryGetValue(key, out var v))
                 {
-                    lines.Add(key + "=" + v);
+                    lines.Add(key + "=" + IniValue(key, v));
                     written.Add(key);
                 }
                 else
@@ -344,7 +358,7 @@ public class Settings
         }
         foreach (var pair in values)
         {
-            if (!written.Contains(pair.Key)) lines.Add(pair.Key + "=" + pair.Value);
+            if (!written.Contains(pair.Key)) lines.Add(pair.Key + "=" + IniValue(pair.Key, pair.Value));
         }
 
         string tmp = path + ".tmp." + Environment.ProcessId;
@@ -388,7 +402,7 @@ public class TaskItem : INotifyPropertyChanged
     public string Cleanup { get; set; } = "";
     public string UserAgent { get; set; } = "";
     public bool Force { get; set; }
-    public int Threads { get; set; } = 8;
+    public int Threads { get; set; } = DownloadLimits.DefaultThreads;
     public int ChunkKiB { get; set; }
     public List<string> Mirrors { get; set; } = new();
     public List<string> Posts { get; set; } = new();
@@ -396,6 +410,14 @@ public class TaskItem : INotifyPropertyChanged
     public bool IsApi { get; set; }
     public bool ViaExtractor { get; set; }
     public bool ExplicitName { get; set; }
+    /// <summary>true/false = 逐任务选择；null = 跟随设置里的 AutoFinalizeMedia。</summary>
+    public bool? FinalizeMedia { get; set; }
+    /// <summary>期望的 SHA-256（模型仓库文件用；空 = 不校验）。</summary>
+    public string ExpectedSha256 { get; set; } = "";
+    /// <summary>计划开始时间（本地时间；null = 不定时）。</summary>
+    public DateTime? StartAt { get; set; }
+    /// <summary>完成后多少分钟再次自动开始（0 = 不重复）。</summary>
+    public double RepeatMinutes { get; set; }
     public int ApiId { get; set; }
     public int Pid { get; set; }
     public bool PauseRequested { get; set; }
@@ -614,6 +636,8 @@ public static class TaskStore
         Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
         Mirrors = d.Mirrors ?? new List<string>(), Posts = d.Posts ?? new List<string>(),
         ViaExtractor = d.ViaExtractor, ExplicitName = d.ExplicitName,
+        FinalizeMedia = d.FinalizeMedia, ExpectedSha256 = d.ExpectedSha256 ?? "",
+        StartAt = d.StartAt, RepeatMinutes = d.RepeatMinutes,
         State = d.State is TaskState.Running or TaskState.Queued ? TaskState.Paused : d.State,
         Done = d.Done, Total = d.Total, OutputPath = d.OutputPath,
         Message = d.Message, Sha256 = d.Sha256, Seconds = d.Seconds
@@ -704,7 +728,8 @@ public static class TaskStore
                 Name = name,
                 Dir = section.GetValueOrDefault("dir") ?? "",
                 Referer = section.GetValueOrDefault("referer") ?? "",
-                Threads = threads >= 1 && threads <= 32 ? threads : 8,
+                Threads = threads >= DownloadLimits.MinThreads && threads <= DownloadLimits.MaxThreads
+                    ? threads : DownloadLimits.DefaultThreads,
                 ChunkKiB = Math.Max(0, chunk),
                 State = taskState,
                 Done = done,
@@ -723,6 +748,8 @@ public static class TaskStore
         {
             Id = t.Id, Url = t.Url, Name = t.Name, Dir = t.Dir, Referer = t.Referer,
             IsApi = t.IsApi, ViaExtractor = t.ViaExtractor, ExplicitName = t.ExplicitName,
+            FinalizeMedia = t.FinalizeMedia, ExpectedSha256 = t.ExpectedSha256,
+            StartAt = t.StartAt, RepeatMinutes = t.RepeatMinutes,
             CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
             ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
             PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
@@ -774,6 +801,10 @@ public static class TaskStore
         public bool IsApi { get; set; }
         public bool ViaExtractor { get; set; }
         public bool ExplicitName { get; set; }
+        public bool? FinalizeMedia { get; set; }
+        public string? ExpectedSha256 { get; set; }
+        public DateTime? StartAt { get; set; }
+        public double RepeatMinutes { get; set; }
         public int Threads { get; set; }
         public int ChunkKiB { get; set; }
         public List<string>? Mirrors { get; set; }

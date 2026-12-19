@@ -56,6 +56,7 @@ class QuietServer(ThreadingHTTPServer):
     traceback)."""
 
     daemon_threads = True
+    request_queue_size = 128  # allow 64 simultaneous connections in the threads-up-to-64 test
 
     def handle_error(self, request, client_address):
         exc = sys.exc_info()[1]
@@ -1581,7 +1582,451 @@ def test_adaptive_threads():
     check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
     check(sha256_file(out) == src_hash, "hash mismatch with adaptive connections")
     check("Adaptive connections:" in r.stdout, "no adaptive summary: %s" % r.stdout[-300:])
+    check("Plan: 8 chunks x 256.0 KB, 1 connections (auto)" in r.stdout,
+          "adaptive plan should start at ThreadsMin: %s" % r.stdout[-400:])
+    m = re.search(r"Adaptive connections: 1 -> (\d+)", r.stdout)
+    check(m is not None and int(m.group(1)) >= 2, "connections did not grow from 1: %s" % r.stdout[-300:])
     check(peak >= 2, "connections never grew (server peak %d)" % peak)
+
+    # min == max: fixed count equal to ThreadsMin (regression: used to fall back to -t default 8)
+    name2 = "adaptive_eq.bin"
+    _, hash2 = make_file(name2, 1 << 20, 501)
+    out2 = os.path.join(OUT, "adaptive_eq_out.bin")
+    if os.path.exists(out2):
+        os.remove(out2)
+    with ServerCtx(SRV, throttle=128 * 1024) as srv:
+        r2 = run([srv.url(name2), "-o", out2, "-q", "--threads-min", "4",
+                  "--threads-max", "4", "-c", "128"], timeout=180)
+    check(r2.returncode == 0, "exit %d: %s" % (r2.returncode, r2.stderr))
+    check(sha256_file(out2) == hash2, "hash mismatch for --threads-min == --threads-max")
+    check("8 chunks x 128.0 KB, 4 connections" in r2.stdout,
+          "min == max should start with 4 connections: %s" % r2.stdout[-300:])
+
+
+FAKE_YTDLP = r"""
+import json, sys
+args = sys.argv[1:]
+if "--version" in args:
+    print("2099.01.02")
+    sys.exit(0)
+url = args[-1] if args else ""
+if "unsupported" in url:
+    sys.stderr.write("ERROR: Unsupported URL: %s\n" % url)
+    sys.exit(1)
+if "bot" in url:
+    sys.stderr.write("ERROR: [youtube] Sign in to confirm you're not a bot. Use --cookies\n")
+    sys.exit(1)
+if "netfail" in url:
+    sys.stderr.write("ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>\n")
+    sys.exit(1)
+if "plainfail" in url:
+    sys.stderr.write("ERROR: something odd happened\n")
+    sys.exit(1)
+if "combined" in url:
+    data = {"title": "Demo Clip", "id": "x1", "formats": [
+        {"format_id": "18", "url": "https://cdn.example.com/combined.mp4", "ext": "mp4",
+         "vcodec": "avc1", "acodec": "mp4a", "height": 360, "tbr": 500, "protocol": "https",
+         "filesize": 1000, "http_headers": {"User-Agent": "FakeUA/1.0"}},
+        {"format_id": "137", "url": "https://cdn.example.com/v720.mp4", "ext": "mp4",
+         "vcodec": "avc1", "acodec": "none", "height": 720, "tbr": 2000, "protocol": "https",
+         "filesize": 5000}
+    ]}
+else:
+    data = {"title": "Demo/Track: 1", "id": "x2", "formats": [
+        {"format_id": "137", "url": "https://cdn.example.com/v720.mp4", "ext": "mp4",
+         "vcodec": "avc1", "acodec": "none", "height": 720, "tbr": 2000, "protocol": "https",
+         "filesize": 5000, "http_headers": {"Referer": "https://www.youtube.com/", "User-Agent": "FakeUA/2.0"}},
+        {"format_id": "hlsv", "url": "https://cdn.example.com/v.m3u8", "ext": "mp4",
+         "vcodec": "avc1", "acodec": "none", "height": 1080, "tbr": 5000, "protocol": "m3u8_native"},
+        {"format_id": "140", "url": "https://cdn.example.com/a.m4a", "ext": "m4a",
+         "vcodec": "none", "acodec": "mp4a", "abr": 128, "protocol": "https", "filesize": 1000},
+        {"format_id": "251", "url": "https://cdn.example.com/a.webm", "ext": "webm",
+         "vcodec": "none", "acodec": "opus", "abr": 160, "protocol": "https"}
+    ]}
+print(json.dumps(data, ensure_ascii=False))
+"""
+
+
+def _fake_ytdlp_env():
+    os.makedirs(WORK, exist_ok=True)
+    script = os.path.join(WORK, "fake_ytdlp.py")
+    with open(script, "w", encoding="utf-8", newline="\n") as f:
+        f.write(FAKE_YTDLP)
+    env = os.environ.copy()
+    env["LENSING_YTDLP"] = '%s "%s"' % (sys.executable, script)
+    env.pop("LENSING_YTDLP_URL", None)
+    env.pop("LENSING_PROXY", None)
+    return env
+
+
+def _get_json(url):
+    with urllib.request.urlopen(url, timeout=30) as r:
+        return json.load(r)
+
+
+def test_extractor_ytdlp_native():
+    """Built-in yt-dlp runner (no Python wrapper needed): format pick, audio pair, friendly errors."""
+    apidir = os.path.join(WORK, "api_extract")
+    os.makedirs(apidir, exist_ok=True)
+    proc, base = _start_api(apidir, _fake_ytdlp_env())
+    try:
+        def extract(url, cookie=""):
+            qs = urllib.parse.urlencode({"url": url, "cookie": cookie})
+            return _get_json(base + "/api/extract?" + qs)
+
+        j = extract("https://www.youtube.com/watch?v=separate", "SID=1")
+        check(j.get("ok") is True and len(j.get("files", [])) == 1, j)
+        f = j["files"][0]
+        check(f["url"] == "https://cdn.example.com/v720.mp4", f)
+        check(f["name"] == "Demo_Track: 1.mp4", f)
+        check(f["size"] == 6000, f)
+        check(f["audio"] == "https://cdn.example.com/a.m4a", f)
+        check(f["cookie"] == "SID=1" and f["userAgent"] == "FakeUA/2.0", f)
+        check("yt-dlp" in j.get("note", "") and "137" in j["note"] and "140" in j["note"], j)
+
+        j = extract("https://www.youtube.com/watch?v=combined")
+        check(j.get("ok") is True and j["files"][0]["url"] == "https://cdn.example.com/combined.mp4", j)
+        check(j["files"][0]["audio"] == "" and j["files"][0]["name"] == "Demo Clip.mp4", j)
+        check(j["files"][0]["size"] == 1000 and j["files"][0]["userAgent"] == "FakeUA/1.0", j)
+
+        j = extract("https://www.youtube.com/watch?v=unsupported")
+        check(j.get("ok") is False and "不支持" in j.get("error", ""), j)
+        j = extract("https://www.youtube.com/watch?v=bot")
+        check(j.get("ok") is False and "登录" in j.get("error", ""), j)
+        j = extract("https://www.youtube.com/watch?v=netfail")
+        check(j.get("ok") is False and "代理" in j.get("error", ""), j)
+        j = extract("https://www.youtube.com/watch?v=plainfail")
+        check(j.get("ok") is False and "something odd happened" in j.get("error", ""), j)
+    finally:
+        _stop_api(proc)
+
+
+def _version_exe():
+    """A small real Windows exe that prints a version and exits 0 for --version (for install test)."""
+    cand = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "curl.exe")
+    if not os.path.isfile(cand):
+        return None
+    try:
+        r = subprocess.run([cand, "--version"], capture_output=True, text=True, timeout=15)
+    except Exception:
+        return None
+    return cand if r.returncode == 0 and r.stdout.strip() else None
+
+
+def test_extractor_install_and_status():
+    """`lensing extractor status/install` in an isolated app folder: one-click download, verify, update, failure."""
+    apidir = os.path.join(WORK, "extractor_app")
+    shutil.rmtree(apidir, ignore_errors=True)
+    os.makedirs(apidir)
+    app_exe = os.path.join(apidir, "lensing.exe")
+    shutil.copy2(EXE, app_exe)
+    managed = os.path.join(apidir, "extractors", "yt-dlp.exe")
+
+    clean = os.environ.copy()
+    clean.pop("LENSING_YTDLP", None)
+    clean.pop("LENSING_YTDLP_URL", None)
+    clean["PATH"] = r"C:\Windows\System32;C:\Windows"
+
+    r = subprocess.run([app_exe, "extractor", "status"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60, env=clean)
+    check(r.returncode == 1 and "not found" in r.stdout, "missing status: rc=%d %r %r" % (r.returncode, r.stdout, r.stderr))
+
+    tool = _version_exe()
+    if tool is None:
+        print("  (skipped install part: no version-reporting system exe)")
+        return
+    shutil.copy2(tool, os.path.join(SRV, "yt-dlp-dl.exe"))
+    with open(os.path.join(SRV, "bad-ytdlp.bin"), "wb") as f:
+        f.write(b"<html>this is not an executable</html>")
+    with ServerCtx(SRV) as srv:
+        env = os.environ.copy()
+        env.pop("LENSING_YTDLP", None)
+        env.pop("LENSING_PROXY", None)
+        env["LENSING_YTDLP_URL"] = srv.url("yt-dlp-dl.exe")
+        r = subprocess.run([app_exe, "extractor", "install"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120, env=env)
+        check(r.returncode == 0 and "yt-dlp installed:" in r.stdout, "install: rc=%d %r %r" % (r.returncode, r.stdout, r.stderr))
+        check(os.path.isfile(managed) and os.path.getsize(managed) == os.path.getsize(tool), "managed yt-dlp.exe missing/wrong size")
+        check(not os.path.exists(managed + ".download"), "temp download left behind")
+
+        r = subprocess.run([app_exe, "extractor", "status"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60, env=clean)
+        check(r.returncode == 0 and "yt-dlp:" in r.stdout and "(app)" in r.stdout,
+              "managed status: rc=%d %r %r" % (r.returncode, r.stdout, r.stderr))
+
+        r = subprocess.run([app_exe, "extractor", "install"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120, env=env)
+        check(r.returncode == 0 and os.path.isfile(managed), "update failed: %r %r" % (r.stdout, r.stderr))
+
+        env_bad = dict(env)
+        env_bad["LENSING_YTDLP_URL"] = srv.url("bad-ytdlp.bin")
+        r = subprocess.run([app_exe, "extractor", "install"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120, env=env_bad)
+        check(r.returncode == 1 and "install failed" in r.stderr, "bad payload accepted: rc=%d %r %r" % (r.returncode, r.stdout, r.stderr))
+        check(os.path.isfile(managed) and os.path.getsize(managed) == os.path.getsize(tool),
+              "a failed update must keep the previous yt-dlp.exe")
+        check(not os.path.exists(managed + ".download"), "temp download left after failure")
+
+
+def test_auto_finalize_mp4():
+    """--finalize-mp4 remuxes HLS .ts output to .mp4 with ffmpeg; bad input keeps the .ts with a note."""
+    if not _ffmpeg_available():
+        print("  (skipped: ffmpeg/ffprobe not available)")
+        return
+    ts = os.path.join(SRV, "real_av.ts")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=1.2",
+                    "-t", "1.2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-f", "mpegts", ts], check=True, capture_output=True)
+    with open(ts, "rb") as f:
+        raw = f.read()
+    packets = len(raw) // 188
+    check(packets >= 2, "generated TS too small")
+    cut = (packets // 2) * 188
+    with open(os.path.join(SRV, "real_0.ts"), "wb") as f:
+        f.write(raw[:cut])
+    with open(os.path.join(SRV, "real_1.ts"), "wb") as f:
+        f.write(raw[cut:])
+    with open(os.path.join(SRV, "real_hls.m3u8"), "w", newline="\n") as f:
+        f.write("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
+                "#EXTINF:1.0,\nreal_0.ts\n#EXTINF:1.0,\nreal_1.ts\n#EXT-X-ENDLIST\n")
+    out = os.path.join(OUT, "auto_finalize_out.ts")
+    mp4 = os.path.join(OUT, "auto_finalize_out.mp4")
+    for p in (out, mp4):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("real_hls.m3u8"), "-o", out, "--finalize-mp4", "-q"], timeout=120)
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(os.path.exists(mp4), "MP4 output missing: %s" % r.stdout[-300:])
+    check(not os.path.exists(out), "original .ts should be removed after remux")
+    check("Remuxed to MP4" in r.stdout, "missing remux note: %s" % r.stdout[-300:])
+    with open(mp4, "rb") as f:
+        head = f.read(64)
+    check(b"ftyp" in head, "output is not an MP4 container")
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type",
+                            "-of", "csv=p=0", mp4], capture_output=True, text=True)
+    kinds = [x.strip() for x in probe.stdout.splitlines() if x.strip()]
+    check("video" in kinds and "audio" in kinds, "MP4 streams wrong: %s" % kinds)
+    check("SHA-256: " + sha256_file(mp4) in r.stdout, "printed SHA-256 does not match the MP4")
+
+    # explicit -o *.mp4 must also produce a real MP4 (TS written to a .source.ts intermediate, then remuxed)
+    named_mp4 = os.path.join(OUT, "auto_named.mp4")
+    for p in (named_mp4, named_mp4 + ".source.ts"):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        rn = run([srv.url("real_hls.m3u8"), "-o", named_mp4, "--finalize-mp4", "-q"], timeout=120)
+    check(rn.returncode == 0, "named mp4 exit %d: %s" % (rn.returncode, rn.stderr))
+    with open(named_mp4, "rb") as f:
+        head_named = f.read(64)
+    check(b"ftyp" in head_named and not os.path.exists(named_mp4 + ".source.ts"),
+          "explicit -o .mp4 should be a real MP4 and clean up the intermediate TS: %s" % rn.stdout[-300:])
+    check(not os.path.exists(named_mp4 + ".source.ts.lensing-hls"), "HLS cache left behind for -o .mp4")
+
+    # synthetic bytes are not a valid stream: ffmpeg fails, keep the .ts and note the failure
+    segs = []
+    media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n"
+    for i in range(2):
+        p, _ = make_file("bad_ts_%d.ts" % i, 64 << 10, 300 + i)
+        with open(p, "rb") as f:
+            segs.append(f.read())
+        media += "#EXTINF:4.0,\nbad_ts_%d.ts\n" % i
+    media += "#EXT-X-ENDLIST\n"
+    with open(os.path.join(SRV, "bad_ts.m3u8"), "w", newline="\n") as f:
+        f.write(media)
+    out2 = os.path.join(OUT, "auto_finalize_bad.ts")
+    bad_mp4 = os.path.join(OUT, "auto_finalize_bad.mp4")
+    for p in (out2, bad_mp4):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r2 = run([srv.url("bad_ts.m3u8"), "-o", out2, "--finalize-mp4", "-q"], timeout=120)
+    check(r2.returncode == 0, "fallback run failed: %d %s" % (r2.returncode, r2.stderr))
+    check(os.path.exists(out2) and sha256_file(out2) == hashlib.sha256(b"".join(segs)).hexdigest(),
+          "original .ts must be kept intact when remux fails")
+    check(not os.path.exists(bad_mp4), "no .mp4 should be left after a failed remux")
+    check("MP4 remux failed" in r2.stdout, "missing failure note: %s" % r2.stdout[-300:])
+
+
+def test_repo_hub_downloads():
+    """Model hubs: HuggingFace (with hf-mirror fallback) + ModelScope: list, batch download, SHA-256 verify, mirrors."""
+    _, a_hash = make_file("hub_a.bin", 1 << 20, 601)
+    _, b_hash = make_file("hub_b.bin", 300 << 10, 602)
+    _, ms_a_hash = make_file("ms_a.bin", 512 << 10, 603)
+    _, ms_b_hash = make_file("ms_b.bin", 2 << 10, 604)
+    hf_tree = json.dumps([
+        {"type": "directory", "path": "sub"},
+        {"type": "file", "oid": "a" * 40, "size": 1 << 20, "path": "hub_a.bin",
+         "lfs": {"oid": a_hash, "size": 1 << 20, "pointerSize": 130}},
+        {"type": "file", "oid": "b" * 40, "size": 300 << 10, "path": "hub_b.bin"},
+    ]).encode()
+    hf_bad = json.dumps([
+        {"type": "file", "oid": "c" * 40, "size": 300 << 10, "path": "hub_b.bin",
+         "lfs": {"oid": "0" * 64, "size": 300 << 10, "pointerSize": 130}},
+    ]).encode()
+    ms_files = json.dumps({"Code": 200, "Success": True, "Data": {"Files": [
+        {"Path": "sub/ms_a.bin", "Name": "ms_a.bin", "Size": 512 << 10, "Sha256": ms_a_hash, "Type": "blob"},
+        {"Path": "ms_b.bin", "Name": "ms_b.bin", "Size": 2 << 10, "Sha256": ms_b_hash, "Type": "blob"},
+    ]}}).encode()
+    dl = os.path.join(WORK, "repo_dl")
+    shutil.rmtree(dl, ignore_errors=True)
+    os.makedirs(dl)
+    with ServerCtx(SRV) as hf, ServerCtx(SRV) as mir, ServerCtx(SRV) as ms:
+        hf.sc.routes = {"/api/models/o/r/tree/main": (hf_tree, "application/json"),
+                        "/api/models/o/bad/tree/main": (hf_bad, "application/json")}
+        ms.sc.routes = {"/api/v1/models/o/r/repo/files": (ms_files, "application/json")}
+        ms.sc.range_status_200 = True
+        env = os.environ.copy()
+        env.pop("LENSING_YTDLP", None)
+        env["LENSING_HF_ENDPOINT"] = hf.base.rstrip("/")
+        env["LENSING_HF_MIRROR"] = mir.base.rstrip("/")
+        env["LENSING_MS_ENDPOINT"] = ms.base.rstrip("/")
+
+        r = run(["repo", "https://huggingface.co/o/r"], env=env, timeout=60)
+        check(r.returncode == 0, "hf list exit %d: %s" % (r.returncode, r.stderr))
+        check("hub_a.bin" in r.stdout and a_hash in r.stdout and "hub_b.bin" in r.stdout, r.stdout[-400:])
+        check("sub" not in r.stdout.replace("sub/", "") and "2 files" in r.stdout,
+              "directory entries must be skipped: %s" % r.stdout[-300:])
+
+        r = run(["repo", "https://huggingface.co/o/r", "--download", "--dir", dl, "--only", "hub_b"], env=env, timeout=120)
+        check(r.returncode == 0, "hf single download exit %d: %s %s" % (r.returncode, r.stdout[-300:], r.stderr))
+        check(sha256_file(os.path.join(dl, "hub_b.bin")) == b_hash and not os.path.exists(os.path.join(dl, "hub_a.bin")),
+              "only the filtered file should be downloaded")
+
+        r = run(["repo", "https://huggingface.co/o/r", "--download", "--dir", dl, "-f"], env=env, timeout=180)
+        check(r.returncode == 0, "hf full download exit %d: %s %s" % (r.returncode, r.stdout[-400:], r.stderr))
+        check(sha256_file(os.path.join(dl, "hub_a.bin")) == a_hash and sha256_file(os.path.join(dl, "hub_b.bin")) == b_hash,
+              "hf files hash mismatch")
+        m = re.search(r"primary: (\d+) chunks", r.stdout)
+        m2 = re.search(r"mirror: (\d+) chunks", r.stdout)
+        check(m is not None and m2 is not None and int(m.group(1)) > 0 and int(m2.group(1)) > 0,
+              "hf mirror should participate: %s" % r.stdout[-400:])
+
+        bad_dir = os.path.join(dl, "bad")
+        r = run(["repo", "https://huggingface.co/o/bad", "--download", "--dir", bad_dir], env=env, timeout=120)
+        check(r.returncode == 3, "sha mismatch must exit 3, got %d: %s %s" % (r.returncode, r.stdout[-300:], r.stderr))
+        check("SHA-256" in (r.stdout + r.stderr), "missing sha mismatch message")
+        check(not os.path.exists(os.path.join(bad_dir, "hub_b.bin")), "corrupted file should be removed after sha mismatch")
+
+        ms_dir = os.path.join(dl, "ms")
+        r = run(["repo", "https://modelscope.cn/models/o/r", "--download", "--dir", ms_dir, "--threads", "4"],
+                env=env, timeout=180)
+        check(r.returncode == 0, "modelscope download exit %d: %s %s" % (r.returncode, r.stdout[-400:], r.stderr))
+        check(sha256_file(os.path.join(ms_dir, "sub", "ms_a.bin")) == ms_a_hash and
+              sha256_file(os.path.join(ms_dir, "ms_b.bin")) == ms_b_hash, "modelscope files/hash mismatch")
+        check("Fallback: using one connection" not in r.stdout and "chunks x" in r.stdout,
+              "modelscope 200+Content-Range should support multi-connection: %s" % r.stdout[-400:])
+
+        r = run(["repo", "https://modelscope.cn/models/o/r"], env=env, timeout=60)
+        check(r.returncode == 0 and "sub/ms_a.bin" in r.stdout and ms_a_hash in r.stdout, r.stdout[-300:])
+
+
+def test_schedule_start_and_repeat():
+    """Scheduled tasks (start_at) wait in the queue; repeat (fractional minutes) re-runs after completion."""
+    name = "sched.bin"
+    _, src_hash = make_file(name, 256 << 10, 611)
+    apidir = os.path.join(WORK, "api_sched")
+    shutil.rmtree(apidir, ignore_errors=True)
+    os.makedirs(apidir)
+    proc, base = _start_api(apidir)
+    try:
+        with ServerCtx(SRV) as srv:
+            start_at = int(time.time()) + 3
+            qs = urllib.parse.urlencode({
+                "url": srv.url(name), "output": "sched.bin", "threads": "1", "chunk": "64",
+                "start_at": str(start_at), "repeat": "0.05",
+            })
+            t_submit = time.time()
+            with urllib.request.urlopen(base + "/api/download?" + qs, timeout=5) as r:
+                tid = json.load(r)["id"]
+            time.sleep(0.8)
+            with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                early = json.load(r)["task"]
+            check(early["state"] == "paused" and early["done"] == 0,
+                  "scheduled task must wait instead of starting now: %s" % early)
+
+            first = None
+            deadline = time.time() + 20
+            while time.time() < deadline:
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    t = json.load(r)["task"]
+                if t["state"] == "done":
+                    first = (time.time(), t)
+                    break
+                time.sleep(0.2)
+            check(first is not None, "scheduled task never ran")
+            t_first, task1 = first
+            check(t_first - t_submit >= 2.0, "task started too early (%.1fs)" % (t_first - t_submit))
+            check(task1["sha256"] == src_hash and os.path.isfile(task1["output"]),
+                  "first scheduled run hash mismatch: %s" % task1)
+            check("下次计划" in task1.get("message", ""), "repeat should schedule the next run: %s" % task1.get("message"))
+
+            # The re-run can finish between polls; the next-plan timestamp in the message changes,
+            # so a done state with a different message proves the second run happened.
+            second = None
+            deadline = time.time() + 15
+            while time.time() < deadline:
+                with urllib.request.urlopen(base + "/api/tasks/%d" % tid, timeout=5) as r:
+                    t = json.load(r)["task"]
+                if t["state"] == "done" and t.get("message") != task1.get("message"):
+                    second = t
+                    break
+                time.sleep(0.2)
+            check(second is not None, "repeating task did not run a second time")
+            check(second["sha256"] == src_hash, "second scheduled run hash mismatch")
+            check("下次计划" in second.get("message", ""), "second run should schedule the next one: %s" % second.get("message"))
+
+            # cancelling a scheduled (still paused) task must clear its schedule: it must not start later
+            qs2 = urllib.parse.urlencode({
+                "url": srv.url(name), "output": "sched_cancel.bin", "threads": "1", "chunk": "64",
+                "start_at": str(int(time.time()) + 2),
+            })
+            with urllib.request.urlopen(base + "/api/download?" + qs2, timeout=5) as r:
+                tid2 = json.load(r)["id"]
+            urllib.request.urlopen(base + "/api/tasks/%d/cancel" % tid2, timeout=5).read()
+            time.sleep(3.0)
+            with urllib.request.urlopen(base + "/api/tasks/%d" % tid2, timeout=5) as r:
+                cancelled = json.load(r)["task"]
+            check(cancelled["state"] == "cancelled", "cancelled scheduled task was revived: %s" % cancelled)
+    finally:
+        _stop_api(proc)
+
+
+def test_threads_up_to_64():
+    """-t accepts up to 64 connections (server sees >32 in flight); values above 64 clamp to 64."""
+    help_r = run(["--help"])
+    check(help_r.returncode == 0, "--help exit %d" % help_r.returncode)
+    pos = help_r.stdout.find("--threads")
+    check("1-64" in help_r.stdout[pos:pos + 160],
+          "help does not advertise 1-64: %r" % help_r.stdout[pos:pos + 160])
+
+    name = "t64.bin"
+    _, src_hash = make_file(name, 8 << 20, 91)
+    out = os.path.join(OUT, "t64_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV, throttle=48 * 1024) as srv:
+        srv.sc.exact_inflight = True
+        r = run([srv.url(name), "-o", out, "-t", "64", "-c", "128", "-q"], timeout=180)
+        peak64 = srv.sc.max_inflight
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "hash mismatch with 64 connections")
+    check(peak64 >= 40, "64 connections requested but server peak was only %d" % peak64)
+
+    name = "t128.bin"
+    _, src_hash = make_file(name, 12 << 20, 92)
+    out = os.path.join(OUT, "t128_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV, throttle=48 * 1024) as srv:
+        srv.sc.exact_inflight = True
+        r = run([srv.url(name), "-o", out, "-t", "128", "-c", "128", "-q"], timeout=180)
+        peak = srv.sc.max_inflight
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "hash mismatch with clamped connections")
+    check(40 <= peak <= 68, "threads=128 should clamp to 64 (server peak %d)" % peak)
 
 
 def test_dynamic_split():
@@ -2279,6 +2724,12 @@ TESTS = [
     ("API: post=archive", test_api_post_archive),
     ("i18n tables complete", test_i18n_tables),
     ("adaptive connection count", test_adaptive_threads),
+    ("HLS auto-finalize to MP4 (--finalize-mp4)", test_auto_finalize_mp4),
+    ("repo: HF/hf-mirror + ModelScope list/download/sha", test_repo_hub_downloads),
+    ("schedule: start_at + repeat via serve API", test_schedule_start_and_repeat),
+    ("extractor: native yt-dlp run + failure hints", test_extractor_ytdlp_native),
+    ("extractor: status/install/update (one-click)", test_extractor_install_and_status),
+    ("threads up to 64 (clamp above 64)", test_threads_up_to_64),
     ("dynamic split (12 MiB, 4 MiB chunks, 8 conns)", test_dynamic_split),
     ("HTTP proxy forwarding", test_http_proxy),
     ("wildcard batch [001-003]", test_wildcard_batch),

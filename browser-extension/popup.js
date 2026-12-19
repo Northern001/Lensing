@@ -351,14 +351,98 @@ async function submitDownload(params, note) {
   return j;
 }
 
+// ---- 页面媒体批量选择（1.8.0）：默认全选；1.5 秒自动刷新重绘时保留勾选状态 ----
+let currentMedia = [];
+let currentPair = null;
+const mediaPicked = new Map(); // url -> boolean
+let pairPicked = true;
+let mediaSending = false;
+
+function isMediaPicked(url) {
+  return mediaPicked.has(url) ? mediaPicked.get(url) : true;
+}
+
+function updateMediaButton() {
+  const b = $("mediasend");
+  if (!b) return;
+  let n = 0;
+  if (currentPair && pairPicked) n += 1;
+  for (const e of currentMedia) {
+    if (currentPair && pairPicked && (e.url === currentPair.video.url || e.url === currentPair.audio.url)) continue;
+    if (isMediaPicked(e.url)) n += 1;
+  }
+  b.textContent = `下载勾选 (${n})`;
+  b.disabled = n === 0 || mediaSending;
+}
+
+function selectedMediaItems() {
+  const items = [];
+  if (currentPair && pairPicked) items.push({ kind: "pair", video: currentPair.video, audio: currentPair.audio });
+  for (const e of currentMedia) {
+    if (currentPair && pairPicked && (e.url === currentPair.video.url || e.url === currentPair.audio.url)) continue;
+    if (isMediaPicked(e.url)) items.push({ kind: "single", entry: e });
+  }
+  return items.slice(0, 50);
+}
+
+async function sendCheckedMedia() {
+  const items = selectedMediaItems();
+  if (!items.length) return;
+  const b = $("mediasend");
+  const msg = $("msg");
+  mediaSending = true;
+  b.disabled = true;
+  let ok = 0;
+  let fail = 0;
+  for (const item of items) {
+    try {
+      if (item.kind === "pair") {
+        const p = new URLSearchParams();
+        p.set("url", item.video.url);
+        p.set("audio", item.audio.url);
+        p.set("threads", $("threads").value);
+        p.set("chunk", $("chunk").value);
+        p.set("output", baseTitle() + ".mp4");
+        addHeaders(p, item.video, tabInfo?.url);
+        await submitDownload(p, "已加入合并任务");
+      } else {
+        const entry = item.entry;
+        const p = new URLSearchParams();
+        p.set("url", entry.url);
+        p.set("threads", $("threads").value);
+        p.set("chunk", $("chunk").value);
+        if (/\.m4s$/.test(urlPath(entry.url)))
+          p.set("output", `${baseTitle()}.${entry.kind === "audio" ? "audio" : "video"}.m4s`);
+        addHeaders(p, entry, tabInfo?.url);
+        await submitDownload(p, "已加入队列");
+      }
+      ok += 1;
+    } catch (e) {
+      fail += 1;
+    }
+  }
+  mediaSending = false;
+  msg.textContent = `批量提交完成：成功 ${ok} 个${fail ? `，失败 ${fail} 个` : ""}`;
+  msg.className = fail ? "msg err" : "msg ok";
+  refreshTasks();
+  updateMediaButton();
+}
+
 function renderMedia(list) {
   const box = $("media");
   if (!list.length) {
+    currentMedia = [];
+    currentPair = null;
+    mediaPicked.clear();
+    pairPicked = true;
     box.innerHTML =
       '<p class="muted">播放视频后会自动列出抓到的 m3u8 / mpd / mp4 / m4s（也可以点「检测当前页」）</p>';
+    updateMediaButton();
     return;
   }
   const pair = pickPair(list);
+  currentMedia = list;
+  currentPair = pair;
   let html = "";
   if (pair) {
     const total = (pair.video.size || 0) + (pair.audio.size || 0);
@@ -369,6 +453,7 @@ function renderMedia(list) {
         : "";
     html += `<div class="task pair">
       <div class="task-head">
+        <input type="checkbox" class="pick pair-check" ${pairPicked ? "checked" : ""} title="批量下载时勾选本项">
         <span class="task-name">视频 + 音频合并下载</span>
         <span class="state running">${q}</span>
       </div>
@@ -379,6 +464,7 @@ function renderMedia(list) {
     .map(
       (e) => `<div class="task">
       <div class="task-head">
+        <input type="checkbox" class="pick media-check" data-url="${escapeHtml(e.url)}" ${isMediaPicked(e.url) ? "checked" : ""} title="批量下载时勾选本项">
         <span class="task-name" title="${escapeHtml(e.url)}">${escapeHtml(mediaName(e.url))}</span>
         <span class="state">${qualityText(e)}</span>
       </div>
@@ -387,6 +473,21 @@ function renderMedia(list) {
     )
     .join("");
   box.innerHTML = html;
+
+  const pairCheck = box.querySelector(".pair-check");
+  if (pairCheck) {
+    pairCheck.addEventListener("change", () => {
+      pairPicked = pairCheck.checked;
+      updateMediaButton();
+    });
+  }
+  box.querySelectorAll(".media-check").forEach((c) =>
+    c.addEventListener("change", () => {
+      mediaPicked.set(c.dataset.url, c.checked);
+      updateMediaButton();
+    })
+  );
+  updateMediaButton();
 
   const pairLink = box.querySelector(".send-pair");
   if (pairLink) {
@@ -825,6 +926,7 @@ async function init() {
   $("links").addEventListener("click", scanLinks);
   $("linkssend").addEventListener("click", sendCheckedLinks);
   $("pagelinks").addEventListener("change", updateLinkButton);
+  $("mediasend").addEventListener("click", sendCheckedMedia);
   $("checkupd").addEventListener("click", (e) => {
     e.preventDefault();
     checkExtensionUpdate();

@@ -143,7 +143,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="每任务连接数（1–32）" Style="{StaticResource Label}" />
+                                <TextBlock Text="每任务连接数（1–64）" Style="{StaticResource Label}" />
                                 <ui:TextBox x:Name="ThreadsBox" Height="34" FontSize="12" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
@@ -236,6 +236,18 @@
                                     PlaceholderText="py -3 ...\extractors\ytdlp.py（留空自动查找）" />
                         <TextBlock Text="用于 YouTube / X 等签名站点；包装器把 yt-dlp 的输出转成 Lensing 的 FILE 协议。"
                                    Style="{StaticResource Hint}" />
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="YtDlpStatus" Grid.Column="0" Text="正在检测 yt-dlp…"
+                                       FontSize="12" Foreground="#2B2B2B" TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                            <Button x:Name="InstallYtDlpButton" Grid.Column="1" Content="安装 yt-dlp"
+                                    Style="{StaticResource ToolButtonStyle}" Height="34" Padding="14,0"
+                                    Margin="10,0,0,0" Click="InstallYtDlp_Click" />
+                        </Grid>
 
                     </StackPanel>
                 </Border>
@@ -277,6 +289,26 @@
                                   Foreground="#2B2B2B" FontSize="13" Margin="0,12,0,0" />
                         <CheckBox x:Name="NotifyCheck" Content="下载完成后显示通知"
                                   Foreground="#2B2B2B" FontSize="13" Margin="0,12,0,0" />
+                        <CheckBox x:Name="AutoFinalizeCheck" Content="下载完成后把媒体文件自动转为 MP4（HLS / DASH 等；需要 ffmpeg）"
+                                  Foreground="#2B2B2B" FontSize="13" Margin="0,12,0,0" />
+                        <TextBlock Text="仅当系统能找到 ffmpeg 时生效（PATH 或程序目录）；无损换封装，失败时保留原文件并在任务备注中提示。"
+                                   Style="{StaticResource Hint}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="自动分类" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox x:Name="AutoCategoryCheck" Content="下载完成后按类型或来源站点自动归档到子文件夹"
+                                  Foreground="#2B2B2B" FontSize="13" />
+                        <TextBlock Text="分类规则（每行一条：文件夹: 规则1, 规则2…）" Style="{StaticResource Label}" Margin="0,14,0,6" />
+                        <ui:TextBox x:Name="CategoryRulesBox" Height="132" FontSize="12"
+                                    AcceptsReturn="True" TextWrapping="NoWrap"
+                                    VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollBarVisibility="Auto"
+                                    VerticalContentAlignment="Top" />
+                        <TextBlock Text="规则可写扩展名（如 mp4、zip）或站点域名（如 example.com、*.example.com，含子域名）；从上到下先匹配先用，未匹配的留在原目录。留空则使用内置规则：Video / Audio / Programs / Archives / Documents / Images。"
+                                   Style="{StaticResource Hint}" />
                     </StackPanel>
                 </Border>
 

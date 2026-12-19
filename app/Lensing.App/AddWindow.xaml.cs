@@ -19,6 +19,8 @@ public partial class AddWindow : Window
     private bool _autoSettingResolve;
     private bool _extractorTouched;
     private bool _autoSettingExtractor;
+    private DateTime? _schedStartAt;
+    private double _schedRepeat;
 
     // 已识别的网盘在缺少登录态时先弹内嵌登录窗口，登录一次即加密记住；蓝奏云公开分享不需要登录。
     private static readonly HashSet<string> LoginServices = new(
@@ -38,7 +40,8 @@ public partial class AddWindow : Window
         _smoother = new ScrollSmoother(Scroll, 48);
         _feel = new ScrollBarFeel(Scroll);
         DirBox.Text = App.Config.Dir;
-        ThreadsBox.Text = Math.Clamp(App.Config.Threads, 1, 32).ToString();
+        ThreadsBox.Text = Math.Clamp(App.Config.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads).ToString();
+        FinalizeCheck.IsChecked = App.Config.AutoFinalizeMedia;
         Closed += (_, _) =>
         {
             try { _resolveCts?.Cancel(); } catch { }
@@ -301,10 +304,43 @@ public partial class AddWindow : Window
             return;
         }
 
-        if (!int.TryParse(ThreadsBox.Text.Trim(), out int threads) || threads < 1 || threads > 32)
+        if (!int.TryParse(ThreadsBox.Text.Trim(), out int threads) || threads < DownloadLimits.MinThreads || threads > DownloadLimits.MaxThreads)
         {
-            ShowError("连接数需要在 1 到 32 之间。");
+            ShowError("连接数需要在 1 到 64 之间。");
             return;
+        }
+
+        _schedStartAt = null;
+        _schedRepeat = 0;
+        string startText = StartAtBox.Text.Trim();
+        if (startText.Length > 0)
+        {
+            string[] formats = { "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss", "yyyy/MM/dd HH:mm" };
+            if (!DateTime.TryParseExact(startText, formats, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeLocal, out var startAt) &&
+                !DateTime.TryParse(startText, out startAt))
+            {
+                ShowError("计划开始时间格式不正确（示例：2026-12-20 09:00）。");
+                return;
+            }
+            if (startAt <= DateTime.Now)
+            {
+                ShowError("计划开始时间需要晚于当前时间。");
+                return;
+            }
+            _schedStartAt = startAt;
+        }
+        string repeatText = RepeatBox.Text.Trim();
+        if (repeatText.Length > 0 && repeatText != "0")
+        {
+            if (!double.TryParse(repeatText, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double repeatMinutes) ||
+                repeatMinutes <= 0 || repeatMinutes > 60 * 24 * 365)
+            {
+                ShowError("重复间隔格式不正确（分钟，0 表示不重复）。");
+                return;
+            }
+            _schedRepeat = repeatMinutes;
         }
 
         string referer = Sanitize(RefererBox.Text);
@@ -323,6 +359,16 @@ public partial class AddWindow : Window
         }
 
         string name = DownloadEngine.CleanFileName(NameBox.Text.Trim());
+        if (urls.Any(u => ModelRepo.TryParse(u, out _, out _, out _, out _)))
+        {
+            if (urls.Count != 1)
+            {
+                ShowError("模型仓库一次只处理一个链接。");
+                return;
+            }
+            await StartModelRepoAsync(urls[0], dir, threads, mirrors);
+            return;
+        }
         if (ExtractorCheck.IsChecked == true)
         {
             await StartResolveAsync(urls, dir, threads, name, referer, cookie, mirrors, true);
@@ -354,10 +400,94 @@ public partial class AddWindow : Window
                 Threads = threads,
                 Mirrors = mirrors,
                 Force = ForceCheck.IsChecked == true,
+                FinalizeMedia = FinalizeCheck.IsChecked == true,
+                StartAt = _schedStartAt,
+                RepeatMinutes = _schedRepeat,
                 Start = true
             });
         }
         return list;
+    }
+
+    private async Task StartModelRepoAsync(string url, string dir, int threads, List<string> extraMirrors)
+    {
+        SetBusy(true);
+        ModelListing listing;
+        try
+        {
+            _resolveCts = new CancellationTokenSource();
+            listing = await ModelRepo.ListAsync(url, _resolveCts.Token);
+        }
+        catch (Exception ex)
+        {
+            listing = new ModelListing(false, ex.Message, "", "", Array.Empty<string>(), new List<ModelFile>());
+        }
+        finally
+        {
+            try { _resolveCts?.Dispose(); } catch { }
+            _resolveCts = null;
+            if (IsLoaded) SetBusy(false);
+        }
+        if (!IsLoaded) return;
+        if (!listing.Ok)
+        {
+            ShowError(Loc.T("解析失败：") + listing.Error);
+            return;
+        }
+        if (listing.Files.Count == 0)
+        {
+            ShowError("模型仓库没有文件。");
+            return;
+        }
+        var map = new Dictionary<string, ModelFile>(StringComparer.Ordinal);
+        var result = new ResolveResult { Handled = true, Note = listing.Note };
+        foreach (var f in listing.Files)
+        {
+            map[f.PrimaryUrl] = f;
+            result.Files.Add(new ResolvedFile { Url = f.PrimaryUrl, FileName = f.Path, Size = f.Size });
+        }
+        var picker = new ResolveWindow(result.Files, result.Note) { Owner = this };
+        if (picker.ShowDialog() != true) return;
+        var chosen = picker.SelectedFiles;
+        if (chosen.Count == 0)
+        {
+            ShowError("至少选择一个文件。");
+            return;
+        }
+        _requests = new List<TaskRequest>();
+        foreach (var file in chosen)
+        {
+            if (!map.TryGetValue(file.Url, out var mf)) continue;
+            var parts = mf.Path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) continue;
+            string subDir = parts.Length > 1
+                ? Path.Combine(new[] { dir }.Concat(parts.Take(parts.Length - 1).Select(DownloadEngine.CleanFileName)).ToArray())
+                : dir;
+            var taskMirrors = mf.MirrorUrl.Length > 0 ? new List<string> { mf.MirrorUrl } : new List<string>();
+            foreach (var extra in extraMirrors)
+                if (!taskMirrors.Contains(extra)) taskMirrors.Add(extra);
+            _requests.Add(new TaskRequest
+            {
+                Url = mf.PrimaryUrl,
+                Dir = subDir,
+                Name = DownloadEngine.CleanFileName(parts[^1]),
+                ExplicitName = true,
+                Threads = threads,
+                Mirrors = taskMirrors,
+                ExpectedSha256 = mf.Sha256,
+                Force = ForceCheck.IsChecked == true,
+                FinalizeMedia = false,
+                StartAt = _schedStartAt,
+                RepeatMinutes = _schedRepeat,
+                Start = true
+            });
+        }
+        if (_requests.Count == 0)
+        {
+            ShowError("至少选择一个文件。");
+            return;
+        }
+        DialogResult = true;
     }
 
     private async Task StartResolveAsync(List<string> urls, string dir, int threads, string name,
@@ -396,12 +526,12 @@ public partial class AddWindow : Window
                 return;
             }
         }
-        string command = viaExtractor ? Extractor.Command() : Resolver.Command();
-        if (command.Length == 0)
+        string command = Resolver.Command();
+        bool extractorReady = viaExtractor ? Extractor.IsAvailable : command.Length > 0;
+        if (!extractorReady)
         {
             ShowError(viaExtractor
-                ? "还没有配置外部提取器：安装 yt-dlp 后会自动使用程序目录的 extractors\\ytdlp.py，" +
-                  "或在 设置 → 连接 里填写提取器命令。"
+                ? "还没有可用的外部提取器：在 设置 → 连接 点「安装 yt-dlp」（或运行 py -m pip install -U yt-dlp），提取器命令留空即可。"
                 : "还没有配置网盘解析器：把 resolve.py 放进程序目录的 resolvers 文件夹，" +
                   "或在 设置 → 连接 里填写解析器命令。");
             return;
@@ -412,7 +542,9 @@ public partial class AddWindow : Window
         try
         {
             _resolveCts = new CancellationTokenSource();
-            result = await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token, viaExtractor);
+            result = viaExtractor
+                ? await Extractor.RunAsync(share, serviceCookie, password, _resolveCts.Token, true)
+                : await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token, false);
         }
         catch (Exception ex)
         {
@@ -524,6 +656,9 @@ public partial class AddWindow : Window
                 Threads = threads,
                 Mirrors = mirrors,
                 Force = ForceCheck.IsChecked == true,
+                FinalizeMedia = FinalizeCheck.IsChecked == true,
+                StartAt = _schedStartAt,
+                RepeatMinutes = _schedRepeat,
                 Start = true,
                 ViaExtractor = viaExtractor,
                 ResolveUrl = share,

@@ -433,7 +433,7 @@ public static class Grabber
                 Url = url,
                 OutputPath = outPath,
                 Force = o.Force,
-                Threads = Math.Clamp(o.Threads, 1, 32),
+                Threads = Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads),
                 Retries = o.Retries,
                 LimitBytesPerSec = o.LimitBytesPerSec,
                 Proxy = o.Proxy,

@@ -38,6 +38,9 @@ internal static class Program
         {
             FreshDb();
             SettingsRoundTripAndSecret();
+            ThreadLimit();
+            AutoCategorize();
+            MediaFinalize();
             IniMigration();
             TasksJsonMigration();
             LegacyTasksMigration();
@@ -73,6 +76,8 @@ internal static class Program
         Check(StateDb.IntegrityCheck() == "ok", "integrity_check ok");
         Check(StateDb.JournalMode().Equals("wal", StringComparison.OrdinalIgnoreCase), "journal_mode is wal", StateDb.JournalMode());
         Check(s.Threads == 8 && s.Port == 8765, "defaults intact");
+        Check(!s.AutoCategorize && s.CategoryRules == "", "auto-categorize is off by default");
+        Check(!s.AutoFinalizeMedia, "auto MP4 finalize is off by default");
     }
 
     private static void SettingsRoundTripAndSecret()
@@ -106,6 +111,132 @@ internal static class Program
         Check(back.NetdiskCookies.TryGetValue("baidu", out var ck) && ck == "BDUSS=abc", "netdisk cookie decrypts after reload");
         Check(back.Proxy == "http://alice:pw@127.0.0.1:7890", "proxy decrypts after reload");
         Check(StateDb.TableCounts()["settings"] >= 15, "settings table populated", StateDb.TableCounts()["settings"].ToString());
+    }
+
+    private static void ThreadLimit()
+    {
+        string dir = NewDir("threads");
+        UseDir(dir);
+        var s = Settings.Load();
+        s.Threads = 64;
+        s.Save();
+        Check(Settings.Load().Threads == 64, "threads=64 survives save/load");
+        StateDb.SaveSettings(new Dictionary<string, string> { ["threads"] = "100" });
+        var clamped = Settings.Load().Threads;
+        Check(clamped == 64, "threads above 64 clamp to 64", clamped.ToString());
+
+        string dir2 = NewDir("threadsini");
+        UseDir(dir2);
+        File.WriteAllText(Settings.IniPath, "threads=48\nport=9555\n", new UTF8Encoding(false));
+        var ini = Settings.Load();
+        Check(ini.Threads == 48 && ini.Port == 9555, "legacy ini threads=48 imported");
+    }
+
+    private static void AutoCategorize()
+    {
+        string dir = NewDir("categories");
+        UseDir(dir);
+        var s = Settings.Load();
+        s.AutoCategorize = true;
+        s.CategoryRules = "Clippy: bin";
+        s.Save();
+        var back = Settings.Load();
+        Check(back.AutoCategorize && back.CategoryRules == "Clippy: bin", "auto-categorize settings survive save/load");
+        string iniDir = NewDir("categories-ini");
+        UseDir(iniDir);
+        File.WriteAllText(Settings.IniPath, "autoCategorize=1\ncategoryRules=Video: mp4\\nAudio: mp3\n", new UTF8Encoding(false));
+        var iniRules = Settings.Load();
+        Check(iniRules.AutoCategorize && iniRules.CategoryRules == "Video: mp4\nAudio: mp3",
+            "ini fallback keeps multiline category rules (escaped \\n)");
+
+        // built-in rules by file type
+        Check(Categories.Find("", "Movie.MP4", "https://host/x")?.Folder == "Video", "default rules: mp4 -> Video");
+        Check(Categories.Find("", "archive.tar.gz", null)?.Folder == "Archives", "default rules: tar.gz -> Archives");
+        Check(Categories.Find("", "song.flac", null)?.Folder == "Audio" &&
+              Categories.Find("", "setup.exe", null)?.Folder == "Programs" &&
+              Categories.Find("", "book.pdf", null)?.Folder == "Documents" &&
+              Categories.Find("", "photo.JPG", null)?.Folder == "Images", "default rules: audio/programs/documents/images");
+        Check(Categories.Find("", "data.bin", "https://example.com/data.bin") == null, "unmatched file stays in the download folder");
+
+        // custom rules: site domains, subdomains, first match wins
+        string custom = "资料: *.example.com, pdf\nProject: github.com\nVideo: mp4\n";
+        Check(Categories.Find(custom, "a.bin", "https://raw.example.com/a.bin")?.Folder == "资料", "host wildcard rule matches subdomain");
+        Check(Categories.Find(custom, "x.bin", "https://WWW.Github.COM/x.bin")?.Folder == "Project", "host rule ignores case and matches subdomains");
+        Check(Categories.Find(custom, "clip.mp4", "https://raw.example.com/clip.mp4")?.Folder == "资料", "earlier line wins over later extension rule");
+        Check(Categories.Find(custom, "clip.mp4", "https://vimeo.com/clip.mp4")?.Folder == "Video", "extension rule applies when no host rule matched");
+        Check(Categories.Find(custom, "a.bin", "https://example.com.evil.org/a.bin") == null, "lookalike host does not match a domain rule");
+        Check(Categories.Find(custom, "notes.pdf", "not a url")?.Folder == "资料", "extension can share a line with a host rule");
+
+        int line; bool badFolder;
+        Check(!Categories.TryValidateRules("Video: mp4\nno colon here", out line, out badFolder) && line == 2 && !badFolder,
+            "rules validation reports malformed line");
+        Check(!Categories.TryValidateRules("Video: mp4\n../evil: mp4", out line, out badFolder) && line == 2 && badFolder,
+            "rules validation rejects path-like folder names");
+        Check(!Categories.TryValidateRules("Video: mp4\nBad: foo/bar", out line, out badFolder) && line == 2,
+            "rules validation rejects malformed rules");
+        Check(Categories.TryValidateRules("# comment\nVideo: .mp4, 7z\nSite: *.ok.example.com\n", out line, out badFolder),
+            "rules validation accepts extensions, hosts and comments");
+        Check(!Categories.TryValidateRules("# only a comment\n", out line, out _) && line == 0,
+            "comment-only rules report line 0 (treated as built-in defaults)");
+
+        // moving files
+        string root = Path.Combine(dir, "dl");
+        Directory.CreateDirectory(root);
+        string a = Path.Combine(root, "movie.mp4");
+        File.WriteAllText(a, "new-content");
+        var moved = Categories.Move(a, "https://vimeo.com/movie.mp4", "Video: mp4\n");
+        string expected = Path.Combine(root, "Video", "movie.mp4");
+        Check(moved.Moved && moved.Path == expected && File.Exists(expected) && !File.Exists(a) &&
+              File.ReadAllText(expected) == "new-content" && moved.Note.Contains("Video"),
+            "finished file moves into its category folder", moved.Path);
+
+        var again = Categories.Move(expected, "https://vimeo.com/movie.mp4", "Video: mp4\n");
+        Check(!again.Moved && again.Path == expected && File.Exists(expected), "file already inside the category folder is left alone");
+
+        File.WriteAllText(Path.Combine(root, "Video", "movie.mp4"), "old-content");
+        File.WriteAllText(a, "second-content");
+        var collision = Categories.Move(a, "https://vimeo.com/movie.mp4", "Video: mp4\n");
+        Check(collision.Moved && collision.Path == Path.Combine(root, "Video", "movie (1).mp4") &&
+              File.ReadAllText(Path.Combine(root, "Video", "movie.mp4")) == "old-content" &&
+              File.ReadAllText(collision.Path) == "second-content",
+            "name collision keeps the existing file and renames the new one", collision.Path);
+
+        string other = Path.Combine(root, "data.bin");
+        File.WriteAllText(other, "x");
+        var unmatched = Categories.Move(other, "https://site.org/data.bin", "Video: mp4\n");
+        Check(!unmatched.Moved && unmatched.Path == other && File.Exists(other), "unmatched file is not moved");
+
+        string b = Path.Combine(root, "file.bin");
+        File.WriteAllText(b, "site");
+        var hosted = Categories.Move(b, "https://cdn.example.com/file.bin", "Site: *.example.com\n");
+        Check(hosted.Moved && hosted.Path == Path.Combine(root, "Site", "file.bin") && File.Exists(hosted.Path),
+            "host rule moves downloads from that site");
+    }
+
+    private static void MediaFinalize()
+    {
+        string dir = NewDir("finalize");
+        UseDir(dir);
+        var s = Settings.Load();
+        s.AutoFinalizeMedia = true;
+        s.Save();
+        Check(Settings.Load().AutoFinalizeMedia, "auto MP4 finalize setting survives save/load");
+        _ = TaskStore.Load();
+        TaskStore.Save(new List<TaskItem>
+        {
+            new() { Id = 1, Url = "https://example.com/a.ts", Name = "a.ts", State = TaskState.Done, Done = 1, Total = 1 },
+            new() { Id = 2, Url = "https://example.com/b.m3u8", Name = "b.ts", State = TaskState.Done, Done = 1, Total = 1, FinalizeMedia = true, ExpectedSha256 = new string('a', 64) },
+            new() { Id = 3, Url = "https://example.com/c.ts", Name = "c.ts", State = TaskState.Done, Done = 1, Total = 1, FinalizeMedia = false,
+                StartAt = new DateTime(2027, 1, 2, 3, 4, 5), RepeatMinutes = 15 }
+        });
+        var back = TaskStore.Load();
+        Check(back.Count == 3 && back[1].FinalizeMedia == true && back[2].FinalizeMedia == false,
+            "per-task MP4 finalize true/false roundtrip");
+        Check(back[0].FinalizeMedia == null, "task without explicit choice follows the global setting (null)");
+        Check(back[1].ExpectedSha256 == new string('a', 64) && back[0].ExpectedSha256 == "",
+            "expected SHA-256 survives the state store roundtrip");
+        Check(back[2].StartAt == new DateTime(2027, 1, 2, 3, 4, 5) && back[2].RepeatMinutes == 15 && back[0].StartAt == null,
+            "schedule start time and repeat minutes survive the state store roundtrip");
     }
 
     private static void IniMigration()
@@ -190,11 +321,11 @@ internal static class Program
         UseDir(dir);
         _ = Settings.Load();
         string legacy = "[task]\nurl=https://example.com/old.bin\noutput=" + Path.Combine(dir, "old.bin") +
-                        "\nstate=done\ndone=10\ntotal=10\nthreads=4\nchunk=512\n";
+                        "\nstate=done\ndone=10\ntotal=10\nthreads=64\nchunk=512\n";
         File.WriteAllText(Path.Combine(dir, "Lensing.tasks"), legacy, new UTF8Encoding(false));
         var list = TaskStore.Load();
         Check(list.Count == 1 && list[0].Url == "https://example.com/old.bin", "legacy Lensing.tasks imported");
-        Check(list[0].Name == "old.bin" && list[0].State == TaskState.Done && list[0].Threads == 4, "legacy fields mapped");
+        Check(list[0].Name == "old.bin" && list[0].State == TaskState.Done && list[0].Threads == 64, "legacy fields mapped (threads=64)");
         Check(StateDb.LoadTaskRows().Count == 1, "legacy row in sqlite");
     }
 

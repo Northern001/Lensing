@@ -79,7 +79,7 @@ Link {0} ist kein http/https-Link (die verwaltete Engine 1.1 unterstützt kein F
 Link zu lang: Nr. {0}.
 Wählen Sie einen Zielordner.
 Zielordner nicht verwendbar: {0}
-Die Anzahl der Verbindungen muss zwischen 1 und 32 liegen.
+Die Anzahl der Verbindungen muss zwischen 1 und 64 liegen.
 Die Mirror-URL muss http/https sein: {0}
 Der externe Extraktor verarbeitet jeweils nur einen Link.
 Die Cloud-Analyse verarbeitet jeweils nur einen Freigabelink.
@@ -97,7 +97,7 @@ Direkte URL konnte nicht abgerufen werden ({0}): {1}
 Downloads, Verbindungen und lokale API; Änderungen werden sofort übernommen.
 Downloads
 Standard-Zielordner
-Verbindungen pro Aufgabe (1–32)
+Verbindungen pro Aufgabe (1–64)
 Gleichzeitige Downloads (1–8)
 Limit pro Aufgabe (KiB/s, 0 = unbegrenzt)
 Verbindungen
@@ -121,7 +121,7 @@ Nach Abschluss des Downloads eine Benachrichtigung anzeigen
 Einstellungen werden in Lensing.ini gespeichert
 Speichern
 Der Zielordner darf nicht leer sein.
-Die Anzahl der Verbindungen pro Aufgabe muss zwischen 1 und 32 liegen.
+Die Anzahl der Verbindungen pro Aufgabe muss zwischen 1 und 64 liegen.
 Die Anzahl der gleichzeitigen Downloads muss zwischen 1 und 8 liegen.
 Das Limit muss 0 oder eine positive ganze Zahl sein (KiB/s).
 Der API-Port muss zwischen 1 und 65535 liegen.
@@ -271,3 +271,29 @@ Diagnosepaket exportiert: {0}
 Sie können es zur Fehlersuche an den Entwickler senden; Tokens, Cookies, Passwörter und URL-Abfrageparameter werden automatisch ausgeblendet.
 Einstellungen werden in Lensing.db gespeichert
 Diagnosepaket konnte nicht exportiert werden: {0}
+Automatische Kategorisierung
+Fertige Downloads automatisch nach Typ oder Quellwebsite in Unterordner verschieben
+Kategorie-Regeln (eine pro Zeile: Ordner: Regel1, Regel2…)
+Regeln sind Dateiendungen (z. B. mp4, zip) oder Website-Domains (z. B. example.com, *.example.com, inkl. Subdomains); die erste Übereinstimmung von oben nach unten gilt, nicht passende Dateien bleiben im Download-Ordner. Leer lassen für die eingebauten Regeln: Video / Audio / Programs / Archives / Documents / Images.
+Kategorie-Regel Zeile {0} ist fehlerhaft (erwartet: Ordner: Regel1, Regel2).
+Der Ordnername in Kategorie-Regel Zeile {0} ist nicht verwendbar.
+Medien nach Abschluss des Downloads automatisch in MP4 umwandeln (HLS / DASH usw.; erfordert ffmpeg)
+Gilt nur, wenn ffmpeg verfügbar ist (PATH oder Programmordner); wechselt den Container ohne Neukodierung, bei Fehlschlag bleibt die Originaldatei erhalten und die Aufgabennotiz weist darauf hin.
+Medien nach Abschluss des Downloads in MP4 umwandeln (HLS / DASH usw., erfordert ffmpeg)
+yt-dlp wird gesucht…
+yt-dlp {0} gefunden ({1})
+yt-dlp nicht gefunden: Klicken Sie auf die Schaltfläche rechts, um die offizielle yt-dlp.exe in den Programmordner herunterzuladen (kein Python nötig).
+yt-dlp installieren
+yt-dlp aktualisieren
+yt-dlp wird heruntergeladen…
+yt-dlp ist bereit: {0}
+Installation fehlgeschlagen: {0}
+Noch kein externer Extraktor verfügbar: Klicken Sie in Einstellungen → Verbindung auf yt-dlp installieren (oder führen Sie py -m pip install -U yt-dlp aus) und lassen Sie den Extraktor-Befehl leer.
+Es kann jeweils nur ein Modell-Repository-Link verarbeitet werden.
+Das Modell-Repository enthält keine Dateien.
+Geplanten Start (optional)
+2026-12-20 09:00 (leer = sofort starten)
+Wiederholen alle (Minuten, 0 = nicht wiederholen)
+Ungültiges Format für geplante Startzeit (Beispiel: 2026-12-20 09:00).
+Die geplante Startzeit muss in der Zukunft liegen.
+Ungültiges Wiederholungsintervall (Minuten, 0 = keine Wiederholung).

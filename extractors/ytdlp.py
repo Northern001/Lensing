@@ -29,6 +29,9 @@ def find_ytdlp():
     override = os.environ.get("LENSING_YTDLP", "").strip()
     if override:
         return override.split()
+    managed = os.path.join(os.path.dirname(os.path.abspath(__file__)), "yt-dlp.exe")
+    if os.path.isfile(managed):
+        return [managed]
     for name in ("yt-dlp.exe", "yt-dlp"):
         found = shutil.which(name)
         if found:
@@ -136,8 +139,8 @@ def main():
         return 0
     tool = find_ytdlp()
     if not tool:
-        print("ERROR\t未找到 yt-dlp：请先安装（py -m pip install -U yt-dlp）"
-              "或在设置里把外部提取器命令改成带 yt-dlp 的包装器")
+        print("ERROR\t未找到 yt-dlp：在 Lensing 设置 → 连接 点「安装 yt-dlp」，"
+              "或运行 py -m pip install -U yt-dlp")
         return 0
 
     cmd = tool + ["-J", "--no-warnings", "--no-playlist"] + proxy_args() + [url]

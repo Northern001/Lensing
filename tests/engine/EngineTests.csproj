@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="$(CoreSrc)/Limits.cs" Link="Core/Limits.cs" />
     <Compile Include="$(CoreSrc)/Engine.cs" Link="Core/Engine.cs" />
     <Compile Include="$(CoreSrc)/Hls.cs" Link="Core/Hls.cs" />
     <Compile Include="$(CoreSrc)/Pair.cs" Link="Core/Pair.cs" />

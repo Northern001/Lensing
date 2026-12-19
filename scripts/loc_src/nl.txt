@@ -79,7 +79,7 @@ Link {0} is geen http/https (de beheerde engine van 1.1 ondersteunt nog geen FTP
 Link te lang: nummer {0}.
 Kies een opslagmap.
 Opslagmap niet bruikbaar: {0}
-Verbindingen moeten tussen 1 en 32 liggen.
+Verbindingen moeten tussen 1 en 64 liggen.
 Mirror-URL moet http/https zijn: {0}
 De externe extractor verwerkt één link per keer.
 Clouddrive-omzetting verwerkt één deellink per keer.
@@ -97,7 +97,7 @@ Directe link ophalen mislukt ({0}): {1}
 Downloads, verbindingen en lokale API; wijzigingen gelden direct.
 Downloads
 Standaard opslagmap
-Verbindingen per taak (1–32)
+Verbindingen per taak (1–64)
 Gelijktijdige taken (1–8)
 Snelheidslimiet per taak (KiB/s, 0 = onbeperkt)
 Verbindingen
@@ -121,7 +121,7 @@ Melding tonen wanneer downloads klaar zijn
 Instellingen worden opgeslagen in Lensing.ini
 Opslaan
 De opslagmap mag niet leeg zijn.
-Verbindingen per taak moeten tussen 1 en 32 liggen.
+Verbindingen per taak moeten tussen 1 en 64 liggen.
 Gelijktijdige taken moeten tussen 1 en 8 liggen.
 De snelheidslimiet moet 0 of een positief geheel getal zijn (KiB/s).
 De API-poort moet tussen 1 en 65535 liggen.
@@ -271,3 +271,29 @@ Diagnostiekbundel geëxporteerd: {0}
 Je kunt het naar de ontwikkelaar sturen om problemen op te sporen; tokens, cookies, wachtwoorden en queryparameters van links worden automatisch verborgen.
 Instellingen worden opgeslagen in Lensing.db
 Diagnostiekbundel exporteren mislukt: {0}
+Automatisch categoriseren
+Voltooide downloads automatisch in submappen plaatsen op basis van type of bronsite
+Categoriseregels (één per regel: Map: regel1, regel2…)
+Regels zijn bestandsextensies (bijv. mp4, zip) of sitedomeinen (bijv. example.com, *.example.com, inclusief subdomeinen); de eerste overeenkomst van boven naar beneden wint, niet-passende bestanden blijven in de downloadmap. Leeg laten gebruikt de ingebouwde regels: Video / Audio / Programs / Archives / Documents / Images.
+Categoriseregel {0} heeft een ongeldige indeling (verwacht Map: regel1, regel2).
+De mapnaam op categoriseregel {0} is niet bruikbaar.
+Converteer mediabestanden na voltooiing automatisch naar MP4 (HLS / DASH enz.; ffmpeg vereist)
+Geldt alleen als ffmpeg beschikbaar is (PATH of de programmamap); verwisselt de container zonder opnieuw te coderen, bij mislukking blijft het originele bestand staan met een melding in de taaknotitie.
+Converteer mediabestanden na voltooiing naar MP4 (HLS / DASH enz., ffmpeg vereist)
+yt-dlp controleren…
+yt-dlp {0} gevonden ({1})
+yt-dlp niet gevonden: klik op de knop rechts om de officiële yt-dlp.exe naar de programmamap te downloaden (geen Python nodig).
+yt-dlp installeren
+yt-dlp bijwerken
+yt-dlp downloaden…
+yt-dlp is klaar: {0}
+Installatie mislukt: {0}
+Nog geen externe extractor beschikbaar: klik op yt-dlp installeren in Instellingen → Verbinding (of voer py -m pip install -U yt-dlp uit) en laat het extractorcommando leeg.
+Er kan slechts één modelrepositorylink tegelijk worden verwerkt.
+De modelrepository bevat geen bestanden.
+Start plannen (optioneel)
+2026-12-20 09:00 (leeg = nu starten)
+Herhalen elke (minuten, 0 = niet herhalen)
+Ongeldige indeling voor geplande starttijd (bijv. 2026-12-20 09:00).
+De geplande starttijd moet in de toekomst liggen.
+Ongeldig herhaalinterval (minuten, 0 = niet herhalen).

@@ -278,7 +278,7 @@ public sealed partial class DownloadEngine
     private async Task<DownloadResult> DownloadDashAsync(DownloadOptions o, string dir,
         IProgress<DownloadProgress>? progress, CancellationToken ct, Stopwatch sw)
     {
-        using var client = CreateClient(o, Math.Clamp(o.Threads, 1, 32) + 2);
+        using var client = CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 2);
         DownloadResult DashFail(string msg) => Fail(msg, sw.Elapsed.TotalSeconds, 6);
 
         string manifest;
@@ -394,7 +394,7 @@ public sealed partial class DownloadEngine
                 File.WriteAllText(Path.Combine(sidecar, "index.txt"), fingerprint);
             }
 
-            int workers = Math.Max(1, Math.Min(16, o.Threads));
+            int workers = Math.Max(1, Math.Min(DownloadLimits.MaxThreads, o.Threads));
             int nextIndex = -1;
             Exception? failure = null;
             using var trackCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

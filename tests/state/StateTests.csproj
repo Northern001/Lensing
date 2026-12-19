@@ -12,6 +12,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="$(CoreSrc)/Limits.cs" Link="Core/Limits.cs" />
+    <Compile Include="$(CoreSrc)/Categories.cs" Link="Core/Categories.cs" />
     <Compile Include="$(CoreSrc)/CoreEnv.cs" Link="Core/CoreEnv.cs" />
     <Compile Include="$(CoreSrc)/Infrastructure.cs" Link="Core/Infrastructure.cs" />
     <Compile Include="$(CoreSrc)/Logging.cs" Link="Core/Logging.cs" />

@@ -79,7 +79,7 @@ Liên kết thứ {0} không phải http/https (bộ máy được quản lý c�
 Liên kết quá dài: liên kết thứ {0}.
 Hãy chọn thư mục lưu.
 Thư mục lưu không dùng được: {0}
-Số kết nối phải nằm trong khoảng từ 1 đến 32.
+Số kết nối phải nằm trong khoảng từ 1 đến 64.
 Địa chỉ máy chủ sao chép phải là http/https: {0}
 Trình trích xuất bên ngoài chỉ xử lý một liên kết mỗi lần.
 Phân giải đám mây chỉ xử lý một liên kết chia sẻ mỗi lần.
@@ -97,7 +97,7 @@ Không lấy được liên kết trực tiếp ({0}): {1}
 Tải xuống, kết nối và giao diện lập trình cục bộ; thay đổi có hiệu lực ngay.
 Tải xuống
 Thư mục lưu mặc định
-Số kết nối mỗi tác vụ (1–32)
+Số kết nối mỗi tác vụ (1–64)
 Số tác vụ tải cùng lúc (1–8)
 Giới hạn tốc độ mỗi tác vụ (KiB/s, 0 = không giới hạn)
 Kết nối
@@ -121,7 +121,7 @@ Hiển thị thông báo khi tải xong
 Cài đặt được lưu trong Lensing.ini
 Lưu
 Thư mục lưu không được để trống.
-Số kết nối mỗi tác vụ phải nằm trong khoảng từ 1 đến 32.
+Số kết nối mỗi tác vụ phải nằm trong khoảng từ 1 đến 64.
 Số tác vụ tải cùng lúc phải nằm trong khoảng từ 1 đến 8.
 Giới hạn tốc độ phải là 0 hoặc số nguyên dương (KiB/s).
 Cổng API phải nằm trong khoảng từ 1 đến 65535.
@@ -271,3 +271,29 @@ Xuất gói chẩn đoán
 Bạn có thể gửi cho nhà phát triển để tìm lỗi; token, cookie, mật khẩu và tham số truy vấn của liên kết được ẩn tự động.
 Cài đặt được lưu trong Lensing.db
 Xuất gói chẩn đoán thất bại: {0}
+Tự động phân loại
+Tự động sắp xếp tệp đã tải xong vào thư mục con theo loại hoặc trang nguồn
+Quy tắc phân loại (mỗi dòng một quy tắc: Thư mục: quy tắc1, quy tắc2…)
+Quy tắc có thể là phần mở rộng (vd: mp4, zip) hoặc tên miền (vd: example.com, *.example.com, gồm cả tên miền con); xét từ trên xuống, quy tắc khớp đầu tiên được dùng, tệp không khớp ở lại thư mục tải xuống. Để trống sẽ dùng quy tắc mặc định: Video / Audio / Programs / Archives / Documents / Images.
+Dòng quy tắc phân loại {0} sai định dạng (cần dạng Thư mục: quy tắc1, quy tắc2).
+Tên thư mục ở dòng quy tắc phân loại {0} không hợp lệ.
+Tự động chuyển tệp media sang MP4 khi tải xong (HLS / DASH v.v.; cần ffmpeg)
+Chỉ áp dụng khi hệ thống tìm thấy ffmpeg (PATH hoặc thư mục ứng dụng); đổi vỏ không mã hóa lại, nếu thất bại sẽ giữ tệp gốc và ghi chú trong nhiệm vụ.
+Chuyển tệp media sang MP4 khi tải xong (HLS / DASH v.v., cần ffmpeg)
+Đang kiểm tra yt-dlp…
+Đã tìm thấy yt-dlp {0} ({1})
+Không tìm thấy yt-dlp: bấm nút bên phải để tải yt-dlp.exe chính thức vào thư mục ứng dụng (không cần Python).
+Cài yt-dlp
+Cập nhật yt-dlp
+Đang tải yt-dlp…
+yt-dlp đã sẵn sàng: {0}
+Cài đặt thất bại: {0}
+Chưa có trình trích xuất bên ngoài khả dụng: bấm Cài yt-dlp trong Cài đặt → Kết nối (hoặc chạy py -m pip install -U yt-dlp) và để trống lệnh trình trích xuất.
+Mỗi lần chỉ xử lý được một liên kết kho mô hình.
+Kho mô hình không có tệp nào.
+Bắt đầu theo lịch (tùy chọn)
+2026-12-20 09:00 (để trống = bắt đầu ngay)
+Lặp lại mỗi (phút, 0 = không lặp)
+Thời gian bắt đầu theo lịch không hợp lệ (ví dụ: 2026-12-20 09:00).
+Thời gian bắt đầu theo lịch phải sau thời điểm hiện tại.
+Khoảng lặp không hợp lệ (phút, 0 = không lặp).

@@ -27,6 +27,13 @@ public sealed class TaskRequest
     public bool IsApi { get; set; }
     public bool ViaExtractor { get; set; }
     public bool ExplicitName { get; set; }
+    public bool? FinalizeMedia { get; set; }
+    /// <summary>期望的 SHA-256（模型仓库文件用；空 = 不校验）。</summary>
+    public string ExpectedSha256 { get; set; } = "";
+    /// <summary>计划开始时间（本地时间；null = 立即/不定时）。</summary>
+    public DateTime? StartAt { get; set; }
+    /// <summary>完成后多少分钟再次自动开始（0 = 不重复）。</summary>
+    public double RepeatMinutes { get; set; }
     public bool Start { get; set; } = true;
 }
 
@@ -36,6 +43,7 @@ public sealed class DownloadManager
     private readonly Dictionary<int, CancellationTokenSource> _running = new();
     private readonly object _gate = new();
     private readonly Timer _saveTimer;
+    private readonly Timer _scheduleTimer;
     private readonly bool _persist;
     private bool _pumping;
     private bool _shuttingDown;
@@ -55,6 +63,8 @@ public sealed class DownloadManager
         {
             if (_persist && !_shuttingDown) SaveNow();
         }, null, Timeout.Infinite, Timeout.Infinite);
+        // 计划任务：每秒检查一次到点的任务（没开定时任务时几乎没有开销）。
+        _scheduleTimer = new Timer(_ => TickSchedule(), null, 1000, 1000);
     }
 
     public int RunningCount
@@ -136,16 +146,25 @@ public sealed class DownloadManager
             UserAgent = r.UserAgent,
             AudioUrl = r.AudioUrl,
             Force = r.Force,
-            Threads = r.Threads > 0 ? Math.Clamp(r.Threads, 1, 32) : Math.Clamp(cfg.Threads, 1, 32),
+            Threads = r.Threads > 0
+                ? Math.Clamp(r.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads)
+                : Math.Clamp(cfg.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads),
             ChunkKiB = Math.Max(0, r.ChunkKiB),
             Mirrors = new List<string>(r.Mirrors),
             Posts = new List<string>(r.Posts),
             IsApi = r.IsApi,
             ViaExtractor = r.ViaExtractor,
             ExplicitName = r.ExplicitName,
-            State = r.Start ? TaskState.Queued : TaskState.Paused,
+            FinalizeMedia = r.FinalizeMedia,
+            ExpectedSha256 = (r.ExpectedSha256 ?? "").Trim().ToLowerInvariant(),
+            StartAt = r.StartAt,
+            RepeatMinutes = r.RepeatMinutes > 0 ? r.RepeatMinutes : 0,
+            State = r.Start && !(r.StartAt.HasValue && r.StartAt.Value > DateTime.Now)
+                ? TaskState.Queued : TaskState.Paused,
             Message = ""
         };
+        if (task.StartAt.HasValue && task.State == TaskState.Paused && r.Start && task.StartAt.Value > DateTime.Now)
+            task.Message = "计划：" + task.StartAt.Value.ToString("yyyy-MM-dd HH:mm:ss");
         task.Headers = new List<string>(r.Headers);
         Tasks.Add(task);
         SaveSoon();
@@ -181,6 +200,7 @@ public sealed class DownloadManager
             if (task.State is TaskState.Running or TaskState.Queued or TaskState.Done) return;
             task.PauseRequested = false;
             task.CancelRequested = false;
+            task.StartAt = null;
             task.Message = "";
             task.State = TaskState.Queued;
             SaveSoon();
@@ -200,6 +220,7 @@ public sealed class DownloadManager
             {
                 task.State = TaskState.Cancelled;
                 task.Message = "已取消";
+                task.StartAt = null;
                 CleanupTemps(task);
                 SaveSoon();
                 Changed?.Invoke();
@@ -218,6 +239,7 @@ public sealed class DownloadManager
             if (task.State is TaskState.Running or TaskState.Queued) return;
             task.PauseRequested = false;
             task.CancelRequested = false;
+            task.StartAt = null;
             task.Message = "";
             task.Speed = 0;
             task.Eta = TimeSpan.Zero;
@@ -384,6 +406,9 @@ public sealed class DownloadManager
         var cfg = CoreEnv.Config;
         var progress = new Progress<DownloadProgress>(p => Ui(() =>
         {
+            // 无界面模式下 Progress<T> 回调在线程池上可能乱序到达：任务已落定（完成/暂停/失败）后的迟到进度直接丢弃，
+            // 否则会把自动分类/转 MP4 之后同步好的 OutputPath 覆盖回旧路径。
+            if (task.State != TaskState.Running) return;
             if (!string.IsNullOrWhiteSpace(p.OutputPath)) task.OutputPath = p.OutputPath;
             task.Done = p.Done;
             task.Total = p.Total;
@@ -416,11 +441,16 @@ public sealed class DownloadManager
                             CoreEnv.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
                             resolveCookie = stored;
                     }
-                    string command = task.ViaExtractor ? Extractor.Command() : Resolver.Command();
-                    if (!task.ViaExtractor && !string.IsNullOrWhiteSpace(task.Pending))
+                    if (task.ViaExtractor)
+                    {
+                        var fresh = await Task.Run(() => Extractor.RunAsync(task.ResolveUrl,
+                            resolveCookie, task.Password, cts.Token, true));
+                        match = MatchResolved(task, fresh);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(task.Pending))
                     {
                         // 阿里云盘的直链过期：同一份转存副本换新直链，不重复转存。
-                        var fresh = await Task.Run(() => Resolver.RunDirectAsync(command,
+                        var fresh = await Task.Run(() => Resolver.RunDirectAsync(Resolver.Command(),
                             task.Pending, task.Cleanup, task.Name, (long)task.Total,
                             resolveCookie, cts.Token));
                         if (fresh.Files.Count > 0)
@@ -440,7 +470,7 @@ public sealed class DownloadManager
                     else
                     {
                         var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
-                            resolveCookie, task.Password, command, cts.Token, task.ViaExtractor));
+                            resolveCookie, task.Password, Resolver.Command(), cts.Token, false));
                         match = MatchResolved(task, fresh);
                     }
                 }
@@ -474,6 +504,25 @@ public sealed class DownloadManager
         {
             lock (_gate) _running.Remove(task.Id);
             try { cts.Dispose(); } catch { }
+        }
+
+        // 自动分类：先归档成品，下载后处理（转码/归档/提取音轨）的产物也会落在同一分类目录。
+        string catNote = "", catWarn = "";
+        var doneCfg = CoreEnv.Config;
+        if (result.Ok && doneCfg.AutoCategorize && !string.IsNullOrWhiteSpace(result.OutputPath))
+        {
+            string sourceUrl = string.IsNullOrWhiteSpace(task.ResolveUrl) ? task.Url : task.ResolveUrl;
+            var moved = Categories.Move(result.OutputPath, sourceUrl, doneCfg.CategoryRules);
+            if (moved.Moved)
+            {
+                result.OutputPath = moved.Path;
+                catNote = moved.Note;
+            }
+            if (moved.Warning.Length > 0)
+            {
+                catWarn = moved.Warning;
+                AppLog.Warn("categories", moved.Warning);
+            }
         }
 
         // 后处理可能耗时（转码/归档），先在锁外跑完；随后一次性在 Ui/无界面锁内落定状态。
@@ -512,9 +561,15 @@ public sealed class DownloadManager
                 task.Total = result.Size;
                 task.Sha256 = result.Sha256;
                 task.Fraction = 1;
-                task.Message = string.Join("; ", new[] { result.Note, postMsg }
+                task.Message = string.Join("; ", new[] { result.Note, catNote, postMsg, catWarn }
                     .Where(x => !string.IsNullOrWhiteSpace(x)));
                 task.State = TaskState.Done;
+                if (task.RepeatMinutes > 0)
+                {
+                    task.StartAt = DateTime.Now.AddMinutes(task.RepeatMinutes);
+                    string next = "下次计划：" + task.StartAt.Value.ToString("yyyy-MM-dd HH:mm:ss");
+                    task.Message = string.IsNullOrWhiteSpace(task.Message) ? next : task.Message + "; " + next;
+                }
                 TaskCompleted?.Invoke(task);
                 ScheduleCleanup(task);
             }
@@ -572,12 +627,36 @@ public sealed class DownloadManager
             Referer = task.Referer,
             Mirrors = new List<string>(task.Mirrors),
             AudioUrl = task.AudioUrl,
+            AutoFinalizeMedia = task.FinalizeMedia ?? cfg.AutoFinalizeMedia,
             UserAgent = string.IsNullOrWhiteSpace(task.UserAgent)
                 ? DownloadOptions.DefaultUserAgent : task.UserAgent
         };
         try
         {
-            return await Task.Run(() => _engine.DownloadAsync(options, progress, ct));
+            var res = await Task.Run(() => _engine.DownloadAsync(options, progress, ct));
+            if (res.Ok && !string.IsNullOrWhiteSpace(task.ExpectedSha256) &&
+                !string.Equals(res.Sha256, task.ExpectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                string actual = res.Sha256;
+                try { if (File.Exists(res.OutputPath)) File.Delete(res.OutputPath); } catch { }
+                try
+                {
+                    foreach (string suffix in new[] { ".lensing", ".lensing-hls" })
+                    {
+                        string stateDir = res.OutputPath + suffix;
+                        if (Directory.Exists(stateDir)) Directory.Delete(stateDir, true);
+                    }
+                }
+                catch { }
+                AppLog.Warn("engine", "sha256 mismatch: expected " + task.ExpectedSha256 + " got " + actual);
+                return new DownloadResult
+                {
+                    Ok = false, ExitCode = 3, Seconds = res.Seconds,
+                    Error = "SHA-256 校验失败（期望 " + task.ExpectedSha256.Trim().ToLowerInvariant() +
+                            "，实际 " + actual + "）；已删除损坏文件，请重试"
+                };
+            }
+            return res;
         }
         catch (OperationCanceledException)
         {
@@ -627,6 +706,36 @@ public sealed class DownloadManager
     /// 合并 1 秒内的多次变更只写一次盘：每次保存都要对所有任务做 DPAPI 加密并刷盘，
     /// 批量添加/全部暂停时逐条保存会卡住界面。退出时由 Shutdown 立即保存。
     /// </summary>
+    private void TickSchedule()
+    {
+        if (_shuttingDown) return;
+        Ui(() =>
+        {
+            if (_shuttingDown) return;
+            var now = DateTime.Now;
+            bool changed = false;
+            foreach (var task in Tasks)
+            {
+                if (!task.StartAt.HasValue || task.StartAt.Value > now) continue;
+                if (task.State is not (TaskState.Paused or TaskState.Done or TaskState.Error or TaskState.Cancelled)) continue;
+                // 周期重同步：上次已完成的文件覆盖重下；暂停/失败后到点则继续。
+                if (task.State == TaskState.Done && task.RepeatMinutes > 0) task.Force = true;
+                task.StartAt = null;
+                task.PauseRequested = false;
+                task.CancelRequested = false;
+                task.Message = "";
+                task.Speed = 0;
+                task.Eta = TimeSpan.Zero;
+                task.State = TaskState.Queued;
+                changed = true;
+            }
+            if (!changed) return;
+            SaveSoon();
+            Changed?.Invoke();
+            Pump();
+        });
+    }
+
     private void SaveSoon()
     {
         if (!_persist || _shuttingDown) return;
@@ -658,6 +767,7 @@ public sealed class DownloadManager
         if (_shuttingDown) return;
         _shuttingDown = true;
         try { _saveTimer.Dispose(); } catch { }
+        try { _scheduleTimer.Dispose(); } catch { }
         SaveNow();
         lock (_gate)
         {

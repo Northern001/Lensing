@@ -2,6 +2,37 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.0] - 2026-12-19
+
+**功能版本（P0 四项 + P1 四项，补齐与 TurboFetch / IDM 对比发现的差距）：连接上限 64、自动分类归档、媒体自动转 MP4、yt-dlp 一键安装与原生运行器、模型仓库下载、计划任务、精简安装包、扩展媒体批量勾选。**
+
+### Added — P0
+
+- **连接上限 32 → 64**：新增 `DownloadLimits`（1–64，默认 8）统一 CLI / API / 桌面 / 设置 / 旧任务导入；HLS/DASH 分片并发与客户端连接上限同步放宽。
+- **自动分类归档**：设置 →「自动分类」（`AutoCategorize` / `CategoryRules`，默认关闭）；完成后按扩展名或来源域名（`*.example.com` 含子域名）移入下载目录下的分类子目录，默认规则 Video / Audio / Programs / Archives / Documents / Images，可自定义「文件夹: 规则1, 规则2…」；重名自动 `名称 (1)` 不覆盖；下载后处理产物落在同一分类目录；任务路径与 SQLite 同步；CLI 独立下载不参与。
+- **媒体自动转 MP4**：设置 →「行为」或新建下载逐任务勾选（`FinalizeMedia` 三态）+ CLI `--finalize-mp4`；HLS `.ts` 与非 MP4 视频容器用 ffmpeg 无损换封装为 MP4（`-map 0 -c copy -movflags +faststart`），更新输出路径 / 大小 / SHA-256 并删除原文件；失败或缺少 ffmpeg 时保留原文件并在任务备注提示；HLS 显式 `-o x.mp4 --finalize-mp4` 先写 `.source.ts` 再换封装，不再把 TS 字节塞进 `.mp4`。
+- **yt-dlp 体验加固**：设置 →「连接」自动检测 yt-dlp（`LENSING_YTDLP` → 程序目录 `extractors\yt-dlp.exe` → PATH → `py -3 -m yt_dlp` → `python -m yt_dlp`）并可一键安装 / 更新官方 `yt-dlp.exe`（先 `--version` 校验再原子替换，失败保留旧版）；新增不依赖 Python 的 `YtDlp.cs` 原生运行器；常见失败给出中文提示（不支持链接 / 登录或人机验证 / 视频不可用 / 区域限制 / 403 / 网络代理）；CLI `lensing extractor [status|install]`；`extractors\ytdlp.py` 优先使用程序目录的 exe。
+
+### Added — P1
+
+- **模型仓库下载**：HuggingFace（官方 API 失败自动改用 `hf-mirror.com` 列出，下载时两基址互为主备，可带 `/tree/<rev>`）与 ModelScope（`/models/<owner>/<repo>`）链接列出文件、多选批量入队并保留仓库子目录；HF LFS（`lfs.oid`）与 ModelScope（`Sha256`）按期望 SHA-256 校验（不符删除坏文件，CLI 退出码 3 / 任务失败）；引擎兼容 ModelScope 的 `200 + Content-Range` 分段响应（可多连接 / 续传）；CLI `lensing repo <url> [--download] [--only <substr>] [--dir] [--threads] [-f]`；测试/自建镜像可用 `LENSING_HF_ENDPOINT` / `LENSING_HF_MIRROR` / `LENSING_MS_ENDPOINT` 覆盖。
+- **计划任务**：新建下载 → 高级选项「计划开始」+「重复间隔（分钟，0=不重复）」；到点自动开始（应用未运行时下次启动补跑），完成后按间隔自动再次排队并覆盖旧文件（周期重同步）；`StartAt` / `RepeatMinutes` 随任务存入 SQLite，重启保留；API `/api/download` 支持 `start_at`（Unix 秒或时间字符串）与 `repeat`（分钟，可为小数）。
+- **精简安装包**：新增可选 `Lensing-<ver>-setup-lite.exe`（本地构建约 5.3 MB；含框架依赖版 GUI 与 CLI，需 .NET 10 Desktop Runtime，约 55 MB）；安装器检测运行时（注册表 / `C:\Program Files\dotnet` / `DOTNET_ROOT`），缺失时提示并打开微软官方下载页；与完整版共用 AppId / 安装目录 / 数据，可随时用完整版覆盖升级；CI 同时构建两套安装包并各跑一次冒烟，Release 增加第 5 个资产。
+- **扩展媒体批量勾选**：弹窗「页面媒体」每条与「视频 + 音频合并下载」配对项前增加复选框（默认全选、1.5 秒刷新后保留；配对项已勾选时跳过其视频/音频单轨避免重复），「下载勾选 (n)」一次批量提交（单次最多 50 项）；CI 增加 `node --check` 检查扩展脚本。
+
+### Fixed — 发布前两轮排 bug
+
+- 自适应连接 `--threads-min/--threads-max` 起步连接数误用 `-t` 默认值（8），提示“1 -> 8”不实；`min == max` 也会回落到 8。现从 ThreadsMin 起步、按进展逐路增加；计划行显示真实起步数；README 去掉不存在的“骤降回退”。
+- 无界面 `serve` 下 `Progress<T>` 回调乱序迟到时，会把自动分类 / 转 MP4 后同步好的 `OutputPath` 覆盖回旧路径；任务非 Running 时丢弃进度事件。
+- 仅注释 / 空行的分类规则误报第 1 行格式错；现在按空规则使用内置默认规则。状态库不可用回退 `Lensing.ini` 时多行 `categoryRules` 被写坏；现在 `\n` 转义并在读回时还原。
+- 取消尚未到点的计划任务后会被调度器再次唤醒；取消时清空 `StartAt`（测试覆盖）。
+- 测试稳健性：调度用例改为用「下次计划」时间戳变化判定第二次运行。
+
+### Tests / Docs
+
+- CLI 68 用例（新增：yt-dlp 原生提取与失败提示、yt-dlp 状态/安装/更新、模型仓库 HF+镜像+ModelScope、计划任务 `start_at`+`repeat`）、`tests/engine` 22 项、`tests/state` 131 项（新增：连接上限 64、自动分类规则/移动/ini 转义、媒体转 MP4 开关/任务字段/期望 SHA-256/计划字段往返）；`smoke_gui.py` 覆盖自动分类、完整版与精简版安装包；`tests/range_server.py` 增加 `routes`、`range_status_200`、`exact_inflight`。
+- README 增补 1.8.0 功能行、「模型仓库下载」章节、CLI 示例与测试表；校正下载后处理说明（WPF 界面无后处理勾选/全局默认，仅 CLI `--post` / API `post=`）；docs/extractor.md、docs/releasing.md、CONTRIBUTING.md、browser-extension/README.md 更新。
+
 ## [1.7.0] - 2026-12-19
 
 **可靠性版本（评审 v1.6.0 的剩余问题全部处理）：空闲超时、4xx/429 重试策略、serve 并发安全、镜像匿名请求、扩展/API 任务持久化、动态细分恢复与 README 核对。**

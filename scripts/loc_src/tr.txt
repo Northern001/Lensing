@@ -79,7 +79,7 @@ Varsayılan kayıt klasörünü seç
 Bağlantı çok uzun: {0}.
 Lütfen bir kayıt klasörü seçin.
 Kayıt klasörü kullanılamıyor: {0}
-Bağlantı sayısı 1 ile 32 arasında olmalıdır.
+Bağlantı sayısı 1 ile 64 arasında olmalıdır.
 Ayna adresi http/https olmalıdır: {0}
 Harici çıkarıcı aynı anda yalnızca bir bağlantı işler.
 Bulut diski çözümleme aynı anda yalnızca bir paylaşım bağlantısı işler.
@@ -97,7 +97,7 @@ Doğrudan bağlantı alınamadı ({0}): {1}
 İndirmeler, bağlantılar ve yerel API; değişiklikler hemen geçerli olur.
 İndirmeler
 Varsayılan kayıt klasörü
-Görev başına bağlantı (1–32)
+Görev başına bağlantı (1–64)
 Eşzamanlı görev sayısı (1–8)
 Görev başına hız sınırı (KiB/s, 0 = sınırsız)
 Bağlantılar
@@ -121,7 +121,7 @@ Pencere kapatıldığında sistem tepsisine küçült
 Ayarlar Lensing.ini dosyasında saklanır
 Kaydet
 Kayıt klasörü boş olamaz.
-Görev başına bağlantı sayısı 1 ile 32 arasında olmalıdır.
+Görev başına bağlantı sayısı 1 ile 64 arasında olmalıdır.
 Eşzamanlı görev sayısı 1 ile 8 arasında olmalıdır.
 Hız sınırı 0 veya pozitif bir tam sayı olmalıdır (KiB/s).
 API bağlantı noktası 1 ile 65535 arasında olmalıdır.
@@ -271,3 +271,29 @@ Tanılama paketi dışa aktarıldı: {0}
 Sorun gidermesi için geliştiriciye gönderebilirsiniz; belirteçler, çerezler, parolalar ve bağlantı sorgu parametreleri otomatik gizlenir.
 Ayarlar Lensing.db içinde saklanır
 Tanılama paketi dışa aktarılamadı: {0}
+Otomatik kategorilendirme
+Tamamlanan indirmeleri türe veya kaynak siteye göre alt klasörlere otomatik taşı
+Kategori kuralları (her satıra bir tane: Klasör: kural1, kural2…)
+Kurallar dosya uzantısı (örn. mp4, zip) veya site alan adı (örn. example.com, *.example.com, alt alan adları dâhil) olabilir; yukarıdan aşağı ilk eşleşen kural uygulanır, eşleşmeyen dosyalar indirme klasöründe kalır. Boş bırakırsanız yerleşik kurallar kullanılır: Video / Audio / Programs / Archives / Documents / Images.
+Kategori kuralı {0}. satırının biçimi hatalı (Klasör: kural1, kural2 olmalı).
+Kategori kuralı {0}. satırındaki klasör adı kullanılamaz.
+İndirme tamamlandığında medya dosyalarını otomatik olarak MP4'e dönüştür (HLS / DASH vb.; ffmpeg gerekir)
+Yalnızca sistemde ffmpeg bulunabildiğinde geçerlidir (PATH veya program klasörü); yeniden kodlamadan kapsayıcıyı değiştirir, başarısız olursa özgün dosya korunur ve görev notunda belirtilir.
+İndirme tamamlandığında medya dosyalarını MP4'e dönüştür (HLS / DASH vb., ffmpeg gerekir)
+yt-dlp denetleniyor…
+yt-dlp {0} bulundu ({1})
+yt-dlp bulunamadı: resmi yt-dlp.exe dosyasını program klasörüne indirmek için sağdaki düğmeye basın (Python gerekmez).
+yt-dlp kur
+yt-dlp güncelle
+yt-dlp indiriliyor…
+yt-dlp hazır: {0}
+Kurulum başarısız: {0}
+Henüz kullanılabilir harici çıkarıcı yok: Ayarlar → Bağlantı bölümünde yt-dlp kur düğmesine basın (veya py -m pip install -U yt-dlp çalıştırın) ve çıkarıcı komutunu boş bırakın.
+Model deposu bağlantıları aynı anda yalnızca bir tane işlenebilir.
+Model deposunda dosya yok.
+Başlangıcı zamanla (isteğe bağlı)
+2026-12-20 09:00 (boş = hemen başla)
+Şu aralıkla yinele (dakika, 0 = yineleme yok)
+Zamanlanmış başlangıç saati biçimi hatalı (örn. 2026-12-20 09:00).
+Zamanlanmış başlangıç saati gelecekte olmalıdır.
+Yineleme aralığı biçimi hatalı (dakika, 0 = yineleme yok).

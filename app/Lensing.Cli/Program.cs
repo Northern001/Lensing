@@ -23,6 +23,8 @@ internal static class Program
         Out("  lensing resolve <url> [--cookie <c>] [--password <p>] [--resolver <cmd>]");
         Out("  lensing serve [--port <n>] [--dir <path>] [download defaults]");
         Out("  lensing diag [-o <file.zip>]   # export a sanitized diagnostics bundle");
+        Out("  lensing extractor [status|install]   # check or install/update yt-dlp");
+        Out("  lensing repo <repo-url> [--download] [--only <substr>] [--dir <path>]   # HuggingFace / ModelScope model files");
         Out("  lensing \"https://host/img_[001-200].png\"   # wildcard batch");
         Out("");
         Out("  Site grabber: `lensing grab --help` for depth/rules/size filters.");
@@ -31,8 +33,8 @@ internal static class Program
         Out("");
         Out("Options:");
         Out("  -o, --output <file>      Output path (default: file name from URL)");
-        Out("  -t, --threads <n>        Parallel connections, 1-32 (default 8)");
-        Out("      --threads-min <n>    Adaptive connections: start at n (1-32, with --threads-max)");
+        Out("  -t, --threads <n>        Parallel connections, 1-64 (default 8)");
+        Out("      --threads-min <n>    Adaptive connections: start at n (1-64, with --threads-max)");
         Out("      --threads-max <n>    Grow up to n when throughput rises");
         Out("  -c, --chunk-size <KiB>   Chunk size in KiB, 16-65536 (default: auto)");
         Out("      --retries <n>        Retries per chunk, 0-20 (default 5)");
@@ -49,6 +51,7 @@ internal static class Program
         Out("      --mirror <url>       Extra mirror of the same file, repeatable");
         Out("      --post <action>      After success (repeatable): extract-audio | remux:mp4|mkv |");
         Out("                           transcode:mp4|mkv | archive | scan");
+        Out("      --finalize-mp4       Remux media output (.ts/.mkv/...) to MP4 with ffmpeg; keeps the original on failure");
         Out("      --expect-sha256 <h>  Verify the SHA-256 of the result");
         Out("      --header \"K: V\"      Extra request header (repeatable, e.g. Referer)");
         Out("  -f, --force              Overwrite existing file / restart fresh");
@@ -106,6 +109,10 @@ internal static class Program
                 return RunGrabAsync(args.Skip(1).ToArray()).GetAwaiter().GetResult();
             if (args.Length >= 1 && args[0] == "diag")
                 return RunDiag(args.Skip(1).ToArray());
+            if (args.Length >= 1 && args[0] == "extractor")
+                return RunExtractorAsync(args.Skip(1).ToArray()).GetAwaiter().GetResult();
+            if (args.Length >= 1 && args[0] == "repo")
+                return RunRepoAsync(args.Skip(1).ToArray()).GetAwaiter().GetResult();
             return RunAsync(args).GetAwaiter().GetResult();
         }
         catch (Exception ex)
@@ -149,6 +156,176 @@ internal static class Program
         try { _ = TaskStore.Load(); } catch (Exception ex) { AppLog.Warn("diag", "tasks: " + ex.Message, ex); }
         string path = Diagnostics.Export(output);
         Out("diagnostics: " + path + " (" + new FileInfo(path).Length + " bytes)");
+        return 0;
+    }
+
+    private static async Task<int> RunExtractorAsync(string[] args)
+    {
+        string action = args.Length > 0 ? args[0].ToLowerInvariant() : "status";
+        if (action == "-h" || action == "--help")
+        {
+            Out("Usage: lensing extractor [status|install]");
+            Out("  status   Show whether yt-dlp is available (version and where it was found)");
+            Out("  install  Download/update the official yt-dlp.exe into <app>\\extractors");
+            return 0;
+        }
+        if (action == "status")
+        {
+            var info = await YtDlp.ProbeAsync();
+            if (info == null)
+            {
+                Out("yt-dlp: not found (run 'lensing extractor install' or set LENSING_YTDLP)");
+                return 1;
+            }
+            Out("yt-dlp: " + info.Version + " (" + info.Source + ")");
+            return 0;
+        }
+        if (action == "install" || action == "update")
+        {
+            var (ok, version, error) = await YtDlp.InstallOrUpdateAsync();
+            if (!ok)
+            {
+                Err("[Lensing] ERROR: yt-dlp install failed: " + error);
+                return 1;
+            }
+            Out("yt-dlp installed: " + version + " -> " + YtDlp.ManagedPath);
+            return 0;
+        }
+        Err("[Lensing] ERROR: unknown extractor action: " + action);
+        return 1;
+    }
+
+    private static async Task<int> RunRepoAsync(string[] args)
+    {
+        string url = "";
+        bool download = false, force = false;
+        string dir = Directory.GetCurrentDirectory();
+        int threads = DownloadLimits.DefaultThreads;
+        var only = new List<string>();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string a = args[i];
+            switch (a)
+            {
+                case "-h":
+                case "--help":
+                    Out("Usage: lensing repo <repo-url> [options]");
+                    Out("  <repo-url>          https://huggingface.co/<owner>/<repo> or https://modelscope.cn/models/<owner>/<repo>");
+                    Out("  --download, -d      Download the listed files (default: list only)");
+                    Out("  --list              List files only (default)");
+                    Out("  --only <substr>     Only files whose path contains <substr> (repeatable)");
+                    Out("  --dir <path>        Output directory (default: current directory); repo subfolders are kept");
+                    Out("  --threads <n>       Parallel connections per file, 1-64 (default 8)");
+                    Out("  -f, --force         Re-download even if the file already exists");
+                    return 0;
+                case "--download":
+                case "-d":
+                case "--get":
+                    download = true;
+                    break;
+                case "--list":
+                    download = false;
+                    break;
+                case "--only":
+                    if (i + 1 >= args.Length) { Err("[Lensing] ERROR: --only needs a value"); return 1; }
+                    only.Add(args[++i]);
+                    break;
+                case "--dir":
+                    if (i + 1 >= args.Length) { Err("[Lensing] ERROR: --dir needs a value"); return 1; }
+                    dir = args[++i];
+                    break;
+                case "--threads":
+                case "-t":
+                    if (i + 1 >= args.Length) { Err("[Lensing] ERROR: --threads needs a value"); return 1; }
+                    if (!int.TryParse(args[++i], out int th)) { Err("[Lensing] ERROR: invalid threads value"); return 1; }
+                    threads = Math.Clamp(th, DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
+                    break;
+                case "-f":
+                case "--force":
+                    force = true;
+                    break;
+                default:
+                    if (a.StartsWith("-", StringComparison.Ordinal)) { Err("[Lensing] ERROR: unknown repo option " + a); return 1; }
+                    if (url.Length > 0) { Err("[Lensing] ERROR: unexpected argument " + a); return 1; }
+                    url = a;
+                    break;
+            }
+        }
+        if (url.Length == 0) { Err("[Lensing] ERROR: missing repo url"); return 1; }
+        var listing = await ModelRepo.ListAsync(url, CancellationToken.None);
+        if (!listing.Ok) { Err("[Lensing] ERROR: " + listing.Error); return 1; }
+        long total = 0;
+        foreach (var f in listing.Files) total += Math.Max(0, f.Size);
+        if (!download)
+        {
+            foreach (var f in listing.Files)
+                Out(f.Size.ToString().PadLeft(14) + "  " + (f.Sha256.Length > 0 ? f.Sha256 : new string('-', 64)) + "  " + f.Path);
+            Out(listing.Files.Count + " files, " + Fmt.Bytes(total) + (listing.Note.Length > 0 ? "  · " + listing.Note : ""));
+            return 0;
+        }
+        var selected = listing.Files.Where(f => only.Count == 0 ||
+            only.Any(o => f.Path.IndexOf(o, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+        if (selected.Count == 0) { Err("[Lensing] ERROR: no files match --only"); return 1; }
+        string outRoot = Path.GetFullPath(dir);
+        Directory.CreateDirectory(outRoot);
+        var engine = new DownloadEngine();
+        foreach (var f in selected)
+        {
+            var parts = f.Path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            for (int k = 0; k < parts.Length; k++) parts[k] = DownloadEngine.CleanFileName(parts[k]);
+            if (parts.Length == 0 || parts.Any(p => p.Length == 0 || p == "." || p == ".."))
+            {
+                Err("[Lensing] ERROR: bad file path in repo: " + f.Path);
+                return 1;
+            }
+            string targetDir = Path.Combine(new[] { outRoot }.Concat(parts.Take(parts.Length - 1)).ToArray());
+            string targetFile = Path.Combine(targetDir, parts[^1]);
+            Directory.CreateDirectory(targetDir);
+            bool hasState = Directory.Exists(targetFile + ".lensing");
+            if (!force && !hasState && File.Exists(targetFile))
+            {
+                if (f.Sha256.Length > 0)
+                {
+                    if (string.Equals(DownloadEngine.HashFile(targetFile), f.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        LN("up to date (SHA-256 ok): " + f.Path);
+                        continue;
+                    }
+                    try { File.Delete(targetFile); } catch { }
+                }
+                else
+                {
+                    LN("exists (no hash to verify, skipped; use --force): " + f.Path);
+                    continue;
+                }
+            }
+            var o = new DownloadOptions
+            {
+                Url = f.PrimaryUrl,
+                Dir = targetDir,
+                OutputPath = targetFile,
+                ResumeOutput = true,
+                Threads = threads,
+                Force = force,
+                Mirrors = f.MirrorUrl.Length > 0 ? new List<string> { f.MirrorUrl } : new List<string>(),
+                EnforceExistsConflict = true,
+                OnEvent = m => LN(m)
+            };
+            LN("repo: " + f.Path + " (" + Fmt.Bytes(f.Size) + ")");
+            var result = await engine.DownloadAsync(o, null, CancellationToken.None);
+            if (!result.Ok)
+            {
+                Err("[Lensing] ERROR: " + f.Path + ": " + result.Error);
+                return result.ExitCode > 0 ? result.ExitCode : 1;
+            }
+            if (f.Sha256.Length > 0 && !string.Equals(result.Sha256, f.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                try { if (File.Exists(result.OutputPath)) File.Delete(result.OutputPath); } catch { }
+                Err("[Lensing] ERROR: SHA-256 mismatch for " + f.Path + ": expected " + f.Sha256 + ", got " + result.Sha256);
+                return 3;
+            }
+            Out((f.Sha256.Length > 0 ? "SHA-256 ok: " : "saved: ") + result.OutputPath);
+        }
         return 0;
     }
 
@@ -252,7 +429,7 @@ internal static class Program
                 }
                 case "-t":
                 case "--threads":
-                    o.Threads = Math.Clamp(ParseInt(Take(), 4), 1, 32);
+                    o.Threads = Math.Clamp(ParseInt(Take(), 4), DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
                     break;
                 case "--limit":
                     o.LimitBytesPerSec = (long)Math.Clamp(ParseInt(Take(), 0), 0, 1024 * 1024) * 1024;
@@ -293,7 +470,7 @@ internal static class Program
         string output = "";
         int threads = 8, threadsMin = 0, threadsMax = 0, chunkKiB = 0, retries = 5, limitKiB = 0;
         string expectSha = "";
-        bool force = false, quiet = false, autoRename = false;
+        bool force = false, quiet = false, autoRename = false, finalizeMp4 = false;
         string proxy = "", cookieVal = "", authUser = "", authPass = "", onComplete = "";
         var headers = new List<string>();
         var mirrors = new List<string>();
@@ -346,21 +523,21 @@ internal static class Program
                 {
                     string? v = Take();
                     if (v == null) { Err("[Lensing] ERROR: " + key + " needs a value"); return 1; }
-                    threads = Math.Clamp(ParseInt(v, 8), 1, 32);
+                    threads = Math.Clamp(ParseInt(v, 8), DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
                     break;
                 }
                 case "--threads-min":
                 {
                     string? v = Take();
                     if (v == null) { Err("[Lensing] ERROR: " + key + " needs a value"); return 1; }
-                    threadsMin = Math.Clamp(ParseInt(v, 0), 1, 32);
+                    threadsMin = Math.Clamp(ParseInt(v, 0), DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
                     break;
                 }
                 case "--threads-max":
                 {
                     string? v = Take();
                     if (v == null) { Err("[Lensing] ERROR: " + key + " needs a value"); return 1; }
-                    threadsMax = Math.Clamp(ParseInt(v, 0), 1, 32);
+                    threadsMax = Math.Clamp(ParseInt(v, 0), DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
                     break;
                 }
                 case "-c":
@@ -431,6 +608,7 @@ internal static class Program
                     postSteps.Add(step);
                     break;
                 }
+                case "--finalize-mp4": finalizeMp4 = true; break;
                 case "--token":
                 {
                     string? v = Take();
@@ -560,6 +738,7 @@ internal static class Program
             AuthPass = authPass,
             ThreadsMin = threadsMin,
             ThreadsMax = threadsMax,
+            AutoFinalizeMedia = finalizeMp4,
             AutoRename = autoRename,
             EnforceExistsConflict = true,
             ResumeOutput = true,
@@ -733,7 +912,7 @@ internal static class Program
         CoreEnv.Config = new Settings
         {
             Dir = dlDir,
-            Threads = Math.Clamp(threads, 1, 32),
+            Threads = Math.Clamp(threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads),
             MaxConcurrent = 64,
             LimitKiB = limitKiB,
             Proxy = proxy,

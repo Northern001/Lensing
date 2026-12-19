@@ -5,6 +5,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -28,6 +29,8 @@ exe = next((p for p in candidates if p and Path(p).is_file()), "")
 if not exe:
     raise SystemExit("ISCC.exe not found; set ISCC or install Inno Setup 7")
 
+LITE = "--lite" in sys.argv[1:]
+
 art = ROOT / "installer" / "art" / "wizard.bmp"
 if not art.is_file():
     raise SystemExit("installer art missing; run: py installer/make_art.py")
@@ -43,10 +46,26 @@ def crx_version(path: Path) -> str:
 
 ext_version = crx_version(ROOT / "installer" / "ext" / "Lensing.crx")
 
-out = ROOT / "dist" / f"Lensing-{VERSION}-setup.exe"
+if LITE:
+    publish_dir = f"app-lite-{VERSION}"
+    cli_source = f"..\\dist\\cli-lite-{VERSION}\\lensing.exe"
+    output_base = f"Lensing-{VERSION}-setup-lite"
+    lite_flag = "1"
+    for needed in (ROOT / "dist" / publish_dir / "lensing-gui.exe", ROOT / "dist" / f"cli-lite-{VERSION}" / "lensing.exe"):
+        if not needed.is_file():
+            raise SystemExit(f"lite publish output missing: {needed}")
+else:
+    publish_dir = f"app-{VERSION}"
+    cli_source = "..\\lensing.exe"
+    output_base = f"Lensing-{VERSION}-setup"
+    lite_flag = "0"
+
+out = ROOT / "dist" / f"{output_base}.exe"
 out.parent.mkdir(parents=True, exist_ok=True)
 cmd = [exe, f"/DAppVersion={VERSION}", f"/DAppVersion4={VERSION4}",
        f"/DExtVersion={ext_version}",
+       f"/DAppPublishDir={publish_dir}", f"/DCliSource={cli_source}",
+       f"/DOutputBase={output_base}", f"/DLiteBuild={lite_flag}",
        str(ROOT / "installer" / "Lensing.iss")]
 print("run:", " ".join(cmd))
 subprocess.run(cmd, cwd=ROOT, check=True)

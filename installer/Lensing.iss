@@ -16,6 +16,20 @@
   #define ExtVersion AppVersion
 #endif
 
+; Lite build (P1-7): framework-dependent exe, passed from scripts/build_installer.py --lite
+#ifndef AppPublishDir
+  #define AppPublishDir "app-" + AppVersion
+#endif
+#ifndef CliSource
+  #define CliSource "..\lensing.exe"
+#endif
+#ifndef OutputBase
+  #define OutputBase "Lensing-" + AppVersion + "-setup"
+#endif
+#ifndef LiteBuild
+  #define LiteBuild "0"
+#endif
+
 #define AppName "Lensing"
 #define AppPublisher "Northern001"
 #define AppURL "https://github.com/Northern001/Lensing"
@@ -38,7 +52,7 @@ DisableProgramGroupPage=yes
 DisableWelcomePage=no
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=Lensing-{#AppVersion}-setup
+OutputBaseFilename={#OutputBase}
 SetupIconFile=..\app\Lensing.App\app.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -79,8 +93,8 @@ Type: files; Name: "{app}\uninstall.exe"
 Type: filesandordirs; Name: "{autoprograms}\Lensing"
 
 [Files]
-Source: "..\lensing.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\app-{#AppVersion}\lensing-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#CliSource}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\{#AppPublishDir}\lensing-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -225,9 +239,55 @@ begin
             (FindWindowW('TurboGetMainWnd', '') <> 0);
 end;
 
+#if LiteBuild == "1"
+function HasDotNet10Desktop: Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  FindRec: TFindRec;
+  Root: String;
+begin
+  Result := False;
+  if RegGetSubkeyNames(HKLM, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Pos('10.', Names[I]) = 1 then begin Result := True; exit; end;
+  if RegGetSubkeyNames(HKLM, 'SOFTWARE\WOW6432Node\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App', Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Pos('10.', Names[I]) = 1 then begin Result := True; exit; end;
+  if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\10.*'), FindRec) then
+  begin
+    FindClose(FindRec);
+    Result := True;
+    exit;
+  end;
+  Root := GetEnv('DOTNET_ROOT');
+  if (Root <> '') and FindFirst(AddBackslash(Root) + 'shared\Microsoft.WindowsDesktop.App\10.*', FindRec) then
+  begin
+    FindClose(FindRec);
+    Result := True;
+  end;
+end;
+#endif
+
 function InitializeSetup: Boolean;
+var
+  ErrorCode: Integer;
 begin
   Result := True;
+#if LiteBuild == "1"
+  if not HasDotNet10Desktop then
+  begin
+    if not WizardSilent then
+    begin
+      if MsgBox('这是精简版安装包：需要先安装 .NET 10 Desktop Runtime（约 55 MB，微软官方免费）。' + #13#10#13#10 +
+                '点“是”打开官方下载页（装好运行时后再重新运行本安装包）；点“否”退出。',
+                mbConfirmation, MB_YESNO) = IDYES then
+        ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/10.0', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+    end;
+    Result := False;
+    exit;
+  end;
+#endif
   if IsLensingRunning then
   begin
     if not WizardSilent then

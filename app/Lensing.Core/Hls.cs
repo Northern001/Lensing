@@ -25,7 +25,7 @@ public sealed partial class DownloadEngine
     private async Task<DownloadResult> DownloadHlsAsync(DownloadOptions o, string dir,
         IProgress<DownloadProgress>? progress, CancellationToken ct, Stopwatch sw)
     {
-        using var client = CreateClient(o, 8);
+        using var client = CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 2);
         string playlistUrl = o.Url;
         string text;
         (text, playlistUrl) = await FetchTextAsync(client, o, playlistUrl, ct);
@@ -56,10 +56,20 @@ public sealed partial class DownloadEngine
         if (suggested.Length == 0) suggested = "video";
 
         string output = ChooseHlsOutput(o, dir, suggested, isFmp4);
+        string writeOutput = output;
+        bool remuxToRequested = false;
+        if (!isFmp4 && o.AutoFinalizeMedia && output.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+        {
+            // 显式要 .mp4：先按 MPEG-TS 写到 <输出>.source.ts，返回前由 FinalizeMediaAsync 无损换封装为 .mp4。
+            writeOutput = output + ".source.ts";
+            remuxToRequested = true;
+        }
         try
         {
-            return await DownloadHlsSegmentsAsync(o, client, segments, mapUri, mapOffset, mapLength,
-                hasEnd, output, progress, ct, sw);
+            var result = await DownloadHlsSegmentsAsync(o, client, segments, mapUri, mapOffset, mapLength,
+                hasEnd, writeOutput, progress, ct, sw);
+            if (remuxToRequested && result.Ok) result.FinalizeTarget = output;
+            return result;
         }
         finally
         {
@@ -118,7 +128,7 @@ public sealed partial class DownloadEngine
             }
 
             int next = -1;
-            int workers = Math.Max(1, Math.Min(Math.Clamp(o.Threads, 1, 16), segments.Count));
+            int workers = Math.Max(1, Math.Min(Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads), segments.Count));
             var tasks = new List<Task>();
             Exception? failure = null;
             using var workCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

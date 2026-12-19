@@ -44,6 +44,9 @@ class Scenario:
         self.fault_hits = {}        # range start -> how many fault responses were served
         self.saw_auth = False       # any request carried an Authorization header
         self.saw_cookie = False     # any request carried a Cookie header
+        self.exact_inflight = False # skip the trailing pace sleep so max_inflight equals real concurrency
+        self.routes = {}            # path (no query) -> (bytes, content_type), served without Range semantics
+        self.range_status_200 = False  # answer Range requests with 200 + Content-Range + exact partial body (like ModelScope)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -118,6 +121,21 @@ class Handler(BaseHTTPRequestHandler):
         if name.startswith("private.") and "tg_session=ok" not in (
                 self.headers.get("Cookie") or ""):
             self.send_error(404, "Not Found")
+            return
+        route = sc.routes.get(raw_path)
+        if route is not None:
+            body, ctype = route
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            if not sc.keepalive:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            if not head:
+                try:
+                    self.wfile.write(body)
+                except OSError:
+                    pass
             return
         file_path = os.path.join(sc.root, name)
         if not name or not os.path.isfile(file_path):
@@ -200,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
                     if sc.attempts[start] == 1:
                         fault = True
             length = end - start + 1
-            self.send_response(206)
+            self.send_response(200 if sc.range_status_200 else 206)
             self._meta_headers(sc, file_path)
             self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
             self.send_header("Content-Length", str(length))
@@ -288,7 +306,8 @@ class Handler(BaseHTTPRequestHandler):
             sent += len(chunk)
             with sc.lock:
                 sc.bytes_sent += len(chunk)
-            self._pace(t0, sent)
+            if sent < n or not sc.exact_inflight:
+                self._pace(t0, sent)
         # drop=True simply returns early: Connection: close makes the client
         # observe a short body, exactly what a flaky network looks like.
 

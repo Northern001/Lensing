@@ -18,7 +18,7 @@ public sealed class DownloadOptions
     public string Url { get; set; } = "";
     public string OutputPath { get; set; } = "";
     public string Dir { get; set; } = "";
-    public int Threads { get; set; } = 8;
+    public int Threads { get; set; } = DownloadLimits.DefaultThreads;
     public int ChunkKiB { get; set; }
     public int Retries { get; set; } = 5;
     public long LimitBytesPerSec { get; set; }
@@ -31,6 +31,8 @@ public sealed class DownloadOptions
     public string Referer { get; set; } = "";
     public List<string> Mirrors { get; set; } = new();
     public string AudioUrl { get; set; } = "";
+    /// <summary>下载完成后把非 MP4 媒体文件（.ts/.mkv/…）用 ffmpeg 无损换封装为 MP4。</summary>
+    public bool AutoFinalizeMedia { get; set; }
     /// <summary>--user 提供的 HTTP 认证（Basic/Digest/NTLM）。</summary>
     public string AuthUser { get; set; } = "";
     public string AuthPass { get; set; } = "";
@@ -70,6 +72,8 @@ public sealed class DownloadResult
     public string Sha256 { get; set; } = "";
     public double Seconds { get; set; }
     public string Note { get; set; } = "";
+    /// <summary>自动收尾时显式指定的 MP4 目标路径（HLS 显式 -o *.mp4 时用）；空则按同目录同名 .mp4。</summary>
+    public string FinalizeTarget { get; set; } = "";
 }
 
 public sealed record ProbeInfo(
@@ -422,7 +426,18 @@ public sealed partial class DownloadEngine
             }
             else if (resp.StatusCode == HttpStatusCode.OK)
             {
-                size = resp.Content.Headers.ContentLength ?? 0;
+                var cr = resp.Content.Headers.ContentRange;
+                if (cr?.From == 0 && cr.To == 0 && cr.Length is long totalLen && totalLen > 0 &&
+                    resp.Content.Headers.ContentLength == 1)
+                {
+                    // 有的站点（如 ModelScope）对 Range: bytes=0-0 回 200 + Content-Range + 1 字节：按支持分段处理。
+                    size = totalLen;
+                    range = true;
+                }
+                else
+                {
+                    size = resp.Content.Headers.ContentLength ?? 0;
+                }
             }
             else
             {
@@ -471,13 +486,13 @@ public sealed partial class DownloadEngine
                 return Fail("只支持 http/https/ftp/ftps 链接");
 
             if (!string.IsNullOrWhiteSpace(o.AudioUrl))
-                return await DownloadPairAsync(o, dir, progress, ct, sw);
+                return await FinalizeMediaAsync(o, await DownloadPairAsync(o, dir, progress, ct, sw), ct);
 
             if (IsHlsUrl(o.Url))
-                return await DownloadHlsAsync(o, dir, progress, ct, sw);
+                return await FinalizeMediaAsync(o, await DownloadHlsAsync(o, dir, progress, ct, sw), ct);
 
             if (IsDashUrl(o.Url))
-                return await DownloadDashAsync(o, dir, progress, ct, sw);
+                return await FinalizeMediaAsync(o, await DownloadDashAsync(o, dir, progress, ct, sw), ct);
 
             ProbeInfo probe;
             using (var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -490,19 +505,19 @@ public sealed partial class DownloadEngine
                 return Fail("无法获取链接（" + probe.Error + "）", 0, 5);
 
             if (probe.ContentType.Contains("mpegurl", StringComparison.OrdinalIgnoreCase))
-                return await DownloadHlsAsync(o, dir, progress, ct, sw);
+                return await FinalizeMediaAsync(o, await DownloadHlsAsync(o, dir, progress, ct, sw), ct);
             if (probe.ContentType.Contains("dash+xml", StringComparison.OrdinalIgnoreCase))
-                return await DownloadDashAsync(o, dir, progress, ct, sw);
+                return await FinalizeMediaAsync(o, await DownloadDashAsync(o, dir, progress, ct, sw), ct);
 
             o.Mirrors = await ValidateMirrorsAsync(o, probe, ct);
             string output = ChooseOutput(o, dir, probe.FileName, probe.ContentType, probe.FinalUrl);
             try
             {
-                using var client = CreateClient(o, Math.Clamp(o.Threads, 1, 32) + 4);
+                using var client = CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 4);
                 if (probe.Range && probe.Size > 0)
-                    return await DownloadRangeAsync(o, client, probe, output, progress, ct, sw);
+                    return await FinalizeMediaAsync(o, await DownloadRangeAsync(o, client, probe, output, progress, ct, sw), ct);
                 Note(o, "ranges not supported or size unknown; Fallback: using one connection (no resume)");
-                return await DownloadWholeAsync(o, client, probe, output, progress, ct, sw);
+                return await FinalizeMediaAsync(o, await DownloadWholeAsync(o, client, probe, output, progress, ct, sw), ct);
             }
             finally
             {
@@ -527,6 +542,94 @@ public sealed partial class DownloadEngine
             bool net = ex is HttpRequestException || ex is IOException || ex is System.Net.Sockets.SocketException;
             return Fail(msg, sw.Elapsed.TotalSeconds, net ? 5 : 1);
         }
+    }
+
+    // 媒体自动收尾（--finalize-mp4 / 设置「媒体文件自动转为 MP4」）：这些容器可无损换封装到 MP4。
+    private static readonly HashSet<string> FinalizeMediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".ts", ".m2ts", ".m4s", ".mkv", ".flv", ".mov", ".webm", ".avi", ".wmv", ".mpg", ".mpeg", ".3gp"
+    };
+
+    private async Task<DownloadResult> FinalizeMediaAsync(DownloadOptions o, DownloadResult result,
+        CancellationToken ct)
+    {
+        if (!o.AutoFinalizeMedia || !result.Ok || result.Cancelled) return result;
+        string input = result.OutputPath;
+        if (string.IsNullOrWhiteSpace(input) || !File.Exists(input)) return result;
+        if (!FinalizeMediaExtensions.Contains(Path.GetExtension(input))) return result;
+        string? ffmpeg = FindFfmpeg();
+        if (ffmpeg == null) return AddNote(result, "MP4 remux skipped: ffmpeg not found");
+
+        string dir = Path.GetDirectoryName(input) ?? "";
+        string stem = Path.GetFileNameWithoutExtension(input);
+        string target = string.IsNullOrWhiteSpace(result.FinalizeTarget)
+            ? Path.Combine(dir, stem + ".mp4")
+            : result.FinalizeTarget;
+        if (string.Equals(Path.GetFullPath(target), Path.GetFullPath(input), StringComparison.OrdinalIgnoreCase))
+            return result;
+        if (File.Exists(target))
+        {
+            if (o.Force)
+            {
+                try { File.Delete(target); } catch { }
+            }
+            else
+            {
+                string unique = Path.Combine(dir, stem + " (" + Guid.NewGuid().ToString("N").Substring(0, 6) + ").mp4");
+                for (int i = 1; i < 10000; i++)
+                {
+                    string candidate = Path.Combine(dir, stem + " (" + i + ").mp4");
+                    if (!File.Exists(candidate) && !Directory.Exists(candidate)) { unique = candidate; break; }
+                }
+                target = unique;
+            }
+        }
+        string tmp = target + ".lensing-remux.mp4";
+        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        bool ok;
+        string err;
+        try
+        {
+            var run = await RunProcessAsync(ffmpeg, new[]
+            {
+                "-hide_banner", "-loglevel", "error", "-y",
+                "-i", input,
+                "-map", "0", "-c", "copy", "-movflags", "+faststart",
+                tmp
+            }, ct);
+            ok = run.Ok;
+            err = run.Error;
+        }
+        catch (OperationCanceledException)
+        {
+            try { File.Delete(tmp); } catch { }
+            throw;
+        }
+        catch (Exception ex)
+        {
+            ok = false;
+            err = ex.Message;
+        }
+        if (!ok || !File.Exists(tmp) || new FileInfo(tmp).Length == 0)
+        {
+            try { File.Delete(tmp); } catch { }
+            return AddNote(result, "MP4 remux failed: " + Shorten(
+                string.IsNullOrWhiteSpace(err) ? "ffmpeg failed" : err, 160));
+        }
+        File.Move(tmp, target, true);
+        long size = new FileInfo(target).Length;
+        string sha = HashFile(target, ct);
+        try { File.Delete(input); } catch { }
+        result.OutputPath = target;
+        result.Size = size;
+        result.Sha256 = sha;
+        return AddNote(result, "Remuxed to MP4: " + Path.GetFileName(target));
+    }
+
+    private static DownloadResult AddNote(DownloadResult result, string note)
+    {
+        result.Note = string.IsNullOrWhiteSpace(result.Note) ? note : result.Note + "; " + note;
+        return result;
     }
 
     private static DownloadResult Fail(string error, double seconds = 0, int exitCode = 1) => new()
@@ -944,7 +1047,15 @@ public sealed partial class DownloadEngine
         }
 
         long total = probe.Size;
-        int threads = Math.Clamp(o.Threads, 1, 32);
+        int threads = Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
+        int threadsMax = o.ThreadsMax > 0
+            ? Math.Clamp(o.ThreadsMax, DownloadLimits.MinThreads, DownloadLimits.MaxThreads)
+            : threads;
+        bool adaptiveRequested = o.ThreadsMin > 0 && threadsMax > o.ThreadsMin;
+        // min == max（或只有 min）时按固定的 ThreadsMin 起步，不回落到 -t 默认值。
+        int startWorkers = o.ThreadsMin > 0 && threadsMax >= o.ThreadsMin
+            ? Math.Clamp(o.ThreadsMin, DownloadLimits.MinThreads, threadsMax)
+            : threads;
 
         if (!compatible)
         {
@@ -958,7 +1069,7 @@ public sealed partial class DownloadEngine
             List<PartState> parts = new();
             if (chunk <= 0)
             {
-                int want = Math.Max(1, threads * 4);
+                int want = Math.Max(1, Math.Max(threads, threadsMax) * 4);
                 chunk = Math.Max(256 * 1024L, total / Math.Max(1, want));
             }
             int count = (int)Math.Min(4096, (total + chunk - 1) / chunk);
@@ -986,7 +1097,7 @@ public sealed partial class DownloadEngine
                 Total = total, Mode = "range", Parts = parts
             };
             SaveState(stateDir, state);
-            Note(o, "Plan: " + parts.Count + " chunks x " + Fmt.Bytes(span) + ", " + threads +
+            Note(o, "Plan: " + parts.Count + " chunks x " + Fmt.Bytes(span) + ", " + startWorkers +
                     " connections" + (o.ChunkKiB > 0 ? "" : " (auto)"));
         }
         else if (state!.Url != o.Url)
@@ -1040,14 +1151,14 @@ public sealed partial class DownloadEngine
         int started = 0;
         int splits = 0;
         int initialParts = Math.Max(1, partList.Count);
-        int maxWorkers = Math.Min(o.ThreadsMax > 0 ? o.ThreadsMax : threads, initialParts);
-        int target = Math.Min(threads, initialParts);
+        int maxWorkers = Math.Min(threadsMax, initialParts);
+        int target = Math.Min(startWorkers, initialParts);
         if (work.Count > 0) target = Math.Min(target, work.Count);
-        bool adaptive = o.ThreadsMin > 0 && o.ThreadsMax > o.ThreadsMin && initialParts > 1;
+        bool adaptive = adaptiveRequested && initialParts > 1;
         bool dynamicSplit = Environment.GetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT") != "1";
         // 镜像请求不用主客户端：主客户端带 --user 的凭据，不应该被带到镜像站。
         using var mirrorClient = o.Mirrors.Count > 0 && !string.IsNullOrEmpty(o.AuthUser)
-            ? CreateClient(o, Math.Clamp(o.Threads, 1, 32) + 4, includeAuth: false)
+            ? CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 4, includeAuth: false)
             : null;
         void Spawn()
         {
@@ -1292,18 +1403,24 @@ public sealed partial class DownloadEngine
                     throw new RetryAfterException("HTTP " + status + " " + resp.ReasonPhrase, ParseRetryAfter(resp));
                 if (status >= 400 && status < 500 && status != 408)
                     throw new FatalHttpException("HTTP " + status + " " + resp.ReasonPhrase);
-                if (resp.StatusCode == HttpStatusCode.OK && part.Length < probe.Size)
-                    throw new IOException("服务器忽略了分段 Range 请求");
                 resp.EnsureSuccessStatusCode();
+                var served = resp.Content.Headers.ContentRange;
 
-                if (resp.StatusCode == HttpStatusCode.OK && have > 0)
+                // 有的站点（如 ModelScope）对 Range 请求回 200 + Content-Range + 精确的分段长度；范围完全吻合时按分段处理。
+                bool disguisedPartial = resp.StatusCode == HttpStatusCode.OK && served != null &&
+                    served.From is long rf && served.To is long rt && served.Length is long rl &&
+                    rl == probe.Size && rf == part.Start + have && rt == part.End &&
+                    resp.Content.Headers.ContentLength == part.Length - have;
+                if (resp.StatusCode == HttpStatusCode.OK && part.Length < probe.Size && !disguisedPartial)
+                    throw new IOException("服务器忽略了分段 Range 请求");
+
+                if (resp.StatusCode == HttpStatusCode.OK && have > 0 && !disguisedPartial)
                 {
                     // 整个文件只有一段，而服务器从头发送：从头写，不能接在旧数据后面。
                     counter.Add(-have);
                     have = 0;
                     before = 0;
                 }
-                var served = resp.Content.Headers.ContentRange;
                 if (resp.StatusCode == HttpStatusCode.PartialContent && served != null &&
                     ((served.From is long from && from != part.Start + have) ||
                      (served.Length is long full && full != probe.Size)))

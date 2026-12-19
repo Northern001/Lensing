@@ -22,26 +22,24 @@ NOTE<TAB>说明
 - 其余规则与网盘解析器相同：`UNHANDLED` / `ERROR<TAB>说明`、最多 500 个文件、120 秒、stdout 只放协议行。
 - 提取器命令只能来自设置或程序目录自动发现，API 请求方不能传任意命令。
 
-## 内置的 yt-dlp 包装器
+## 内置的原生 yt-dlp 运行器与一键安装（1.8.0）
 
-`extractors\ytdlp.py` 把 yt-dlp 的输出转成上面的协议：
+`YtDlp.cs` 直接运行 yt-dlp，**不需要 Python**，规则与 `extractors\ytdlp.py` 一致：
 
-1. 找到 yt-dlp（`LENSING_YTDLP`、PATH 里的 `yt-dlp`，或 `py -m yt_dlp`）；
-2. 运行 `yt-dlp -J --no-playlist <url>`；
+1. 查找顺序：`LENSING_YTDLP` 环境变量（可带参数）→ 程序目录 `extractors\yt-dlp.exe` → PATH 的 `yt-dlp.exe` → `py -3 -m yt_dlp` → `python -m yt_dlp`；
+2. 运行 `yt-dlp -J --no-warnings --no-playlist [--proxy <设置里的代理>] <url>`；
 3. 选最佳组合格式；没有组合格式时选最佳视频 + 最佳音频（优先 http(s) 直链、MP4/H.264、M4A）；
-4. 输出一条带音频直链的 FILE 行。
+4. 输出与协议 v1 相同的 FILE 行（含音频直链）与 NOTE。
 
-安装 yt-dlp：
+一键安装 / 更新：设置 → 连接 → 「安装 yt-dlp」/「更新 yt-dlp」，或命令行 `lensing extractor install`（`lensing extractor status` 查看版本与来源）。它下载官方 `yt-dlp.exe`（GitHub Releases 最新版，可用 `LENSING_YTDLP_URL` 覆盖用于镜像/测试）到 `extractors\yt-dlp.exe`，**先运行 `--version` 校验通过再原子替换**；失败时保留旧文件并提示原因。
 
-```bat
-py -m pip install -U yt-dlp
-```
+常见失败的中文提示：不支持该链接（Unsupported URL）、需要登录或人机验证、视频不可用、区域限制、HTTP 403、网络/代理无法访问；其他错误回退到 yt-dlp 的最后一行 stderr。`extractors\ytdlp.py` 包装器保留作为回退（也优先使用程序目录的 `yt-dlp.exe`），自定义提取器仍可在设置里填命令覆盖。
 
 国内访问 YouTube 需要给 yt-dlp 代理：在 Lensing 设置里填好代理（会传给提取器），或设置环境变量 `LENSING_PROXY=http://127.0.0.1:7897`。
 
 ## 用法
 
-0. 安装 yt-dlp，并在 设置 → 连接 里填好代理（如果需要）。
+0. 在 设置 → 连接 点「安装 yt-dlp」（或 `lensing extractor install` / `py -m pip install -U yt-dlp`），需要的话填好代理。
 1. 新建下载里粘贴 YouTube / X 的页面链接；识别到这类站点会自动勾选「外部提取器」。
 2. 点「开始下载」，yt-dlp 解析后弹出文件列表（名称/大小；有音频会一起合并）。
 3. 勾选并添加任务；下载、暂停/继续、403 重新提取与普通任务一致。

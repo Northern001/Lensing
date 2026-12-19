@@ -80,6 +80,7 @@ def main():
         ("dist/app-%s" % old, "dist/app-%s" % new),
         ("dist\\app-%s" % old, "dist\\app-%s" % new),
         ("Lensing-%s-setup.exe" % old, "Lensing-%s-setup.exe" % new),
+        ("Lensing-%s-setup-lite.exe" % old, "Lensing-%s-setup-lite.exe" % new),
         ("Lensing-%s-win64.zip" % old, "Lensing-%s-win64.zip" % new),
         ("版本号单一来源（%s）" % old, "版本号单一来源（%s）" % new),
     ])

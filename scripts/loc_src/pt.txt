@@ -79,7 +79,7 @@ O link {0} não é http/https (o mecanismo gerenciado 1.1 não oferece suporte a
 Link muito longo: nº {0}.
 Escolha uma pasta de destino.
 A pasta de destino não está disponível: {0}
-O número de conexões deve estar entre 1 e 32.
+O número de conexões deve estar entre 1 e 64.
 A URL espelhada deve ser http/https: {0}
 O extrator externo processa um link por vez.
 A análise na nuvem processa um link de compartilhamento por vez.
@@ -97,7 +97,7 @@ Não foi possível obter a URL direta ({0}): {1}
 Downloads, conexões e API local; as alterações são aplicadas imediatamente.
 Downloads
 Pasta de destino padrão
-Conexões por tarefa (1–32)
+Conexões por tarefa (1–64)
 Downloads simultâneos (1–8)
 Limite por tarefa (KiB/s, 0 = sem limite)
 Conexões
@@ -121,7 +121,7 @@ Mostrar uma notificação quando os downloads terminarem
 As configurações são salvas em Lensing.ini
 Salvar
 A pasta de destino não pode ficar vazia.
-O número de conexões por tarefa deve estar entre 1 e 32.
+O número de conexões por tarefa deve estar entre 1 e 64.
 O número de downloads simultâneos deve estar entre 1 e 8.
 O limite deve ser 0 ou um número inteiro positivo (KiB/s).
 A porta da API deve estar entre 1 e 65535.
@@ -271,3 +271,29 @@ Pacote de diagnóstico exportado: {0}
 Você pode enviá-lo ao desenvolvedor para investigar problemas; tokens, cookies, senhas e parâmetros de consulta dos links são ocultados automaticamente.
 As configurações são salvas em Lensing.db
 Falha ao exportar o pacote de diagnóstico: {0}
+Categorização automática
+Mover automaticamente os downloads concluídos para subpastas por tipo ou site de origem
+Regras de categoria (uma por linha: Pasta: regra1, regra2…)
+As regras podem ser extensões (ex.: mp4, zip) ou domínios de site (ex.: example.com, *.example.com, incluindo subdomínios); vale a primeira correspondência de cima para baixo e os arquivos sem correspondência ficam na pasta de downloads. Deixe vazio para usar as regras internas: Video / Audio / Programs / Archives / Documents / Images.
+A linha de regra de categoria {0} está malformada (esperado: Pasta: regra1, regra2).
+O nome da pasta na linha de regra de categoria {0} não é utilizável.
+Converter automaticamente arquivos de mídia para MP4 ao concluir o download (HLS / DASH etc.; requer ffmpeg)
+Aplica-se apenas quando o ffmpeg está disponível (PATH ou pasta do programa); troca o contêiner sem recodificar, em caso de falha mantém o arquivo original e anota na mensagem da tarefa.
+Converter arquivos de mídia para MP4 ao concluir o download (HLS / DASH etc., requer ffmpeg)
+Verificando o yt-dlp…
+yt-dlp {0} encontrado ({1})
+yt-dlp não encontrado: clique no botão à direita para baixar o yt-dlp.exe oficial para a pasta do programa (não precisa de Python).
+Instalar yt-dlp
+Atualizar yt-dlp
+Baixando o yt-dlp…
+yt-dlp pronto: {0}
+Falha na instalação: {0}
+Ainda não há um extrator externo disponível: clique em Instalar yt-dlp em Configurações → Conexão (ou execute py -m pip install -U yt-dlp) e deixe o comando do extrator vazio.
+Só pode ser processado um link de repositório de modelos por vez.
+O repositório de modelos não tem arquivos.
+Início agendado (opcional)
+2026-12-20 09:00 (vazio = iniciar agora)
+Repetir a cada (minutos, 0 = não repetir)
+Formato da hora de início agendada inválido (ex.: 2026-12-20 09:00).
+A hora de início agendada deve estar no futuro.
+Intervalo de repetição inválido (minutos, 0 = sem repetição).

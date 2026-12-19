@@ -18,6 +18,8 @@ public partial class SettingsWindow : Window
     private readonly ScrollBarFeel _langFeel;
     private readonly List<string> _langCodes = new();
     private int _langSelected;
+    private bool _ytdlpBusy;
+    private YtDlpInfo? _ytdlpInfo;
 
     private sealed class LangOption
     {
@@ -43,7 +45,7 @@ public partial class SettingsWindow : Window
         Deactivated += (_, _) => CloseLangPopup();
         Settings = settings;
         DirBox.Text = settings.Dir;
-        ThreadsBox.Text = Math.Clamp(settings.Threads, 1, 32).ToString();
+        ThreadsBox.Text = Math.Clamp(settings.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads).ToString();
         ConcurrentBox.Text = Math.Clamp(settings.MaxConcurrent, 1, 8).ToString();
         LimitBox.Text = Math.Max(0, settings.LimitKiB).ToString();
         ProxyBox.Text = settings.Proxy;
@@ -55,11 +57,20 @@ public partial class SettingsWindow : Window
         ClipboardCheck.IsChecked = settings.ClipboardWatch;
         CloseToTrayCheck.IsChecked = settings.CloseToTray;
         NotifyCheck.IsChecked = settings.NotifyDone;
+        AutoFinalizeCheck.IsChecked = settings.AutoFinalizeMedia;
         AutoStartCheck.IsChecked = settings.AutoStart;
+        AutoCategoryCheck.IsChecked = settings.AutoCategorize;
+        CategoryRulesBox.Text = string.IsNullOrWhiteSpace(settings.CategoryRules)
+            ? Categories.DefaultRules.TrimEnd()
+            : settings.CategoryRules;
         FillLanguages(settings.Lang);
         // 翻译扫描会把开关文字当成静态文本翻成译名（如 zh-TW 把「简体中文」写成「簡體中文」）；
-        // 在它之后恢复成语言本名，与列表行保持一致。
-        Loaded += (_, _) => UpdateLangDisplay();
+        // 在它之后恢复成语言本名，与列表行保持一致；随后检测 yt-dlp 状态。
+        Loaded += async (_, _) =>
+        {
+            UpdateLangDisplay();
+            await RefreshYtDlpAsync();
+        };
     }
 
     private void FillLanguages(string? lang)
@@ -222,9 +233,9 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        if (!int.TryParse(ThreadsBox.Text.Trim(), out int threads) || threads < 1 || threads > 32)
+        if (!int.TryParse(ThreadsBox.Text.Trim(), out int threads) || threads < DownloadLimits.MinThreads || threads > DownloadLimits.MaxThreads)
         {
-            ShowError(Loc.T("每任务连接数需要在 1 到 32 之间。"));
+            ShowError(Loc.T("每任务连接数需要在 1 到 64 之间。"));
             return;
         }
         if (!int.TryParse(ConcurrentBox.Text.Trim(), out int concurrent) || concurrent < 1 || concurrent > 8)
@@ -262,6 +273,22 @@ public partial class SettingsWindow : Window
             }
         }
 
+        string categoryRules = CategoryRulesBox.Text.Replace("\r\n", "\n").Trim();
+        if (categoryRules.Length > 0 && !Categories.TryValidateRules(categoryRules, out int badLine, out bool badFolder))
+        {
+            if (badLine == 0)
+            {
+                categoryRules = ""; // 只有注释/空行：按内置默认规则处理
+            }
+            else
+            {
+                ShowError(badFolder
+                    ? Loc.F("分类规则第 {0} 行的文件夹名不可用。", badLine)
+                    : Loc.F("分类规则第 {0} 行格式不正确（应为 文件夹: 规则1, 规则2）。", badLine));
+                return;
+            }
+        }
+
         Settings.Dir = dir;
         Settings.Threads = threads;
         Settings.MaxConcurrent = concurrent;
@@ -275,7 +302,10 @@ public partial class SettingsWindow : Window
         Settings.ClipboardWatch = ClipboardCheck.IsChecked == true;
         Settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
         Settings.NotifyDone = NotifyCheck.IsChecked == true;
+        Settings.AutoFinalizeMedia = AutoFinalizeCheck.IsChecked == true;
         Settings.AutoStart = AutoStartCheck.IsChecked == true;
+        Settings.AutoCategorize = AutoCategoryCheck.IsChecked == true;
+        Settings.CategoryRules = categoryRules;
         Settings.Lang = _langSelected >= 0 && _langSelected < _langCodes.Count
             ? _langCodes[_langSelected]
             : "auto";
@@ -310,6 +340,53 @@ public partial class SettingsWindow : Window
         {
             AppLog.Error("diag", "export failed: " + ex.Message, ex);
             ShowError(Loc.F("导出诊断包失败：{0}", ex.Message));
+        }
+    }
+
+    private async Task RefreshYtDlpAsync()
+    {
+        YtDlpStatus.Text = Loc.T("正在检测 yt-dlp…");
+        InstallYtDlpButton.Content = Loc.T(File.Exists(YtDlp.ManagedPath) ? "更新 yt-dlp" : "安装 yt-dlp");
+        YtDlpInfo? info = null;
+        try { info = await Task.Run(() => YtDlp.ProbeAsync()); } catch { }
+        if (!IsLoaded) return;
+        _ytdlpInfo = info;
+        if (info == null)
+            YtDlpStatus.Text = Loc.T("未找到 yt-dlp：点右侧按钮一键下载官方 yt-dlp.exe 到程序目录（不需要 Python）。");
+        else
+            YtDlpStatus.Text = Loc.F("已找到 yt-dlp {0}（{1}）", info.Version, info.Source);
+    }
+
+    private async void InstallYtDlp_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ytdlpBusy) return;
+        _ytdlpBusy = true;
+        InstallYtDlpButton.IsEnabled = false;
+        ErrorText.Visibility = Visibility.Collapsed;
+        YtDlpStatus.Text = Loc.T("正在下载 yt-dlp…");
+        try
+        {
+            var (ok, version, error) = await Task.Run(() => YtDlp.InstallOrUpdateAsync());
+            if (!IsLoaded) return;
+            if (ok)
+            {
+                _ytdlpInfo = new YtDlpInfo(version, "app");
+                YtDlpStatus.Text = Loc.F("yt-dlp 已就绪：{0}", version);
+                InstallYtDlpButton.Content = Loc.T("更新 yt-dlp");
+            }
+            else
+            {
+                ShowError(Loc.F("安装失败：{0}", error));
+                if (_ytdlpInfo == null)
+                    YtDlpStatus.Text = Loc.T("未找到 yt-dlp：点右侧按钮一键下载官方 yt-dlp.exe 到程序目录（不需要 Python）。");
+                else
+                    YtDlpStatus.Text = Loc.F("已找到 yt-dlp {0}（{1}）", _ytdlpInfo.Version, _ytdlpInfo.Source);
+            }
+        }
+        finally
+        {
+            _ytdlpBusy = false;
+            if (IsLoaded) InstallYtDlpButton.IsEnabled = true;
         }
     }
 

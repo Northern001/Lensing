@@ -154,6 +154,7 @@ public sealed partial class DownloadEngine
         Referer = o.Referer,
         Mirrors = new List<string>(o.Mirrors),
         AudioUrl = "",
+        AutoFinalizeMedia = false,
         UserAgent = o.UserAgent
     };
 

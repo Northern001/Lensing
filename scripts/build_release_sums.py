@@ -16,6 +16,7 @@ if not gui.exists():
 
 assets = [
     DIST / f"Lensing-{VERSION}-setup.exe",
+    DIST / f"Lensing-{VERSION}-setup-lite.exe",
     DIST / f"Lensing-{VERSION}-win64.zip",
     DIST / f"Lensing-extension-{EXT_VERSION}.zip",
     ROOT / "lensing.exe",

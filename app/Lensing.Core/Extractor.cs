@@ -28,4 +28,26 @@ public static class Extractor
         string configured = (CoreEnv.Config.Extractor ?? "").Trim();
         return configured.Length > 0 ? configured : DefaultCommand();
     }
+
+    /// <summary>是否有可用的外部提取器：自定义命令、内置 yt-dlp 运行器或 Python 包装器。</summary>
+    public static bool IsAvailable => Command().Length > 0 || YtDlp.ResolveTool() != null;
+
+    /// <summary>运行外部提取器：自定义命令 → 原生 yt-dlp（不依赖 Python）→ 自带的 ytdlp.py 包装器。</summary>
+    public static async Task<ResolveResult> RunAsync(string url, string cookie, string password,
+        CancellationToken ct, bool useProxy)
+    {
+        string configured = (CoreEnv.Config.Extractor ?? "").Trim();
+        if (configured.Length > 0)
+            return await Resolver.RunAsync(url, cookie, password, configured, ct, useProxy);
+        if (YtDlp.ResolveTool() != null)
+            return await YtDlp.ExtractAsync(url, cookie, "Lensing/" + CoreEnv.Version,
+                useProxy ? (CoreEnv.Config.Proxy ?? "").Trim() : "", ct);
+        string fallback = DefaultCommand();
+        if (fallback.Length > 0)
+            return await Resolver.RunAsync(url, cookie, password, fallback, ct, useProxy);
+        return new ResolveResult
+        {
+            Error = "未找到 yt-dlp：在 设置 → 连接 点「安装 yt-dlp」，或运行 py -m pip install -U yt-dlp"
+        };
+    }
 }

@@ -15,6 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Syntax check extension scripts
+        shell: pwsh
+        run: |
+          node --check browser-extension/popup.js
+          node --check browser-extension/background.js
+          node --check browser-extension/floating.js
+
       - name: Verify tag matches VERSION
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
@@ -57,6 +64,19 @@ jobs:
             -p:DebugType=None -o "dist/app-$ver"
           Test-Path "dist/app-$ver/lensing-gui.exe"
 
+      - name: Publish lite app and CLI (framework-dependent)
+        shell: pwsh
+        run: |
+          $ver = (Get-Content VERSION -Raw).Trim()
+          dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained false `
+            -p:PublishSingleFile=true -p:DebugType=None -o "dist/app-lite-$ver"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained false `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:DebugType=None -o "dist/cli-lite-$ver"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Test-Path "dist/app-lite-$ver/lensing-gui.exe"
+          Test-Path "dist/cli-lite-$ver/lensing.exe"
+
       - name: Package portable zip
         shell: pwsh
         run: python scripts/build_portable.py
@@ -75,13 +95,17 @@ jobs:
         run: |
           $env:ISCC = 'D:\InnoSetup7\ISCC.exe'
           python scripts/build_installer.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python scripts/build_installer.py --lite
 
       - name: Smoke test desktop app and installer
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
           $ver = (Get-Content VERSION -Raw).Trim()
           python tests/smoke_gui.py "dist/app-$ver/lensing-gui.exe" "dist/Lensing-$ver-setup.exe"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tests/smoke_gui.py "dist/app-lite-$ver/lensing-gui.exe" "dist/Lensing-$ver-setup-lite.exe"
 
       - name: Package extension
         shell: pwsh
@@ -106,7 +130,7 @@ jobs:
           $tag = "v$ver"
           $null = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) { Write-Output "release $tag already exists; leaving it untouched"; exit 0 }
-          gh release create $tag "dist/Lensing-$ver-setup.exe" "dist/Lensing-$ver-win64.zip" "dist/Lensing-extension-*.zip" "dist/SHA256SUMS.txt" --title "Lensing $ver" --notes-file "dist/RELEASE_NOTES_$ver.md"
+          gh release create $tag "dist/Lensing-$ver-setup.exe" "dist/Lensing-$ver-setup-lite.exe" "dist/Lensing-$ver-win64.zip" "dist/Lensing-extension-*.zip" "dist/SHA256SUMS.txt" --title "Lensing $ver" --notes-file "dist/RELEASE_NOTES_$ver.md"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - uses: actions/upload-artifact@v4
@@ -115,6 +139,7 @@ jobs:
           path: |
             dist/Lensing-*-win64.zip
             dist/Lensing-*-setup.exe
+            dist/Lensing-*-setup-lite.exe
             dist/Lensing-extension-*.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error

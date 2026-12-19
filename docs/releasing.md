@@ -39,18 +39,23 @@ py scripts/bump_version.py 1.3.2
 dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:DebugType=None -o dist/cli-1.4.0
 Copy-Item dist/cli-1.4.0/lensing.exe lensing.exe   # 测试与打包用根目录的 lensing.exe
-py tests/run_tests.py                     # CLI 62 例（约 2 分钟）
+py tests/run_tests.py                     # CLI 68 例（约 2 分钟）
 dotnet run --project tests/engine -c Release   # 桌面引擎 + API
-dotnet run --project tests/state -c Release    # 状态库/日志/诊断（99 项）
+dotnet run --project tests/state -c Release    # 状态库/日志/诊断（131 项）
 ```
 
 可选预览打包（正式资产由 CI 构建，本地 dist 只用于核对）：
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:DebugType=None -o dist/app-1.3.2
+  -p:PublishSingleFile=true -p:DebugType=None -o dist/app-<ver>
+dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained false `
+  -p:PublishSingleFile=true -p:DebugType=None -o dist/app-lite-<ver>
+dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained false `
+  -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:DebugType=None -o dist/cli-lite-<ver>
 py scripts/build_portable.py
 py scripts/build_installer.py
+py scripts/build_installer.py --lite   # 精简版安装包 Lensing-<ver>-setup-lite.exe（需 lite 发布产物）
 ```
 
 ### 4. 提交并推送
@@ -95,15 +100,15 @@ tag 推送触发 `.github/workflows/build.yml` 的第二次运行（`on: push: t
 2. 照常构建 CLI / 测 CLI / 测引擎 / 发布桌面端 / 便携包 / 安装包 / 冒烟 / 扩展包 / 校验和；
 3. `scripts/build_release_notes.py` 从 `CHANGELOG.md` 的对应节 + `dist/` 产物生成
    `dist/RELEASE_NOTES_<ver>.md`（下载列表 + 文件大小 + SHA-256 表）；
-4. `gh release create` 发布正式 Release 并上传 4 个资产
-   （`Lensing-<ver>-setup.exe`、`Lensing-<ver>-win64.zip`、`Lensing-extension-<ext>.zip`、`SHA256SUMS.txt`）。
+4. `gh release create` 发布正式 Release 并上传 5 个资产
+   （`Lensing-<ver>-setup.exe`、`Lensing-<ver>-setup-lite.exe`、`Lensing-<ver>-win64.zip`、`Lensing-extension-<ext>.zip`、`SHA256SUMS.txt`）。
 
 CI 失败就修 → 新 commit → main CI 绿 → 删旧 tag（`git push origin :refs/tags/v1.3.2`
 或 API `DELETE /git/refs/tags/vX`）重打。
 
 ### 6. 收尾
 
-- 到 Releases 页核对：标题 `Lensing <ver>`、正文、4 个资产大小。
+- 到 Releases 页核对：标题 `Lensing <ver>`、正文、5 个资产大小。
 - 更新 `STATUS.md`：快照（版本、CI run、Release id、资产大小）+ 顶部新节；提交并推送。
 - 更新记忆（`cs101-turboget*.md`）。
 
@@ -116,7 +121,7 @@ CI 失败就修 → 新 commit → main CI 绿 → 删旧 tag（`git push origin
 | `scripts/release_tag.py [--wait]` | 通过 API 建 vX.Y.Z annotated tag（并可选等待 tag CI） |
 | `scripts/push_api.py "msg"` | 把工作区改动经 Git Data API 推成一个 commit（git push 不通时的兜底） |
 | `scripts/build_extension_crx.py` | 用仓库外私钥重签 `installer/ext/Lensing.crx` |
-| `scripts/build_portable.py` / `build_installer.py` / `build_extension_zip.py` / `build_release_sums.py` | 打包与校验和（CI 与本地共用） |
+| `scripts/build_portable.py` / `build_installer.py [--lite]` / `build_extension_zip.py` / `build_release_sums.py` | 打包与校验和（CI 与本地共用；`--lite` 生成精简版安装包） |
 
 ## 注意
 

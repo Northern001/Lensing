@@ -679,7 +679,7 @@ public static class Resolver
 
     private static string TrimLine(string s) => s.Trim('\r', ' ', '\t');
 
-    private static List<string> SplitCommandLine(string command)
+    internal static List<string> SplitCommandLine(string command)
     {
         var list = new List<string>();
         IntPtr ptr = CommandLineToArgvW(command, out int count);

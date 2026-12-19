@@ -79,7 +79,7 @@ Tautan ke-{0} bukan http/https (mesin terkelola 1.1 belum mendukung FTP).
 Tautan terlalu panjang: ke-{0}.
 Pilih folder simpan.
 Folder simpan tidak dapat digunakan: {0}
-Jumlah koneksi harus antara 1 dan 32.
+Jumlah koneksi harus antara 1 dan 64.
 Alamat mirror harus http/https: {0}
 Ekstraktor eksternal hanya menangani satu tautan sekaligus.
 Resolusi cloud drive hanya menangani satu tautan berbagi sekaligus.
@@ -97,7 +97,7 @@ Gagal mendapatkan tautan langsung ({0}): {1}
 Unduhan, koneksi, dan API lokal; perubahan langsung berlaku.
 Unduhan
 Folder simpan bawaan
-Koneksi per tugas (1–32)
+Koneksi per tugas (1–64)
 Tugas yang diunduh bersamaan (1–8)
 Batas kecepatan per tugas (KiB/s, 0 = tanpa batas)
 Koneksi
@@ -121,7 +121,7 @@ Tampilkan notifikasi setelah unduhan selesai
 Pengaturan disimpan di Lensing.ini
 Simpan
 Folder simpan tidak boleh kosong.
-Koneksi per tugas harus antara 1 dan 32.
+Koneksi per tugas harus antara 1 dan 64.
 Tugas yang diunduh bersamaan harus antara 1 dan 8.
 Batas kecepatan harus 0 atau bilangan bulat positif (KiB/s).
 Port API harus antara 1 dan 65535.
@@ -271,3 +271,29 @@ Bundel diagnostik diekspor: {0}
 Anda dapat mengirimnya ke pengembang untuk mencari masalah; token, cookie, kata sandi, dan parameter kueri tautan disembunyikan otomatis.
 Pengaturan disimpan di Lensing.db
 Gagal mengekspor bundel diagnostik: {0}
+Kategorikan otomatis
+Pindahkan unduhan yang selesai ke subfolder berdasarkan jenis atau situs sumber
+Aturan kategori (satu per baris: Folder: aturan1, aturan2…)
+Aturan berupa ekstensi berkas (mis. mp4, zip) atau domain situs (mis. example.com, *.example.com, termasuk subdomain); dicocokkan dari atas ke bawah, yang pertama cocok dipakai, berkas tanpa kecocokan tetap di folder unduhan. Kosongkan untuk aturan bawaan: Video / Audio / Programs / Archives / Documents / Images.
+Aturan kategori baris {0} tidak valid (format: Folder: aturan1, aturan2).
+Nama folder pada baris aturan kategori {0} tidak dapat digunakan.
+Konversi berkas media ke MP4 secara otomatis setelah unduhan selesai (HLS / DASH dll.; perlu ffmpeg)
+Hanya berlaku bila ffmpeg ditemukan (PATH atau folder aplikasi); mengganti kontainer tanpa enkode ulang, bila gagal berkas asli dipertahankan dan dicatat di pesan tugas.
+Konversi berkas media ke MP4 setelah unduhan selesai (HLS / DASH dll., perlu ffmpeg)
+Memeriksa yt-dlp…
+yt-dlp {0} ditemukan ({1})
+yt-dlp tidak ditemukan: klik tombol di kanan untuk mengunduh yt-dlp.exe resmi ke folder aplikasi (tanpa Python).
+Pasang yt-dlp
+Perbarui yt-dlp
+Mengunduh yt-dlp…
+yt-dlp siap: {0}
+Pemasangan gagal: {0}
+Belum ada ekstraktor eksternal yang tersedia: klik Pasang yt-dlp di Pengaturan → Koneksi (atau jalankan py -m pip install -U yt-dlp) dan biarkan perintah ekstraktor kosong.
+Hanya satu tautan repositori model yang dapat diproses sekaligus.
+Repositori model tidak memiliki berkas.
+Jadwalkan mulai (opsional)
+2026-12-20 09:00 (kosong = mulai sekarang)
+Ulangi setiap (menit, 0 = tidak diulang)
+Format waktu mulai terjadwal tidak valid (contoh: 2026-12-20 09:00).
+Waktu mulai terjadwal harus di masa depan.
+Format interval pengulangan tidak valid (menit, 0 = tidak diulang).

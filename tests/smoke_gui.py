@@ -132,8 +132,11 @@ def smoke_app(exe, work):
     shutil.copy2(exe, app)
     data = os.urandom(8 * 1024 * 1024)
     (files / "smoke.bin").write_bytes(data)
+    data_mp4 = os.urandom(512 * 1024)
+    (files / "smoke.mp4").write_bytes(data_mp4)
     (app / "Lensing.ini").write_text(
-        f"dir={out}\nport={API_PORT}\nthreads=4\ncloseToTray=0\nlang=en\n", encoding="utf-8")
+        f"dir={out}\nport={API_PORT}\nthreads=4\ncloseToTray=0\nlang=en\n"
+        f"autoCategorize=1\ncategoryRules=Video: mp4\n", encoding="utf-8")
 
     scenario = Scenario()
     scenario.root = str(files)
@@ -172,6 +175,18 @@ def smoke_app(exe, work):
         check(done["sha256"] == hashlib.sha256(data).hexdigest() and
               Path(done["output"]).read_bytes() == data, "resumed file is intact",
               f"paused at {paused['done']}")
+        check(Path(done["output"]) == out / "smoke.bin", "unmatched file stays in the download folder",
+              done["output"])
+
+        mp4_url = f"http://127.0.0.1:{server.server_address[1]}/smoke.mp4"
+        tid = api("/api/download", url=mp4_url)["id"]
+        done_mp4 = wait_state(tid, "done")
+        want_mp4 = out / "Video" / "smoke.mp4"
+        check(Path(done_mp4["output"]) == want_mp4 and want_mp4.is_file() and
+              want_mp4.read_bytes() == data_mp4 and not (out / "smoke.mp4").exists(),
+              "finished download is auto-categorized into a subfolder", done_mp4["output"])
+        check("Categorized: Video" in done_mp4.get("message", ""),
+              "task message notes the category", done_mp4.get("message", ""))
 
         scenario.throttle = 400 * 1024
         tid = api("/api/download", url=url)["id"]
@@ -189,8 +204,11 @@ def smoke_app(exe, work):
             rows = con.execute("SELECT data FROM tasks ORDER BY pos").fetchall()
         finally:
             con.close()
-        check(len(rows) == 2, "API/extension tasks are persisted to SQLite", f"{len(rows)} rows")
-        check(all(json.loads(r[0]).get("IsApi") is True for r in rows), "persisted API tasks keep IsApi=true")
+        parsed = [json.loads(r[0]) for r in rows]
+        check(len(parsed) == 3, "API/extension tasks are persisted to SQLite", f"{len(parsed)} rows")
+        check(all(d.get("IsApi") is True for d in parsed), "persisted API tasks keep IsApi=true")
+        check(any(str(d.get("OutputPath", "")).replace("/", "\\").endswith(r"Video\smoke.mp4")
+                  for d in parsed), "categorized task path is synced to the state database")
         log = (app / "app.log").read_text(encoding="utf-8", errors="replace")
         check(not any(k in log for k in ("dispatcher:", "domain:")), "no unhandled errors in app.log", "")
         jlog = (app / "Lensing.log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()

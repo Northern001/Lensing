@@ -66,6 +66,8 @@ public class TaskRequest
     public string ResolveUrl = "", ResolveCookie = "", Password = "";
     public int Threads, ChunkKiB;
     public bool Force, IsApi, ViaExtractor, Start, ExplicitName;
+    public DateTime? StartAt;
+    public double RepeatMinutes;
     public List<string> Headers = new(), Mirrors = new(), Posts = new();
 }
 
@@ -108,6 +110,9 @@ public static class Resolver
 public static class Extractor
 {
     public static string Command() => "";
+    public static bool IsAvailable => false;
+    public static Task<ResolveResult> RunAsync(string url, string cookie, string password,
+        CancellationToken ct, bool useProxy = true) => Task.FromResult(new ResolveResult());
 }
 
 public sealed record PanService(string Key);

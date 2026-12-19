@@ -79,7 +79,7 @@ El enlace {0} no es http/https (el motor administrado 1.1 no admite FTP).
 Enlace demasiado largo: n.º {0}.
 Elige una carpeta de destino.
 La carpeta de destino no es válida: {0}
-El número de conexiones debe estar entre 1 y 32.
+El número de conexiones debe estar entre 1 y 64.
 La URL espejo debe ser http/https: {0}
 El extractor externo solo procesa un enlace a la vez.
 El análisis en la nube solo procesa un enlace compartido a la vez.
@@ -97,7 +97,7 @@ No se pudo obtener la URL directa ({0}): {1}
 Descargas, conexiones y API local; los cambios se aplican al instante.
 Descargas
 Carpeta de destino predeterminada
-Conexiones por tarea (1–32)
+Conexiones por tarea (1–64)
 Descargas simultáneas (1–8)
 Límite por tarea (KiB/s, 0 = sin límite)
 Conexiones
@@ -121,7 +121,7 @@ Mostrar una notificación al completar las descargas
 Los ajustes se guardan en Lensing.ini
 Guardar
 La carpeta de destino no puede estar vacía.
-El número de conexiones por tarea debe estar entre 1 y 32.
+El número de conexiones por tarea debe estar entre 1 y 64.
 El número de descargas simultáneas debe estar entre 1 y 8.
 El límite debe ser 0 o un entero positivo (KiB/s).
 El puerto de la API debe estar entre 1 y 65535.
@@ -271,3 +271,29 @@ Paquete de diagnóstico exportado: {0}
 Puedes enviarlo al desarrollador para investigar problemas; los tokens, cookies, contraseñas y parámetros de consulta de los enlaces se ocultan automáticamente.
 Los ajustes se guardan en Lensing.db
 Error al exportar el paquete de diagnóstico: {0}
+Categorización automática
+Mover automáticamente las descargas terminadas a subcarpetas según el tipo o el sitio de origen
+Reglas de categoría (una por línea: Carpeta: regla1, regla2…)
+Las reglas pueden ser extensiones (p. ej. mp4, zip) o dominios de sitio (p. ej. example.com, *.example.com, incluidos subdominios); se aplica la primera coincidencia de arriba abajo y los archivos sin coincidencia se quedan en la carpeta de descargas. Déjalo vacío para las reglas integradas: Video / Audio / Programs / Archives / Documents / Images.
+La línea de regla de categoría {0} tiene un formato incorrecto (se esperaba Carpeta: regla1, regla2).
+El nombre de carpeta de la línea de regla de categoría {0} no es válido.
+Convertir automáticamente los archivos multimedia a MP4 al terminar la descarga (HLS / DASH, etc.; requiere ffmpeg)
+Solo se aplica si ffmpeg está disponible (PATH o la carpeta del programa); cambia el contenedor sin recodificar, si falla se conserva el archivo original y se indica en la nota de la tarea.
+Convertir los archivos multimedia a MP4 al terminar la descarga (HLS / DASH, etc., requiere ffmpeg)
+Comprobando yt-dlp…
+yt-dlp {0} encontrado ({1})
+No se encontró yt-dlp: pulsa el botón de la derecha para descargar el yt-dlp.exe oficial en la carpeta del programa (no requiere Python).
+Instalar yt-dlp
+Actualizar yt-dlp
+Descargando yt-dlp…
+yt-dlp listo: {0}
+Error de instalación: {0}
+Aún no hay un extractor externo disponible: pulsa Instalar yt-dlp en Configuración → Conexión (o ejecuta py -m pip install -U yt-dlp) y deja vacío el comando del extractor.
+Solo se puede procesar un enlace de repositorio de modelos a la vez.
+El repositorio de modelos no tiene archivos.
+Inicio programado (opcional)
+2026-12-20 09:00 (vacío = empezar ahora)
+Repetir cada (minutos, 0 = no repetir)
+Formato de hora de inicio programada no válido (ej.: 2026-12-20 09:00).
+La hora de inicio programada debe ser futura.
+Intervalo de repetición no válido (minutos, 0 = sin repetición).
