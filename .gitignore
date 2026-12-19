@@ -42,3 +42,4 @@ app/**/Lensing.log.jsonl*
 app/**/app.log*
 tests/state/bin/
 tests/state/obj/
+tests/_work_split/

@@ -184,6 +184,13 @@ def smoke_app(exe, work):
 
         subprocess.run(["taskkill", "/PID", str(proc.pid)], check=True)
         check(proc.wait(20) == 0, "app closes cleanly")
+        con = sqlite3.connect(str(app / "Lensing.db"))
+        try:
+            rows = con.execute("SELECT data FROM tasks ORDER BY pos").fetchall()
+        finally:
+            con.close()
+        check(len(rows) == 2, "API/extension tasks are persisted to SQLite", f"{len(rows)} rows")
+        check(all(json.loads(r[0]).get("IsApi") is True for r in rows), "persisted API tasks keep IsApi=true")
         log = (app / "app.log").read_text(encoding="utf-8", errors="replace")
         check(not any(k in log for k in ("dispatcher:", "domain:")), "no unhandled errors in app.log", "")
         jlog = (app / "Lensing.log.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()

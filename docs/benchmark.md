@@ -34,3 +34,16 @@
 - **keep-alive 影响：** 把测试服务器切到 keep-alive（不主动断连）后，单连接 8 MiB 用时 4.09 s，正好等于 2 MiB/s 线速；8 连接 8 MiB 用时 0.59 s（约 13.6 MiB/s）。说明真实服务器上连接池复用可完全摊掉逐请求开销。
 - **一次「单连接掉速」的定位：** 早期服务器版本响应后静默断连（不发送 `Connection: close`），WinHTTP 误以为连接仍可复用，关闭句柄时会多等约 400 ms/片，单连接 8 片慢了约 3 s。为服务器补上显式 `Connection: close` 后消失。结论：分片下载器的吞吐不仅取决于切片策略，也取决于 HTTP 连接生命周期的正确处理。
 - **外网实测：** `https://proof.ovh.net/files/10Mb.dat`，8 连接 512 KiB 分片，10 MiB 用时 5.82 s（约 1.72 MB/s），瓶颈在出口链路；`https://speed.cloudflare.com/__down?bytes=8388608` 不支持 Range，自动回退单连接成功（3.21 s，约 2.49 MB/s，HTTPS）。
+
+## 2026-12-19 C# CLI（.NET 10）复测与动态细分对比
+
+- 环境：Windows 11，C# CLI `lensing.exe` 1.7.0（.NET 10，SocketsHttpHandler），`tests/range_server.py` 本机限速。
+- 16 MiB、每连接 2 MiB/s、1 MiB × 16 片：1 连接约 8.05 s（1.99 MiB/s），8 连接约 1.72 s（9.31 MiB/s），加速比 **4.7x**（与 0.x C++ 版本结论一致）。
+- 动态细分对比（`py tests/bench_dynamic_split.py`）：9 MiB 文件、8 连接、1 MiB 分片、每连接 256 KiB/s —— 9 个分片分给 8 个连接时，没有动态细分要跑满两轮（最后一个分片独占一轮），开了动态细分后最后一片对半拆给空闲连接，尾巴从 1 片时间降到半片。
+
+| 模式 | 平均耗时（3 次） | 条形图 |
+| :--- | ---: | :--- |
+| 关闭动态细分（`LENSING_NO_DYNAMIC_SPLIT=1`） | 8.01 s | `##############################` |
+| 开启动态细分（默认） | 5.99 s | `######################` |
+
+- 结论：约 **25% 更快**（8.01 s → 5.99 s），输出哈希一致；`LENSING_NO_DYNAMIC_SPLIT=1` 只用于基准/回归对比。

@@ -238,9 +238,11 @@ public sealed partial class DownloadEngine
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
         ApplyHeaders(req, o);
-        using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var resp = await StallAsync(watchdog, ct,
+            t => client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
         resp.EnsureSuccessStatusCode();
-        string text = await resp.Content.ReadAsStringAsync(ct);
+        string text = await StallAsync(watchdog, ct, t => resp.Content.ReadAsStringAsync(t), "读取超时");
         return (text, resp.RequestMessage?.RequestUri?.ToString() ?? url);
     }
 
@@ -251,17 +253,21 @@ public sealed partial class DownloadEngine
         ApplyHeaders(req, o);
         if (from >= 0)
             req.Headers.Range = new RangeHeaderValue(from, to >= from ? to : null);
-        using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var resp = await StallAsync(watchdog, ct,
+            t => client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
         resp.EnsureSuccessStatusCode();
-        if (limiter == null) return await resp.Content.ReadAsByteArrayAsync(ct);
+        if (limiter == null)
+            return await StallAsync(watchdog, ct, t => resp.Content.ReadAsByteArrayAsync(t), "读取超时");
 
-        using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        using var stream = await StallAsync(watchdog, ct, t => resp.Content.ReadAsStreamAsync(t), "连接超时");
         using var data = new MemoryStream();
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
         {
             int n;
-            while ((n = await stream.ReadAsync(buffer.AsMemory(0, limiter.ReadSize(buffer.Length)), ct)) > 0)
+            while ((n = await StallAsync(watchdog, ct,
+                t => stream.ReadAsync(buffer.AsMemory(0, limiter.ReadSize(buffer.Length)), t), "读取超时")) > 0)
             {
                 await limiter.WaitAsync(n, ct);
                 data.Write(buffer, 0, n);

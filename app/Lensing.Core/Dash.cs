@@ -553,9 +553,11 @@ public sealed partial class DownloadEngine
                 ApplyHeaders(req, o);
                 if (seg.HasRange)
                     req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(seg.Offset, seg.Offset + seg.Length - 1);
-                using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                using var resp = await StallAsync(watchdog, ct,
+                    t => client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
                 resp.EnsureSuccessStatusCode();
-                byte[] data = await resp.Content.ReadAsByteArrayAsync(ct);
+                byte[] data = await StallAsync(watchdog, ct, t => resp.Content.ReadAsByteArrayAsync(t), "读取超时");
                 if (seg.HasRange && data.Length != seg.Length)
                     throw new IOException("segment length mismatch");
                 return data;

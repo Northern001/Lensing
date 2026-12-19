@@ -350,6 +350,8 @@
 - [x] 用 C# 实现 CLI 前端（`app/Lensing.Cli` 复用 `Lensing.Core`）：FTP/FTPS、DASH、resolver、grab、后处理、serve、更新检查全部迁入；C++ `lensing.exe` 与 `src/` 于 1.4.0 退役
 - [x] 1.5.0：桌面端 / 内核 / CLI 升级到 .NET 10 LTS（SDK 10.0.405、运行时 10.0.16，`global.json` 固定特性带，CI `10.0.x`）
 - [x] 1.6.0：SQLite 状态库 `Lensing.db`（settings/tasks/meta，`user_version` 迁移，旧 ini/tasks 首次导入并备份）、结构化日志（`app.log` + `Lensing.log.jsonl` 轮转）、一键诊断包（设置窗口 / `lensing diag`，自动脱敏）
+- [x] 1.6.1：可靠性补丁 1（评审「先修四个」）——断线重试保留进度、续传需强 ETag/Last-Modified + 镜像抽样内容校验、旧任务损坏/DB 损坏自愈、诊断包日志与 onComplete 脱敏
+- [x] 1.7.0：可靠性版本——30 s 空闲超时、4xx 快速失败 / 429·503 Retry-After、serve 并发加锁、镜像匿名请求、扩展/API 任务持久化、动态细分恢复（+ 基准对比）、README ✅ 逐条核对
 - [ ] `TransferService` 与命名管道 JSON-RPC；GUI/CLI 都变成客户端；每任务限速/优先级与速度曲线
 - [x] SQLite 任务库（1.6.0：`Lensing.db`，settings/tasks/meta，旧 ini / `.tasks.json` / `.tasks` 导入迁移并保留备份）；DPAPI 凭据（1.0 已完成）；`.part` + 原子落地仍待办
 - [ ] GUI 新建下载的 Cookie/提取码与 resolver（禁止请求方传命令）、解析结果批量建任务

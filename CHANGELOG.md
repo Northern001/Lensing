@@ -2,6 +2,37 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.7.0] - 2026-12-19
+
+**可靠性版本（评审 v1.6.0 的剩余问题全部处理）：空闲超时、4xx/429 重试策略、serve 并发安全、镜像匿名请求、扩展/API 任务持久化、动态细分恢复与 README 核对。**
+
+### Added / Fixed — 网络与重试
+
+- **空闲超时**：等响应头与读响应体都受 30 秒看门狗保护（`StallAsync`，`LENSING_STALL_TIMEOUT` 可覆盖秒数用于测试）；连接卡住不再无限等待——已写入的半截分片保留并按断点重试，单流回退同样生效；HLS 播放列表/分片与 DASH 分片的请求/读取也套用同一超时。
+- **HTTP 状态策略**：404 等 4xx（408、429 除外）立即失败并报告状态码，不再退避重试约 8 秒；429 与 503 读取 `Retry-After`（秒数或 HTTP 日期，上限 120 s）等待后再重试；5xx 仍按原有退避重试；主请求失败/单流回退路径同样对 4xx 快速失败。
+- **镜像匿名请求**：镜像探测、内容抽样与分片下载不再携带主链接的 Cookie、`Authorization`、URL 里的 `user:pass` 或 `--user` 凭据（`ApplyHeaders(..., credentials: false)`；带 `--user` 时镜像用独立的无凭据客户端）。
+- **HTTP/2**：HTTPS 请求经 ALPN 协商 HTTP/2（`RequestVersionOrLower`，服务器不支持时自动回退 HTTP/1.1）；明文 http 仍为 HTTP/1.1，与 README 的 HTTP/2 说明对齐。
+- **FTP 显式代理**：指定 `--proxy` 时清除传给系统 `curl.exe` 的 `NO_PROXY` / `no_proxy` 环境变量——否则机器上若有 `NO_PROXY=127.0.0.1,...`，curl 会绕过显式指定的 SOCKS/HTTP 代理直连（本地回归测试环境里复现并修复）。
+
+### Fixed — 任务队列与状态
+
+- **`lensing serve` 并发安全**：无界面模式下 `DownloadManager.Ui/Ui<T>` 用 `SemaphoreSlim` 串行化任务新增/暂停/取消/进度/完成回调/队列推进，20 个并发 `/api/download` 请求不再丢任务或撞 ID；后处理（转码/归档）在锁外执行，不阻塞其它请求。
+- **扩展 / API 任务持久化**：`TaskStore.Save` 不再过滤 `IsApi` 任务，`TaskDto` 保存 `IsApi`；桌面端里浏览器扩展 / API 发来的任务重启后仍保留（暂停状态，来源仍显示「扩展」）。无界面的 `lensing serve`（`persist:false`）仍不读写桌面任务库（README 已写明）。
+- **动态细分恢复**：`DownloadRangeAsync` 的工作分配改为共享工作队列——拿到分片时若队列已空且该分片剩余 ≥1 MiB，就把剩余区间对半拆开，后半段作为新的 `part-NNN.bin` 入队并持久化 `state.json`（崩溃/暂停后可继续，合并按 Start 排序）；完成后输出 `Dynamic split: +N parallel ranges`。`tests/dynamic split (12 MiB, 4 MiB chunks, 8 conns)` 恢复 `Dynamic split` 断言；新增 `tests/bench_dynamic_split.py`（9 MiB、8 连接、1 MiB 分片、256 KiB/s/连接：关闭 8.01 s → 开启 5.99 s，约 25% 更快）。
+
+### Docs — README ✅ 核对
+
+- 修正与当前 C# 实现不符的条目：HLS 缓存是 `<输出>.lensing-hls`（非 `.parts`）；自动分片按 `max(256 KiB, 总大小/(连接数×4))`（旧版「探针测速 256 KiB–4 MiB」已在 1.4 简化）；多源镜像为按源轮转 + 重试换源（非「最少在途 + 冷却 3 秒」），续传在 `.lensing/`；SOCKS5 为 .NET 原生（旧 WinHTTP CONNECT 桥已退役）；通配符批量仅 CLI 支持；完成动作仅 CLI `--on-complete`（桌面端暂无界面开关）。
+- 旧 Win32 GUI 专属功能不再标 ✅：Direct2D 自绘界面（已被 1.1 C#/WPF 界面取代）；站点抓取向导（当前仅 CLI `lensing grab`）；「核心设计」章节加注说明其为 0.x–1.0 WinHTTP/C++ 历史实现。
+- 新增「可靠性加固（1.7.0）」功能行；更新测试计数（CLI 62、state 99）与目录树（`bench_dynamic_split.py`、`tests/state`）。
+
+### Tests
+
+- `tests/range_server.py`：`range_faults`（按 range 起点返回指定状态 / `Retry-After` / 发送真实字节后卡住）、`saw_auth` / `saw_cookie` 记录。
+- `tests/run_tests.py` 58 → 62：`HTTP 404 fails fast + 429 honours Retry-After`、`stalled connection hits idle read timeout`、`serve: 20 concurrent API adds keep all tasks/IDs`、`mirror never receives cookies or URL credentials`；恢复动态细分的 `Dynamic split` 断言并改回原名。
+- `tests/state` 97 → 99：API 任务持久化与 `IsApi` 往返；`smoke_gui.py` 校验退出后 SQLite 里有 2 条 API 任务且 `IsApi=true`。
+- 浏览器扩展 1.7.0（仅版本对齐，逻辑同 1.6.1）；CRX 重签。
+
 ## [1.6.1] - 2026-12-18
 
 **可靠性补丁（先修评审指出的四个问题）：断线重试保留进度；续传与镜像做内容校验，不再拼出坏文件；旧任务文件/状态库损坏时能自愈；诊断包对日志与 `onComplete` 二次脱敏。**

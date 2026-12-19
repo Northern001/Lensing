@@ -40,6 +40,10 @@ class Scenario:
         self.cut_bytes = 0          # >0: every response body is cut to this many bytes, then closed
         self.send_last_modified = True  # send Last-Modified from the file mtime
         self.bytes_sent = 0         # total body bytes written (for retry-efficiency checks)
+        self.range_faults = {}      # range start -> {"status": int, "retry_after": str, "times": int, "stall": sec}
+        self.fault_hits = {}        # range start -> how many fault responses were served
+        self.saw_auth = False       # any request carried an Authorization header
+        self.saw_cookie = False     # any request carried a Cookie header
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -89,6 +93,11 @@ class Handler(BaseHTTPRequestHandler):
     def _serve(self, head):
         sc = self.server.scenario
         self.close_connection = not sc.keepalive
+        with sc.lock:
+            if self.headers.get("Authorization"):
+                sc.saw_auth = True
+            if self.headers.get("Cookie"):
+                sc.saw_cookie = True
 
         if sc.auth:
             expected = "Basic " + base64.b64encode(
@@ -151,6 +160,39 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if start is not None and sc.mode == "ranges":
+            spec = sc.range_faults.get(start) if range_header.strip() != "bytes=0-0" else None
+            if spec:
+                with sc.lock:
+                    hit = sc.fault_hits.get(start, 0)
+                    sc.fault_hits[start] = hit + 1
+                times = int(spec.get("times", 1))
+                if times < 0 or hit < times:
+                    stall = float(spec.get("stall", 0) or 0)
+                    status = int(spec.get("status", 206 if stall else 500))
+                    self.send_response(status)
+                    if status == 206:
+                        self._meta_headers(sc, file_path)
+                        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+                        self.send_header("Content-Length", str(end - start + 1))
+                        self.send_header("Accept-Ranges", "bytes")
+                    else:
+                        self.send_header("Content-Length", "0")
+                    if spec.get("retry_after") is not None:
+                        self.send_header("Retry-After", str(spec["retry_after"]))
+                    if not sc.keepalive:
+                        self.send_header("Connection", "close")
+                    self.end_headers()
+                    if stall:
+                        try:
+                            n0 = min(int(spec.get("stall_bytes", 4096)), end - start + 1)
+                            with open(file_path, "rb") as f:
+                                f.seek(start)
+                                self.wfile.write(f.read(n0))
+                            self.wfile.flush()
+                            time.sleep(stall)
+                        except (BrokenPipeError, ConnectionResetError, OSError):
+                            pass
+                    return
             fault = False
             with sc.lock:
                 if start in sc.fault_ranges:

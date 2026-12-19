@@ -43,6 +43,7 @@ internal static class Program
             LegacyTasksMigration();
             CorruptLegacyTasksMigration();
             CorruptDbRecovery();
+            ApiTaskPersistence();
             StructuredLogAndRotation();
             DiagnosticsRedaction();
             ConcurrentWriters();
@@ -231,6 +232,23 @@ internal static class Program
         Check(StateDb.GetSchemaVersion() == StateDb.SchemaVersion && StateDb.IntegrityCheck() == "ok", "rebuilt db is healthy");
         Check(s.Threads == 7 && s.Port == 9555, "settings re-imported from ini after db rebuild");
         Check(File.ReadAllText(Path.Combine(dir, AppLog.JsonName)).Contains("state db corrupt"), "corruption logged");
+    }
+
+    private static void ApiTaskPersistence()
+    {
+        string dir = NewDir("apitasks");
+        UseDir(dir);
+        _ = Settings.Load();
+        _ = TaskStore.Load(); // writes the migration marker (none): the database is the source of truth from now on
+        TaskStore.Save(new List<TaskItem>
+        {
+            new() { Id = 1, Url = "https://example.com/gui.bin", Name = "gui.bin", IsApi = false, State = TaskState.Done, Done = 1, Total = 1 },
+            new() { Id = 2, Url = "https://example.com/ext.bin", Name = "ext.bin", IsApi = true, State = TaskState.Paused, Done = 5, Total = 9 }
+        });
+        var back = TaskStore.Load();
+        Check(back.Count == 2, "api/extension tasks are persisted too", back.Count.ToString());
+        Check(back[0].IsApi == false && back[1].IsApi == true && back[1].Name == "ext.bin",
+            "IsApi flag and fields survive a restart");
     }
 
     private static void StructuredLogAndRotation()

@@ -46,7 +46,7 @@ public sealed class DownloadManager
     public event Action? Changed;
     public event Action<TaskItem>? TaskCompleted;
 
-    /// <param name="persist">false = 不读写 Lensing.tasks.json（命令行 serve 用，避免动到桌面端的任务库）。</param>
+    /// <param name="persist">false = 不读写任务库（命令行 serve 无界面模式用，避免动到桌面端的任务库）。</param>
     public DownloadManager(bool persist = true)
     {
         _persist = persist;
@@ -382,7 +382,7 @@ public sealed class DownloadManager
         Changed?.Invoke();
 
         var cfg = CoreEnv.Config;
-        var progress = new Progress<DownloadProgress>(p =>
+        var progress = new Progress<DownloadProgress>(p => Ui(() =>
         {
             if (!string.IsNullOrWhiteSpace(p.OutputPath)) task.OutputPath = p.OutputPath;
             task.Done = p.Done;
@@ -392,7 +392,7 @@ public sealed class DownloadManager
             if (p.Fraction.HasValue) task.Fraction = p.Fraction.Value;
             if (!string.IsNullOrWhiteSpace(p.Note) && task.State == TaskState.Running)
                 task.Message = p.Note;
-        });
+        }));
 
         DownloadResult result;
         try
@@ -450,14 +450,17 @@ public sealed class DownloadManager
                 }
                 if (match != null && !cts.IsCancellationRequested)
                 {
-                    task.Url = match.Url;
-                    if (!string.IsNullOrWhiteSpace(match.Referer)) task.Referer = match.Referer;
-                    if (!string.IsNullOrWhiteSpace(match.Cookie)) task.Cookie = match.Cookie;
-                    if (!string.IsNullOrWhiteSpace(match.UserAgent)) task.UserAgent = match.UserAgent;
-                    task.AudioUrl = match.AudioUrl;
-                    if (!string.IsNullOrWhiteSpace(match.Cleanup)) task.Cleanup = match.Cleanup;
-                    task.Message = "直链已刷新，重新下载…";
-                    Changed?.Invoke();
+                    Ui(() =>
+                    {
+                        task.Url = match.Url;
+                        if (!string.IsNullOrWhiteSpace(match.Referer)) task.Referer = match.Referer;
+                        if (!string.IsNullOrWhiteSpace(match.Cookie)) task.Cookie = match.Cookie;
+                        if (!string.IsNullOrWhiteSpace(match.UserAgent)) task.UserAgent = match.UserAgent;
+                        task.AudioUrl = match.AudioUrl;
+                        if (!string.IsNullOrWhiteSpace(match.Cleanup)) task.Cleanup = match.Cleanup;
+                        task.Message = "直链已刷新，重新下载…";
+                        Changed?.Invoke();
+                    });
                     result = await RunEngineAsync(task, cfg, progress, cts.Token);
                 }
                 else if (cts.IsCancellationRequested)
@@ -473,69 +476,72 @@ public sealed class DownloadManager
             try { cts.Dispose(); } catch { }
         }
 
-        task.Speed = 0;
-        task.Eta = TimeSpan.Zero;
-        task.Seconds = result.Seconds;
-
-        if (result.Ok)
+        // 后处理可能耗时（转码/归档），先在锁外跑完；随后一次性在 Ui/无界面锁内落定状态。
+        string postMsg = "";
+        if (result.Ok && task.Posts.Count > 0)
         {
-            // 先把后处理（可能耗时）跑完再置 Done：轮询方看到 done 时 message 已经带上归档/转码结果。
-            task.OutputPath = result.OutputPath;
-            task.Name = Path.GetFileName(result.OutputPath);
-            task.Done = result.Size;
-            task.Total = result.Size;
-            task.Sha256 = result.Sha256;
-            task.Fraction = 1;
-            string postMsg = "";
-            if (task.Posts.Count > 0)
+            var steps = new List<PostProcess.Step>();
+            foreach (var p in task.Posts)
+                if (PostProcess.TryParse(p, out var step, out _)) steps.Add(step);
+            if (steps.Count > 0)
             {
-                var steps = new List<PostProcess.Step>();
-                foreach (var p in task.Posts)
-                    if (PostProcess.TryParse(p, out var step, out _)) steps.Add(step);
-                if (steps.Count > 0)
+                try
                 {
-                    try
-                    {
-                        var (notes, warnings) = await Task.Run(() =>
-                            PostProcess.Run(steps, result.OutputPath, task.Force));
-                        postMsg = string.Join("; ", notes.Concat(warnings));
-                    }
-                    catch (Exception ex)
-                    {
-                        AppLog.Warn("post", ex.Message, ex);
-                        postMsg = "post failed: " + ex.Message;
-                    }
+                    var (notes, warnings) = await Task.Run(() =>
+                        PostProcess.Run(steps, result.OutputPath, task.Force));
+                    postMsg = string.Join("; ", notes.Concat(warnings));
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn("post", ex.Message, ex);
+                    postMsg = "post failed: " + ex.Message;
                 }
             }
-            task.Message = string.Join("; ", new[] { result.Note, postMsg }
-                .Where(x => !string.IsNullOrWhiteSpace(x)));
-            task.State = TaskState.Done;
-            TaskCompleted?.Invoke(task);
-            ScheduleCleanup(task);
         }
-        else if (result.Cancelled)
+
+        Ui(() =>
         {
-            if (task.CancelRequested)
+            task.Speed = 0;
+            task.Eta = TimeSpan.Zero;
+            task.Seconds = result.Seconds;
+            if (result.Ok)
             {
-                task.State = TaskState.Cancelled;
-                task.Message = "已取消";
-                CleanupTemps(task);
+                task.OutputPath = result.OutputPath;
+                task.Name = Path.GetFileName(result.OutputPath);
+                task.Done = result.Size;
+                task.Total = result.Size;
+                task.Sha256 = result.Sha256;
+                task.Fraction = 1;
+                task.Message = string.Join("; ", new[] { result.Note, postMsg }
+                    .Where(x => !string.IsNullOrWhiteSpace(x)));
+                task.State = TaskState.Done;
+                TaskCompleted?.Invoke(task);
+                ScheduleCleanup(task);
+            }
+            else if (result.Cancelled)
+            {
+                if (task.CancelRequested)
+                {
+                    task.State = TaskState.Cancelled;
+                    task.Message = "已取消";
+                    CleanupTemps(task);
+                }
+                else
+                {
+                    task.State = TaskState.Paused;
+                    task.Message = task.PauseRequested ? "已暂停" : "已暂停（应用退出）";
+                }
             }
             else
             {
-                task.State = TaskState.Paused;
-                task.Message = task.PauseRequested ? "已暂停" : "已暂停（应用退出）";
+                task.State = TaskState.Error;
+                task.Message = result.Error;
             }
-        }
-        else
-        {
-            task.State = TaskState.Error;
-            task.Message = result.Error;
-        }
 
-        SaveSoon();
-        Changed?.Invoke();
-        Pump();
+            SaveSoon();
+            Changed?.Invoke();
+            Pump();
+        });
     }
 
     private async Task<DownloadResult> RunEngineAsync(TaskItem task, Settings cfg,
@@ -662,13 +668,22 @@ public sealed class DownloadManager
         }
     }
 
-    // 界面线程上下文：WPF 主窗口构造时捕获（DispatcherSynchronizationContext），
-    // 命令行 serve 没有 UI 线程（为 null），直接在调用线程上执行。
+    // 界面线程上下文：WPF 主窗口构造时捕获（DispatcherSynchronizationContext）；
+    // 命令行 serve 没有 UI 线程（为 null），所有任务操作/完成回调都在这把锁里串行执行
+    // （API 每个请求一个线程并发 Add 时不会丢任务或撞 ID）。
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private readonly SemaphoreSlim _headlessGate = new(1, 1);
 
     private void Ui(Action action)
     {
-        if (_ui == null || SynchronizationContext.Current == _ui)
+        if (_ui == null)
+        {
+            _headlessGate.Wait();
+            try { action(); }
+            finally { _headlessGate.Release(); }
+            return;
+        }
+        if (SynchronizationContext.Current == _ui)
         {
             action();
             return;
@@ -680,7 +695,13 @@ public sealed class DownloadManager
 
     private T Ui<T>(Func<T> func)
     {
-        if (_ui == null || SynchronizationContext.Current == _ui) return func();
+        if (_ui == null)
+        {
+            _headlessGate.Wait();
+            try { return func(); }
+            finally { _headlessGate.Release(); }
+        }
+        if (SynchronizationContext.Current == _ui) return func();
         T result = default!;
         try { _ui.Send(_ => result = func(), null); }
         catch (InvalidOperationException) { }

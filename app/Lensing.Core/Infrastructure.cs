@@ -608,6 +608,7 @@ public static class TaskStore
         Id = d.Id, Url = d.Url, Name = d.Name, Dir = d.Dir, Referer = d.Referer,
         Cookie = Secret.Unprotect(d.CookieSecret), AudioUrl = d.AudioUrl ?? "",
         ResolveUrl = d.ResolveUrl ?? "", ResolveCookie = Secret.Unprotect(d.ResolveCookieSecret),
+        IsApi = d.IsApi,
         Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
         Pending = d.Pending ?? "", Cleanup = d.Cleanup ?? "",
         Force = d.Force, Threads = d.Threads, ChunkKiB = d.ChunkKiB,
@@ -718,10 +719,10 @@ public static class TaskStore
 
     public static void Save(IEnumerable<TaskItem> tasks)
     {
-        var dtos = tasks.Where(t => !t.IsApi).Select(t => new TaskDto
+        var dtos = tasks.Select(t => new TaskDto
         {
             Id = t.Id, Url = t.Url, Name = t.Name, Dir = t.Dir, Referer = t.Referer,
-            ViaExtractor = t.ViaExtractor, ExplicitName = t.ExplicitName,
+            IsApi = t.IsApi, ViaExtractor = t.ViaExtractor, ExplicitName = t.ExplicitName,
             CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
             ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
             PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
@@ -770,6 +771,7 @@ public static class TaskStore
         public string? Pending { get; set; }
         public string? Cleanup { get; set; }
         public bool Force { get; set; }
+        public bool IsApi { get; set; }
         public bool ViaExtractor { get; set; }
         public bool ExplicitName { get; set; }
         public int Threads { get; set; }

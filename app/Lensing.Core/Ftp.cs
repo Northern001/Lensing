@@ -31,7 +31,22 @@ public sealed partial class DownloadEngine
         return null;
     }
 
-    private static string? CurlCapture(string exe, string args, int timeoutMs = 30000)
+    /// <summary>显式指定 --proxy 时清掉环境里的 NO_PROXY，否则 curl 会因 NO_PROXY 含 127.0.0.1 而绕过代理。</summary>
+    private static void ClearNoProxy(ProcessStartInfo psi, bool proxySpecified)
+    {
+        if (!proxySpecified) return;
+        try
+        {
+            psi.Environment.Remove("NO_PROXY");
+            psi.Environment.Remove("no_proxy");
+        }
+        catch
+        {
+            // best-effort only
+        }
+    }
+
+    private static string? CurlCapture(string exe, string args, int timeoutMs = 30000, bool proxySpecified = false)
     {
         try
         {
@@ -42,6 +57,7 @@ public sealed partial class DownloadEngine
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
+            ClearNoProxy(psi, proxySpecified);
             using var p = Process.Start(psi);
             if (p == null) return null;
             string output = p.StandardOutput.ReadToEnd();
@@ -131,7 +147,7 @@ public sealed partial class DownloadEngine
             if (!string.IsNullOrEmpty(o.Proxy)) args.Append(" --proxy \"").Append(o.Proxy).Append('"');
             if (hasUser) args.Append(" -u \"").Append(user).Append(':').Append(pass).Append('"');
             args.Append(" --url \"").Append(cleanUrl).Append('"');
-            string? head = CurlCapture(curl, args.ToString());
+            string? head = CurlCapture(curl, args.ToString(), proxySpecified: !string.IsNullOrEmpty(o.Proxy));
             if (!string.IsNullOrEmpty(head))
             {
                 foreach (var line in head.Split('\n'))
@@ -174,6 +190,7 @@ public sealed partial class DownloadEngine
                     RedirectStandardOutput = true,
                     CreateNoWindow = true
                 };
+                ClearNoProxy(psi, !string.IsNullOrEmpty(o.Proxy));
                 proc = Process.Start(psi);
                 if (proc == null) return Fail("cannot start curl", sw.Elapsed.TotalSeconds, 1);
                 var errTask = proc.StandardError.ReadToEndAsync();

@@ -1431,6 +1431,135 @@ def test_mirror_content_mismatch():
     check(("Mirror: " + b.url(name)) not in r.stdout, "rejected mirror should not be listed as a valid source: %s" % r.stdout[-300:])
 
 
+def test_http_status_policy():
+    """404 fails fast (no ~8 s of retries); 429 waits for Retry-After before retrying."""
+    name = "status.bin"
+    _, src_hash = make_file(name, 2 << 20, 81)
+    out = os.path.join(OUT, "status_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as srv:
+        srv.sc.range_faults[0] = {"status": 404, "times": -1}
+        t0 = time.time()
+        r = run([srv.url(name), "-o", out, "-t", "1", "-c", "1024", "--retries", "5", "-q", "-f"], timeout=60)
+        elapsed = time.time() - t0
+    check(r.returncode != 0, "404 should fail: %s" % r.stdout)
+    check("404" in (r.stdout + r.stderr), "missing 404 error: %s" % (r.stdout + r.stderr)[-200:])
+    check(elapsed < 3.0, "404 was retried for %.1fs instead of failing fast" % elapsed)
+
+    with ServerCtx(SRV) as srv:
+        srv.sc.range_faults[0] = {"status": 429, "retry_after": "1", "times": 1}
+        t0 = time.time()
+        r = run([srv.url(name), "-o", out, "-t", "1", "-c", "1024", "--retries", "3", "-q", "-f"], timeout=60)
+        elapsed = time.time() - t0
+    check(r.returncode == 0, "429 retry failed: %s" % r.stderr)
+    check(sha256_file(out) == src_hash, "hash mismatch after 429 retry")
+    check(elapsed >= 0.85, "Retry-After was not honoured (finished in %.2fs)" % elapsed)
+
+
+def test_read_stall_timeout():
+    """A connection that stalls mid-body must be aborted by the idle timeout and retried from the partial file."""
+    name = "stall.bin"
+    _, src_hash = make_file(name, 1 << 20, 82)
+    out = os.path.join(OUT, "stall_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    env = os.environ.copy()
+    env["LENSING_STALL_TIMEOUT"] = "1.5"
+    with ServerCtx(SRV) as srv:
+        srv.sc.range_faults[0] = {"status": 206, "stall": 4.0, "times": 1}
+        t0 = time.time()
+        r = run([srv.url(name), "-o", out, "-t", "1", "-c", "1024", "--retries", "2", "-q", "-f"], timeout=60, env=env)
+        elapsed = time.time() - t0
+    check(r.returncode == 0, "stalled connection was not recovered: %s" % r.stderr)
+    check(sha256_file(out) == src_hash, "hash mismatch after stall recovery")
+    check(1.3 <= elapsed < 15.0, "unexpected elapsed time for stall timeout: %.1fs" % elapsed)
+
+
+def test_serve_concurrent_add():
+    """`lensing serve` accepts many concurrent /api/download requests without losing tasks or duplicating IDs."""
+    name = "serve_many.bin"
+    make_file(name, 64 << 10, 83)
+    work = os.path.join(WORK, "serve_concurrent")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    port = free_port()
+    with ServerCtx(SRV) as srv:
+        proc = subprocess.Popen([EXE, "serve", "--port", str(port), "--dir", work, "-q"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+        try:
+            base = "http://127.0.0.1:%d" % port
+            deadline = time.time() + 15
+            while time.time() < deadline:
+                try:
+                    urllib.request.urlopen(base + "/api/ping", timeout=1).read()
+                    break
+                except Exception:
+                    time.sleep(0.1)
+            n = 20
+            results = [None] * n
+            errors = []
+
+            def submit(i):
+                try:
+                    q = urllib.parse.urlencode({
+                        "url": srv.url(name) + "?n=%d" % i,
+                        "output": "f%d_%s" % (i, name),
+                        "threads": "1",
+                        "chunk": "64",
+                    })
+                    with urllib.request.urlopen(base + "/api/download?" + q, timeout=20) as r:
+                        results[i] = json.loads(r.read().decode("utf-8"))
+                except Exception as e:  # noqa: BLE001
+                    errors.append("%d:%s" % (i, e))
+
+            threads = [threading.Thread(target=submit, args=(i,)) for i in range(n)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=30)
+            check(not errors, "concurrent requests failed: %s" % errors[:3])
+            ids = [res.get("id") for res in results if isinstance(res, dict)]
+            check(len(ids) == n and all(isinstance(x, int) for x in ids), "missing ids: %s" % results[:3])
+            check(len(set(ids)) == n, "duplicate task ids: %s" % sorted(ids))
+            with urllib.request.urlopen(base + "/api/tasks", timeout=10) as r:
+                payload = json.loads(r.read().decode("utf-8"))
+            task_list = payload.get("tasks", [])
+            check(len(task_list) == n, "serve lost tasks: %d of %d" % (len(task_list), n))
+            task_ids = sorted(t.get("id") for t in task_list)
+            check(task_ids == list(range(1, n + 1)), "task ids are not 1..%d: %s" % (n, task_ids[:30]))
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            proc.stdout.close()
+            proc.stderr.close()
+
+
+def test_mirror_anonymous():
+    """Cookies and URL user:pass of the primary must never be sent to mirrors."""
+    name = "cred.bin"
+    _, src_hash = make_file(name, 1 << 20, 84)
+    out = os.path.join(OUT, "cred_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    with ServerCtx(SRV) as a, ServerCtx(SRV) as b:
+        a.sc.auth = ("alice", "secret")
+        port = a.httpd.server_address[1]
+        primary = "http://alice:secret@127.0.0.1:%d/%s" % (port, quote(name))
+        r = run([primary, "--mirror", b.url(name), "-o", out, "-t", "4", "-c", "256",
+                 "--cookie", "sid=PRIMARYCOOKIE", "-q", "-f"], timeout=120)
+        saw_auth, saw_cookie = b.sc.saw_auth, b.sc.saw_cookie
+    check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
+    check(sha256_file(out) == src_hash, "hash mismatch with authenticated primary + mirror")
+    check("Mirror: " in r.stdout, "mirror was not used: %s" % r.stdout[-300:])
+    check(not saw_auth, "mirror received an Authorization header")
+    check(not saw_cookie, "mirror received a Cookie header")
+
+
 def test_i18n_tables():
     """All localized tables follow Loc.cs (same row count, placeholders match)."""
     r = subprocess.run([sys.executable, os.path.join(BASE, "scripts", "gen_loc.py")],
@@ -1463,6 +1592,7 @@ def test_dynamic_split():
         r = run([srv.url(name), "-o", out, "-t", "8", "-c", "4096", "-q", "-f"])
     check(r.returncode == 0, "exit %d: %s" % (r.returncode, r.stderr))
     check(sha256_file(out) == src_hash, "file hash mismatch")
+    check("Dynamic split" in r.stdout, "no range was split dynamically: %s" % r.stdout[-300:])
 
 
 def test_wildcard_batch():
@@ -2129,6 +2259,10 @@ TESTS = [
     ("flaky disconnect keeps chunk progress", test_flaky_disconnect_keeps_progress),
     ("resume needs ETag/Last-Modified validator", test_resume_validator),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
+    ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
+    ("stalled connection hits idle read timeout", test_read_stall_timeout),
+    ("serve: 20 concurrent API adds keep all tasks/IDs", test_serve_concurrent_add),
+    ("mirror never receives cookies or URL credentials", test_mirror_anonymous),
     ("ETag change rejects resume", test_etag_change_rejected),
     ("speed limit (512 KiB/s)", test_rate_limit),
     ("API token required", test_api_token),
@@ -2145,7 +2279,7 @@ TESTS = [
     ("API: post=archive", test_api_post_archive),
     ("i18n tables complete", test_i18n_tables),
     ("adaptive connection count", test_adaptive_threads),
-    ("large fixed chunk (4 MiB) correctness", test_dynamic_split),
+    ("dynamic split (12 MiB, 4 MiB chunks, 8 conns)", test_dynamic_split),
     ("HTTP proxy forwarding", test_http_proxy),
     ("wildcard batch [001-003]", test_wildcard_batch),
     ("Basic auth (401 -> --user)", test_basic_auth),
