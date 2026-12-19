@@ -67,6 +67,14 @@ def wait(predicate, seconds=40):
     return None
 
 
+def same_path(a, b):
+    """Compare paths robustly: Windows runners hand out 8.3 short temp paths (RUNNER~1)."""
+    try:
+        return os.path.samefile(str(a), str(b))
+    except OSError:
+        return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
+
+
 def task(task_id):
     return api(f"/api/tasks/{task_id}")["task"]
 
@@ -175,14 +183,14 @@ def smoke_app(exe, work):
         check(done["sha256"] == hashlib.sha256(data).hexdigest() and
               Path(done["output"]).read_bytes() == data, "resumed file is intact",
               f"paused at {paused['done']}")
-        check(Path(done["output"]) == out / "smoke.bin", "unmatched file stays in the download folder",
+        check(same_path(done["output"], out / "smoke.bin"), "unmatched file stays in the download folder",
               done["output"])
 
         mp4_url = f"http://127.0.0.1:{server.server_address[1]}/smoke.mp4"
         tid = api("/api/download", url=mp4_url)["id"]
         done_mp4 = wait_state(tid, "done")
         want_mp4 = out / "Video" / "smoke.mp4"
-        check(Path(done_mp4["output"]) == want_mp4 and want_mp4.is_file() and
+        check(same_path(done_mp4["output"], want_mp4) and want_mp4.is_file() and
               want_mp4.read_bytes() == data_mp4 and not (out / "smoke.mp4").exists(),
               "finished download is auto-categorized into a subfolder", done_mp4["output"])
         check("Categorized: Video" in done_mp4.get("message", ""),
