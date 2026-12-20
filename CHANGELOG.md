@@ -2,6 +2,18 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.2] - 2026-12-21
+
+**补丁：下载凭据隔离——不再把网盘解析器的登录态 JSON（含 token）当作 Cookie 头发给下载服务器或存库。**
+
+### Fixed
+
+- **Cookie 头只带内层 cookie（`Infrastructure.cs` / `DownloadManager.cs` / `AddWindow.xaml.cs`）**：网盘解析器（如迅雷）的登录态可能是 `{"cookie":"…","authorization":"…","refresh_token":"…"}` JSON；此前用解析结果建任务时会把整段 JSON 作为任务 Cookie 保存，并在请求里作为 `Cookie:` 头发给 `vod*.xunlei.com` 等下载服务器。现在新增 `Secret.CookieForHeader`，在任务创建、加载、保存与引擎发包前统一只提取内层 `cookie`（没有 `cookie` 字段则发空，不发送任何 token）；重新解析仍使用 DPAPI 保护的 `ResolveCookie`，不影响 403 自动换链。已保存的旧任务在下次加载/保存时自动清洗。
+
+### Tests
+
+- `tests/state` 131 → 132：解析器 JSON 凭据只提取内层 cookie（纯 cookie 原样通过，只有 authorization 的 JSON 返回空）。
+
 ## [1.8.1] - 2026-12-21
 
 **补丁：修复迅雷云盘等限制并发连接的服务器上大文件下载失败（HTTP 503 / 连接被重置），并让错误信息可读。**

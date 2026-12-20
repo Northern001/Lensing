@@ -623,7 +623,7 @@ public sealed class DownloadManager
             Proxy = cfg.Proxy,
             Force = task.Force,
             Headers = new List<string>(task.Headers),
-            Cookie = task.Cookie,
+            Cookie = Secret.CookieForHeader(task.Cookie),
             Referer = task.Referer,
             Mirrors = new List<string>(task.Mirrors),
             AudioUrl = task.AudioUrl,

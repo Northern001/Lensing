@@ -32,6 +32,30 @@ public static class Secret
         }
     }
 
+    /// <summary>网盘登录态可能是 JSON（如迅雷 {"cookie","authorization","refresh_token"}）：作为 HTTP Cookie 头发送前只取内层 cookie，绝不把整段凭据 JSON 当 Cookie 发出去。</summary>
+    public static string CookieForHeader(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return "";
+        string raw = value.Trim();
+        if (raw.StartsWith("{", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    return doc.RootElement.TryGetProperty("cookie", out var c) &&
+                           c.ValueKind == System.Text.Json.JsonValueKind.String
+                        ? (c.GetString() ?? "").Trim()
+                        : "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+        return raw;
+    }
+
     public static string Unprotect(string? value)
     {
         if (string.IsNullOrEmpty(value)) return "";
@@ -628,7 +652,7 @@ public static class TaskStore
     private static TaskItem FromDto(TaskDto d) => new()
     {
         Id = d.Id, Url = d.Url, Name = d.Name, Dir = d.Dir, Referer = d.Referer,
-        Cookie = Secret.Unprotect(d.CookieSecret), AudioUrl = d.AudioUrl ?? "",
+        Cookie = Secret.CookieForHeader(Secret.Unprotect(d.CookieSecret)), AudioUrl = d.AudioUrl ?? "",
         ResolveUrl = d.ResolveUrl ?? "", ResolveCookie = Secret.Unprotect(d.ResolveCookieSecret),
         IsApi = d.IsApi,
         Password = Secret.Unprotect(d.PasswordSecret), UserAgent = d.UserAgent ?? "",
@@ -750,7 +774,7 @@ public static class TaskStore
             IsApi = t.IsApi, ViaExtractor = t.ViaExtractor, ExplicitName = t.ExplicitName,
             FinalizeMedia = t.FinalizeMedia, ExpectedSha256 = t.ExpectedSha256,
             StartAt = t.StartAt, RepeatMinutes = t.RepeatMinutes,
-            CookieSecret = Secret.Protect(t.Cookie), AudioUrl = t.AudioUrl, Force = t.Force,
+            CookieSecret = Secret.Protect(Secret.CookieForHeader(t.Cookie)), AudioUrl = t.AudioUrl, Force = t.Force,
             ResolveUrl = t.ResolveUrl, ResolveCookieSecret = Secret.Protect(t.ResolveCookie),
             PasswordSecret = Secret.Protect(t.Password), UserAgent = t.UserAgent,
             Pending = t.Pending, Cleanup = t.Cleanup,

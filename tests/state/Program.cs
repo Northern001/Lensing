@@ -110,6 +110,10 @@ internal static class Program
         Check(back.ApiToken == "tok-secret-123", "token decrypts after reload");
         Check(back.NetdiskCookies.TryGetValue("baidu", out var ck) && ck == "BDUSS=abc", "netdisk cookie decrypts after reload");
         Check(back.Proxy == "http://alice:pw@127.0.0.1:7890", "proxy decrypts after reload");
+        Check(Secret.CookieForHeader("{\"cookie\":\"a=b; c=d\",\"authorization\":\"Bearer tok\",\"refresh_token\":\"r\"}") == "a=b; c=d" &&
+              Secret.CookieForHeader("sid=1; theme=dark") == "sid=1; theme=dark" &&
+              Secret.CookieForHeader("{\"authorization\":\"Bearer tok\"}") == "",
+            "resolver JSON credentials are reduced to the inner cookie for HTTP headers");
         Check(StateDb.TableCounts()["settings"] >= 15, "settings table populated", StateDb.TableCounts()["settings"].ToString());
     }
 

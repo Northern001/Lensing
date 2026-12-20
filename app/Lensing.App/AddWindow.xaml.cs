@@ -650,7 +650,7 @@ public partial class AddWindow : Window
                 Dir = dir,
                 Name = DownloadEngine.CleanFileName(file.FileName),
                 Referer = string.IsNullOrWhiteSpace(file.Referer) ? referer : file.Referer.Trim(),
-                Cookie = string.IsNullOrWhiteSpace(file.Cookie) ? serviceCookie : file.Cookie.Trim(),
+                Cookie = Secret.CookieForHeader(string.IsNullOrWhiteSpace(file.Cookie) ? serviceCookie : file.Cookie.Trim()),
                 UserAgent = file.UserAgent.Trim(),
                 AudioUrl = file.AudioUrl.Trim(),
                 Threads = threads,
