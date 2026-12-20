@@ -2,6 +2,21 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.1] - 2026-12-21
+
+**补丁：修复迅雷云盘等限制并发连接的服务器上大文件下载失败（HTTP 503 / 连接被重置），并让错误信息可读。**
+
+### Fixed
+
+- **并发受限自动降级（`Engine.cs`）**：分片下载因 503/429、`HttpRequestException`、连接重置或提前断开（例如 `An error occurred while sending the request.`、`The response ended prematurely.`）耗尽重试时不再直接失败，而是把连接数减半（如 8→4→2→1）并从已有分片断点续传重试；每轮输出 `Server refused concurrent connections (...); retrying with N connections` 备注，成功后的任务备注也保留该说明。
+- **探测重试**：下载前的 Range 探测遇到短暂 503/429/5xx 或连接错误（例如上一轮并发连接刚被服务器断开）会自动退避重试（0.5/1/1.5/2 秒），不再直接报“无法获取链接”。
+- **错误信息**：分片/任务失败保留完整异常链（外层说明 + 内层网络原因）；HTTP 503/429 追加“服务器暂时不可用或限制了请求频率/并发连接；可稍后重试或减少连接数”，不再只显示裸状态码或通用发送失败。
+
+### Tests
+
+- `tests/range_server.py` 新增 `max_inflight_reject`、`reject_close`、`always_503` 故障模式。
+- CLI 68 → 69：`connection fallback on 503 / reset`（限 2 并发服务器上 503 与直接断连两种模式都自动降到 2 连接并从分片续传完成、哈希一致；持久 503 单连接退出码 5，错误含 HTTP 503 与并发提示）。
+
 ## [1.8.0] - 2026-12-19
 
 **功能版本（P0 四项 + P1 四项，补齐与 TurboFetch / IDM 对比发现的差距）：连接上限 64、自动分类归档、媒体自动转 MP4、yt-dlp 一键安装与原生运行器、模型仓库下载、计划任务、精简安装包、扩展媒体批量勾选。**

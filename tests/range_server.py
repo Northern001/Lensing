@@ -47,6 +47,9 @@ class Scenario:
         self.exact_inflight = False # skip the trailing pace sleep so max_inflight equals real concurrency
         self.routes = {}            # path (no query) -> (bytes, content_type), served without Range semantics
         self.range_status_200 = False  # answer Range requests with 200 + Content-Range + exact partial body (like ModelScope)
+        self.max_inflight_reject = 0   # >0: requests beyond this concurrency get 503 (or an abrupt close)
+        self.reject_close = False      # with max_inflight_reject: close the connection instead of sending 503
+        self.always_503 = False        # non-probe range requests always get 503
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -96,6 +99,20 @@ class Handler(BaseHTTPRequestHandler):
     def _serve(self, head):
         sc = self.server.scenario
         self.close_connection = not sc.keepalive
+        is_probe = (self.headers.get("Range") or "").strip() == "bytes=0-0"
+        if (sc.max_inflight_reject and sc.inflight > sc.max_inflight_reject) or (sc.always_503 and not is_probe):
+            self.close_connection = True
+            if sc.reject_close:
+                try:
+                    self.connection.close()
+                except OSError:
+                    pass
+                return
+            self.send_response(503)
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            return
         with sc.lock:
             if self.headers.get("Authorization"):
                 sc.saw_auth = True

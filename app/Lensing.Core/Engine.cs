@@ -500,6 +500,13 @@ public sealed partial class DownloadEngine
                 probeCts.CancelAfter(TimeSpan.FromSeconds(25));
                 probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer,
                     probeCts.Token, o.UserAgent, o.AuthUser, o.AuthPass);
+                // 服务器短暂 503/429（例如刚断开上一轮并发连接）时稍等再探测，避免直接失败。
+                for (int i = 0; i < 4 && !probe.Ok && (probe.Status == 0 || probe.Status == 429 || probe.Status >= 500); i++)
+                {
+                    await Task.Delay(500 * (i + 1), ct);
+                    probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer,
+                        probeCts.Token, o.UserAgent, o.AuthUser, o.AuthPass);
+                }
             }
             if (!probe.Ok)
                 return Fail("无法获取链接（" + probe.Error + "）", 0, 5);
@@ -536,9 +543,38 @@ public sealed partial class DownloadEngine
         {
             return Fail("output file already exists (use --force to overwrite)", sw.Elapsed.TotalSeconds, 2);
         }
+        catch (ServerBusyException ex)
+        {
+            int current = Math.Max(DownloadLimits.MinThreads,
+                Math.Min(o.Threads, Math.Max(1, ex.ActiveWorkers)));
+            if (current > DownloadLimits.MinThreads)
+            {
+                int next = Math.Max(DownloadLimits.MinThreads, current / 2);
+                string note = "Server refused concurrent connections (" + Shorten(ex.Reason, 80) +
+                              "); retrying with " + next + " connection" + (next == 1 ? "" : "s");
+                Note(o, note);
+                o.Threads = next;
+                o.ThreadsMin = 0;
+                o.ThreadsMax = 0;
+                try { await Task.Delay(300, ct); }
+                catch (OperationCanceledException)
+                {
+                    return new DownloadResult
+                    {
+                        Ok = false, Cancelled = true, ExitCode = 130, Error = "已取消",
+                        Seconds = sw.Elapsed.TotalSeconds
+                    };
+                }
+                var retried = await DownloadAsync(o, progress, ct);
+                if (retried.Ok)
+                    retried.Note = string.IsNullOrWhiteSpace(retried.Note) ? note : note + "; " + retried.Note;
+                return retried;
+            }
+            return Fail(ex.Message, sw.Elapsed.TotalSeconds, 5);
+        }
         catch (Exception ex)
         {
-            string msg = ex.InnerException?.Message ?? ex.Message;
+            string msg = DescribeRequestError(ex);
             bool net = ex is HttpRequestException || ex is IOException || ex is System.Net.Sockets.SocketException;
             return Fail(msg, sw.Elapsed.TotalSeconds, net ? 5 : 1);
         }
@@ -624,6 +660,59 @@ public sealed partial class DownloadEngine
         result.Size = size;
         result.Sha256 = sha;
         return AddNote(result, "Remuxed to MP4: " + Path.GetFileName(target));
+    }
+
+    private sealed class ServerBusyException : IOException
+    {
+        public string Reason { get; }
+        public int ActiveWorkers { get; set; }
+        public ServerBusyException(string message, Exception? inner, string reason) : base(message, inner)
+        {
+            Reason = reason.Length > 0 ? reason : "server busy";
+        }
+    }
+
+    /// <summary>把异常链（外层 → 内层）拼成可读消息；503/429 附带限流/并发提示。</summary>
+    private static string DescribeRequestError(Exception ex)
+    {
+        var parts = new List<string>();
+        for (Exception? e = ex; e != null; e = e.InnerException)
+        {
+            string m = (e.Message ?? "").Trim();
+            if (m.Length > 0 && !parts.Contains(m)) parts.Add(m);
+        }
+        string text = string.Join("：", parts);
+        bool busy = text.Contains(" 503", StringComparison.Ordinal) ||
+                    text.Contains(" 429", StringComparison.Ordinal) ||
+                    text.StartsWith("HTTP 503", StringComparison.Ordinal) ||
+                    text.StartsWith("HTTP 429", StringComparison.Ordinal);
+        if (busy)
+            text += "（服务器暂时不可用或限制了请求频率/并发连接；可稍后重试或减少连接数）";
+        return text.Length > 0 ? text : "未知网络错误";
+    }
+
+    /// <summary>失败是否可能由“服务器限制并发连接/限流/主动断开”引起（可尝试减少连接数重试）。</summary>
+    private static bool IsConcurrencyRejected(Exception ex)
+    {
+        for (Exception? e = ex; e != null; e = e.InnerException)
+        {
+            if (e is RetryAfterException) return true;
+            if (e is System.Net.Sockets.SocketException) return true;
+            if (e is HttpRequestException && e is not FatalHttpException) return true;
+        }
+        if (ex is IOException && ex is not FatalHttpException && ex is not ServerBusyException)
+        {
+            string m = ex.Message ?? "";
+            foreach (string hint in new[]
+                     {
+                         "response ended prematurely", "transport connection", "forcibly closed",
+                         "connection reset", "unexpected eof", "连接提前结束", "响应"
+                     })
+            {
+                if (m.Contains(hint, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        return false;
     }
 
     private static DownloadResult AddNote(DownloadResult result, string note)
@@ -1252,7 +1341,11 @@ public sealed partial class DownloadEngine
             }
         }
         ct.ThrowIfCancellationRequested();
-        if (failure != null) throw failure;
+        if (failure != null)
+        {
+            if (failure is ServerBusyException busy) busy.ActiveWorkers = Math.Max(1, started);
+            throw failure;
+        }
         if (splits > 0)
             Note(o, "Dynamic split: +" + splits + " parallel ranges");
         if (adaptive && started > o.ThreadsMin)
@@ -1484,7 +1577,12 @@ public sealed partial class DownloadEngine
                     attempt++;
                 }
                 if (attempt > o.Retries + o.Mirrors.Count + 1)
-                    throw new IOException("分段下载失败（" + ex.Message + "）", ex);
+                {
+                    string detail = DescribeRequestError(ex);
+                    if (IsConcurrencyRejected(ex))
+                        throw new ServerBusyException("分段下载失败（" + detail + "）", ex, (ex.Message ?? "").Trim());
+                    throw new IOException("分段下载失败（" + detail + "）", ex);
+                }
                 TimeSpan? retryAfter = (ex as RetryAfterException)?.RetryAfter;
                 int delayMs;
                 if (progressed) delayMs = 100;

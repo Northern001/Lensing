@@ -1994,6 +1994,41 @@ def test_schedule_start_and_repeat():
         _stop_api(proc)
 
 
+def test_concurrency_fallback():
+    """Servers rejecting parallel connections (503 / abrupt reset) make Lensing halve connections down to 1 and resume."""
+    name = "busy.bin"
+    _, src_hash = make_file(name, 512 << 10, 621)
+    for label, close in (("503", False), ("reset", True)):
+        out = os.path.join(OUT, "busy_%s.bin" % label)
+        for p in (out,):
+            if os.path.exists(p):
+                os.remove(p)
+        shutil.rmtree(out + ".lensing", ignore_errors=True)
+        with ServerCtx(SRV) as srv:
+            srv.sc.max_inflight_reject = 2
+            srv.sc.reject_close = close
+            srv.sc.throttle = 32 * 1024
+            srv.sc.exact_inflight = True
+            r = run([srv.url(name), "-o", out, "-t", "4", "-c", "64", "--retries", "1", "-q"], timeout=120)
+        msg = "exit %d: %s %s" % (r.returncode, r.stdout[-500:], r.stderr[-200:])
+        check(r.returncode == 0, "%s fallback %s" % (label, msg))
+        check(sha256_file(out) == src_hash, "%s fallback hash mismatch" % label)
+        check("retrying with 2 connections" in r.stdout and "concurrent connections" in r.stdout,
+              "%s fallback note missing: %s" % (label, r.stdout[-500:]))
+
+    # persistent 503 with a single connection must fail with a useful message (no fallback left)
+    out = os.path.join(OUT, "busy_always.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    shutil.rmtree(out + ".lensing", ignore_errors=True)
+    with ServerCtx(SRV) as srv:
+        srv.sc.always_503 = True
+        r = run([srv.url(name), "-o", out, "-t", "1", "-c", "128", "--retries", "1", "-q"], timeout=60)
+    check(r.returncode == 5, "persistent 503 should exit 5, got %d: %s" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+    combined = r.stdout + r.stderr
+    check("HTTP 503" in combined and "并发" in combined, "503 message should explain the cause: %s" % combined[-400:])
+
+
 def test_threads_up_to_64():
     """-t accepts up to 64 connections (server sees >32 in flight); values above 64 clamp to 64."""
     help_r = run(["--help"])
@@ -2727,6 +2762,7 @@ TESTS = [
     ("HLS auto-finalize to MP4 (--finalize-mp4)", test_auto_finalize_mp4),
     ("repo: HF/hf-mirror + ModelScope list/download/sha", test_repo_hub_downloads),
     ("schedule: start_at + repeat via serve API", test_schedule_start_and_repeat),
+    ("connection fallback on 503 / reset", test_concurrency_fallback),
     ("extractor: native yt-dlp run + failure hints", test_extractor_ytdlp_native),
     ("extractor: status/install/update (one-click)", test_extractor_install_and_status),
     ("threads up to 64 (clamp above 64)", test_threads_up_to_64),
