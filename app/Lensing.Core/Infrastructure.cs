@@ -477,13 +477,13 @@ public class TaskItem : INotifyPropertyChanged
     public double Done
     {
         get => _done;
-        set { _done = value; Raise(nameof(Done)); Raise(nameof(Percent)); Raise(nameof(SizeText)); Raise(nameof(MetaText)); }
+        set { _done = value; Raise(nameof(Done)); Raise(nameof(Percent)); Raise(nameof(PercentText)); Raise(nameof(SizeText)); Raise(nameof(MetaText)); }
     }
 
     public double Total
     {
         get => _total;
-        set { _total = value; Raise(nameof(Total)); Raise(nameof(Percent)); Raise(nameof(SizeText)); Raise(nameof(MetaText)); }
+        set { _total = value; Raise(nameof(Total)); Raise(nameof(Percent)); Raise(nameof(PercentText)); Raise(nameof(SizeText)); Raise(nameof(MetaText)); }
     }
 
     public double Speed

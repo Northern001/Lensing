@@ -241,6 +241,17 @@ internal static class Program
             "expected SHA-256 survives the state store roundtrip");
         Check(back[2].StartAt == new DateTime(2027, 1, 2, 3, 4, 5) && back[2].RepeatMinutes == 15 && back[0].StartAt == null,
             "schedule start time and repeat minutes survive the state store roundtrip");
+        var live = new TaskItem { State = TaskState.Running, Total = 1000 };
+        var changed = new List<string>();
+        live.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? "");
+        live.Done = 250;
+        Check(live.PercentText == "25%" && changed.Contains(nameof(TaskItem.PercentText)) && changed.Contains(nameof(TaskItem.Percent)),
+            "progress updates raise PercentText and Percent", live.PercentText + " " + string.Join(",", changed));
+        changed.Clear();
+        live.Total = 2000;
+        live.Done = 260;
+        Check(live.PercentText == "13%" && changed.Count(n => n == nameof(TaskItem.PercentText)) == 2,
+            "total updates raise PercentText too", live.PercentText + " " + string.Join(",", changed));
     }
 
     private static void IniMigration()
