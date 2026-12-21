@@ -282,6 +282,11 @@ public sealed class DownloadManager
             {
                 try { File.Delete(task.OutputPath); } catch { }
             }
+            if (!string.IsNullOrWhiteSpace(task.Cleanup))
+            {
+                // 任务被移除时顺手清理解析器在网盘里创建的临时转存副本（否则会一直占网盘空间）。
+                try { ScheduleCleanup(task); } catch { }
+            }
             Tasks.Remove(task);
             SaveSoon();
             Changed?.Invoke();
@@ -431,9 +436,10 @@ public sealed class DownloadManager
                 task.Message = "直链已失效，正在重新解析…";
                 Changed?.Invoke();
                 ResolvedFile? match = null;
+                string resolveError = "";
+                string resolveCookie = task.ResolveCookie;
                 try
                 {
-                    string resolveCookie = task.ResolveCookie;
                     if (string.IsNullOrWhiteSpace(resolveCookie))
                     {
                         var pan = PanServices.Of(task.ResolveUrl);
@@ -445,14 +451,17 @@ public sealed class DownloadManager
                     {
                         var fresh = await Task.Run(() => Extractor.RunAsync(task.ResolveUrl,
                             resolveCookie, task.Password, cts.Token, true));
+                        if (!fresh.Handled || fresh.Files.Count == 0)
+                            resolveError = fresh.Error.Length > 0 ? fresh.Error : "提取器没有返回文件";
                         match = MatchResolved(task, fresh);
                     }
                     else if (!string.IsNullOrWhiteSpace(task.Pending))
                     {
-                        // 阿里云盘的直链过期：同一份转存副本换新直链，不重复转存。
+                        // 阿里云盘 / 迅雷云盘等：同一份转存副本换新直链，不重复转存。
                         var fresh = await Task.Run(() => Resolver.RunDirectAsync(Resolver.Command(),
                             task.Pending, task.Cleanup, task.Name, (long)task.Total,
                             resolveCookie, cts.Token));
+                        if (fresh.Error.Length > 0) resolveError = fresh.Error;
                         if (fresh.Files.Count > 0)
                         {
                             var d = fresh.Files[0];
@@ -471,15 +480,22 @@ public sealed class DownloadManager
                     {
                         var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
                             resolveCookie, task.Password, Resolver.Command(), cts.Token, false));
+                        if (!fresh.Handled || fresh.Files.Count == 0)
+                            resolveError = fresh.Error.Length > 0 ? fresh.Error : "解析器不认识该链接";
                         match = MatchResolved(task, fresh);
                     }
                 }
                 catch (Exception ex)
                 {
+                    resolveError = ex.Message;
                     AppLog.Warn("resolver", "re-resolve: " + ex.Message, ex);
                 }
                 if (match != null && !cts.IsCancellationRequested)
                 {
+                    string oldCleanup = task.Cleanup;
+                    bool cleanupChanged = !string.IsNullOrWhiteSpace(oldCleanup) &&
+                        !string.Equals(oldCleanup, match.Cleanup, StringComparison.Ordinal) &&
+                        !string.IsNullOrWhiteSpace(match.Cleanup);
                     Ui(() =>
                     {
                         task.Url = match.Url;
@@ -491,12 +507,30 @@ public sealed class DownloadManager
                         task.Message = "直链已刷新，重新下载…";
                         Changed?.Invoke();
                     });
+                    if (cleanupChanged)
+                    {
+                        // 新副本已就绪：异步清理被替换掉的旧临时副本，避免网盘空间越积越满。
+                        string cleanupCmd = Resolver.Command();
+                        string cleanupCookie = resolveCookie;
+                        _ = Task.Run(async () =>
+                        {
+                            try { await Resolver.RunCleanupAsync(cleanupCmd, oldCleanup, cleanupCookie); }
+                            catch (Exception ex) { AppLog.Warn("resolver", "cleanup old copy: " + ex.Message, ex); }
+                        });
+                    }
                     result = await RunEngineAsync(task, cfg, progress, cts.Token);
                 }
                 else if (cts.IsCancellationRequested)
                 {
                     // 重新解析期间用户点了暂停/取消，不应显示成下载失败。
                     result = new DownloadResult { Cancelled = true, ExitCode = 6, Error = "已取消" };
+                }
+                else
+                {
+                    // 把重新解析失败的原因告诉用户（例如网盘空间不足、登录过期），而不是只留最初的 403。
+                    string why = string.IsNullOrWhiteSpace(resolveError) ? "解析器没有返回结果" : resolveError;
+                    string prefix = string.IsNullOrWhiteSpace(result.Error) ? "" : result.Error + "；";
+                    result.Error = prefix + "直链刷新失败：" + why;
                 }
             }
         }
