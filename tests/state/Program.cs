@@ -252,6 +252,12 @@ internal static class Program
         live.Done = 260;
         Check(live.PercentText == "13%" && changed.Count(n => n == nameof(TaskItem.PercentText)) == 2,
             "total updates raise PercentText too", live.PercentText + " " + string.Join(",", changed));
+        var near = new TaskItem { State = TaskState.Running, Total = 1000, Done = 996 };
+        Check(near.PercentText == "99%", "running task at 99.6% stays below 100%", near.PercentText);
+        near.Done = 1000;
+        Check(near.PercentText == "99%", "running task with Done==Total still waits for Done state", near.PercentText);
+        near.State = TaskState.Done;
+        Check(near.PercentText == "100%", "only a finished task shows 100%", near.PercentText);
     }
 
     private static void IniMigration()

@@ -526,7 +526,18 @@ public class TaskItem : INotifyPropertyChanged
             return 0;
         }
     }
-    public string PercentText => Percent > 0 ? $"{Percent:0}%" : "";
+    public string PercentText
+    {
+        get
+        {
+            double p = Percent;
+            if (p <= 0) return "";
+            // 向下取整：下载中 99.5% 不能四舍五入成 100%；只有真正完成（State=Done）才显示 100%。
+            int shown = (int)Math.Floor(p);
+            if (shown >= 100) shown = State == TaskState.Done ? 100 : 99;
+            return shown + "%";
+        }
+    }
     public string SizeText => Total > 0 ? $"{Fmt.Bytes(Done)} / {Fmt.Bytes(Total)}" : Fmt.Bytes(Done);
     public string SpeedText => State == TaskState.Running ? Fmt.Speed(Speed) : "--";
     public string EtaText => State == TaskState.Running ? Fmt.Eta(Eta) : "--";
