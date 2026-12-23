@@ -16,7 +16,7 @@ version = manifest["version"]
 manifest.pop("key", None)
 manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
 
-files = ["manifest.json", "background.js", "floating.js", "popup.html", "popup.css", "popup.js"]
+files = ["manifest.json", "background.js", "chunk_setting.js", "floating.js", "popup.html", "popup.css", "popup.js"]
 for root, _, names in os.walk(os.path.join(EXT, "icons")):
     for n in sorted(names):
         files.append(os.path.relpath(os.path.join(root, n), EXT).replace("\\", "/"))

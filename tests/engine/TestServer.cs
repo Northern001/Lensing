@@ -10,6 +10,8 @@ internal sealed class TestServer
     public readonly byte[] FileB = Blob(3_000_000, 2);
     public readonly byte[] Video = Blob(400_000, 3);
     public readonly byte[][] Segments = Enumerable.Range(0, 8).Select(i => Blob(120_000, 20 + i)).ToArray();
+    public readonly byte[] StealData = Blob(4 * 1024 * 1024, 77);
+    public const int WdSize = 2 * 1024 * 1024;
     public const int BusySize = 512 * 1024;
 
     public volatile bool Slow;
@@ -17,6 +19,8 @@ internal sealed class TestServer
     public int SegmentHits;
     public int Always500Hits;
     public int TrickleHits;
+    public int WdRequests;
+    public long WdFirstStreamBytes;
     public string Url { get; }
 
     private int _busyInflight;
@@ -67,6 +71,110 @@ internal sealed class TestServer
     private async Task<bool> TrySpecialAsync(HttpListenerContext context, string path, string? range, bool probe)
     {
         var response = context.Response;
+
+        // 首字节区间连接慢（~64 KiB/s 连续发送），其余起点偏移的请求快：空闲连接若能窃取慢片后半段就能大幅提速。
+        if (path == "/steal/f.bin")
+        {
+            int s = 0, e = probe ? 0 : StealData.Length - 1;
+            if (range != null)
+            {
+                var bits = range["bytes=".Length..].Split('-');
+                s = int.Parse(bits[0]);
+                e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), StealData.Length - 1) : StealData.Length - 1;
+            }
+            bool slowLane = !probe && s == 0;
+            response.StatusCode = 206;
+            response.Headers["Content-Range"] = $"bytes {s}-{e}/{StealData.Length}";
+            response.Headers["ETag"] = "\"steal-v1\"";
+            response.ContentLength64 = e - s + 1;
+            response.KeepAlive = false;
+            try
+            {
+                int pos = s;
+                if (slowLane)
+                {
+                    while (pos <= e)
+                    {
+                        int n = Math.Min(4096, e + 1 - pos);
+                        response.OutputStream.Write(StealData, pos, n);
+                        await response.OutputStream.FlushAsync();
+                        pos += n;
+                        await Task.Delay(62);
+                    }
+                }
+                else
+                {
+                    while (pos <= e)
+                    {
+                        int n = Math.Min(65536, e + 1 - pos);
+                        response.OutputStream.Write(StealData, pos, n);
+                        pos += n;
+                    }
+                }
+                response.Close();
+            }
+            catch
+            {
+                // 原 worker 在区间被收缩后提前结束读取并关闭连接，属正常现象。
+            }
+            return true;
+        }
+
+        // 慢连接看门狗测试：文件总长 2 MiB，第一条数据连接限速在 ~16 KiB/s 滴流（永不空闲但极慢），
+        // 断线后从偏移处重连的新连接（第 2 条及以后非探测请求）全速发送。
+        if (path == "/wd_slow/f.bin")
+        {
+            if (probe)
+            {
+                response.StatusCode = 206;
+                response.Headers["Content-Range"] = $"bytes 0-0/{WdSize}";
+                response.Headers["ETag"] = "\"wd-v1\"";
+                response.ContentLength64 = 1;
+                response.OutputStream.Write(StealData, 0, 1);
+                response.Close();
+                return true;
+            }
+            int reqNo = Interlocked.Increment(ref WdRequests);
+            var bits = range!.Trim()["bytes=".Length..].Split('-');
+            int s = int.Parse(bits[0]);
+            int e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), WdSize - 1) : WdSize - 1;
+            response.StatusCode = 206;
+            response.Headers["Content-Range"] = $"bytes {s}-{e}/{WdSize}";
+            response.Headers["ETag"] = "\"wd-v1\"";
+            response.ContentLength64 = e - s + 1;
+            response.KeepAlive = false;
+            try
+            {
+                int pos = s;
+                if (reqNo == 1)
+                {
+                    while (pos <= e)
+                    {
+                        int n = Math.Min(1024, e + 1 - pos);
+                        response.OutputStream.Write(StealData, pos, n);
+                        await response.OutputStream.FlushAsync();
+                        Interlocked.Add(ref WdFirstStreamBytes, n);
+                        pos += n;
+                        await Task.Delay(62);
+                    }
+                }
+                else
+                {
+                    while (pos <= e)
+                    {
+                        int n = Math.Min(65536, e + 1 - pos);
+                        response.OutputStream.Write(StealData, pos, n);
+                        pos += n;
+                    }
+                }
+                response.Close();
+            }
+            catch
+            {
+                // 被看门狗主动取消的流，对端断开写入失败属预期。
+            }
+            return true;
+        }
 
         // 中途换同尺寸文件且服务端在 206 上返回新 ETag（忽略 If-Range 的坏 CDN）：
         // start < 512 KiB 恒给 FileA，其余范围恒给 FileB，按偏移确定性制造“不拦截就必拼坏”的场景。
@@ -248,6 +356,7 @@ internal sealed class TestServer
             byte[]? data = path switch
             {
                 "/a/f.bin" or "/empty.bin" or "/signed1/f.bin" or "/signed2/f.bin" => FileA,
+                "/large/f.bin" => StealData,
                 "/b/f.bin" => FileB,
                 "/video.m4s" or "/mirror.m4s" or "/audio.m4s" => Video,
                 _ => segment ? Segments[path[4] - '0'] : null

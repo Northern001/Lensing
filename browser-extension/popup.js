@@ -1,5 +1,5 @@
 // Lensing popup: submit URLs, watch tasks, tune settings.
-const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false, token: "" };
+const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 0, takeover: false, token: "" };
 const hasChrome = typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync;
 const EXT_VERSION =
   typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.getManifest
@@ -101,12 +101,22 @@ function fileName(p) {
   return (p || "").split(/[\\/]/).pop() || "download";
 }
 
+function selectedChunkKiB() {
+  return LensingChunkSetting.parseChunkKiB($("chunk").value);
+}
+
 async function loadSettings() {
-  if (hasChrome) settings = { ...DEFAULTS, ...(await chrome.storage.sync.get(DEFAULTS)) };
+  if (!hasChrome) return;
+  const stored = await chrome.storage.sync.get(null);
+  const { merged, toPersist } = LensingChunkSetting.resolveChunkSettings(stored, DEFAULTS);
+  settings = merged;
+  if (toPersist) {
+    try { await chrome.storage.sync.set(toPersist); } catch (e) {}
+  }
 }
 
 async function saveSettings(patch) {
-  settings = { ...settings, ...patch };
+  settings = { ...settings, ...patch, chunkSettingVersion: LensingChunkSetting.CHUNK_SETTING_VERSION };
   if (hasChrome) await chrome.storage.sync.set(settings);
 }
 
@@ -401,7 +411,7 @@ async function sendCheckedMedia() {
         p.set("url", item.video.url);
         p.set("audio", item.audio.url);
         p.set("threads", $("threads").value);
-        p.set("chunk", $("chunk").value);
+        p.set("chunk", String(selectedChunkKiB()));
         p.set("output", baseTitle() + ".mp4");
         addHeaders(p, item.video, tabInfo?.url);
         await submitDownload(p, "已加入合并任务");
@@ -410,7 +420,7 @@ async function sendCheckedMedia() {
         const p = new URLSearchParams();
         p.set("url", entry.url);
         p.set("threads", $("threads").value);
-        p.set("chunk", $("chunk").value);
+        p.set("chunk", String(selectedChunkKiB()));
         if (/\.m4s$/.test(urlPath(entry.url)))
           p.set("output", `${baseTitle()}.${entry.kind === "audio" ? "audio" : "video"}.m4s`);
         addHeaders(p, entry, tabInfo?.url);
@@ -498,7 +508,7 @@ function renderMedia(list) {
         p.set("url", pair.video.url);
         p.set("audio", pair.audio.url);
         p.set("threads", $("threads").value);
-        p.set("chunk", $("chunk").value);
+        p.set("chunk", String(selectedChunkKiB()));
         p.set("output", baseTitle() + ".mp4");
         addHeaders(p, pair.video, tabInfo?.url);
         await submitDownload(p, "已加入合并任务");
@@ -518,7 +528,7 @@ function renderMedia(list) {
         const p = new URLSearchParams();
         p.set("url", entry.url);
         p.set("threads", $("threads").value);
-        p.set("chunk", $("chunk").value);
+        p.set("chunk", String(selectedChunkKiB()));
         if (/\.m4s$/.test(urlPath(entry.url)))
           p.set("output", `${baseTitle()}.${entry.kind === "audio" ? "audio" : "video"}.m4s`);
         addHeaders(p, entry, tabInfo?.url);
@@ -759,13 +769,13 @@ async function submit() {
       url,
       options: {
         threads: Number($("threads").value) || undefined,
-        chunkKiB: Number($("chunk").value) || undefined,
+        chunkKiB: selectedChunkKiB(),
       },
     });
     if (!r || !r.ok) throw new Error((r && r.error) || "提交失败");
     msg.textContent = `已加入队列，任务 #${r.id}`;
     msg.classList.add("ok");
-    await saveSettings({ threads: Number($("threads").value), chunkKiB: Number($("chunk").value) });
+    await saveSettings({ threads: Number($("threads").value), chunkKiB: selectedChunkKiB() });
     refreshTasks();
     ping();
   } catch (e) {
@@ -884,7 +894,7 @@ async function sendCheckedLinks() {
         options: {
           referer: tabInfo?.url || "",
           threads: Number($("threads").value) || undefined,
-          chunkKiB: Number($("chunk").value) || undefined,
+          chunkKiB: selectedChunkKiB(),
         },
       });
       if (r && r.ok) ok += 1;

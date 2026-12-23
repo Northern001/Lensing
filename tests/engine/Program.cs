@@ -266,6 +266,136 @@ try
     }
 
     // ---- 真实 DownloadManager：cloudfile 403 重取直链、ClearFinished 云盘副本清理 ----
+    // ---- 提速包：空闲工作窃取、单连接不自拆、自研慢连接看门狗 ----
+    {
+        string? oldWd = Environment.GetEnvironmentVariable("LENSING_SLOW_WATCHDOG");
+        string? oldSplit = Environment.GetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT");
+        Environment.SetEnvironmentVariable("LENSING_SLOW_WATCHDOG", "0");
+        Environment.SetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT", "0");
+        try
+        {
+            var o = Options("/steal/f.bin");
+            o.Threads = 4; o.ChunkKiB = 1024; o.Retries = 3;
+            var clock = Stopwatch.StartNew();
+            using var cts = new CancellationTokenSource(30000);
+            var r = await engine.DownloadAsync(o, null, cts.Token);
+            clock.Stop();
+            bool hashOk = r.Ok && !r.Cancelled && r.Sha256 == Sha(server.StealData) &&
+                          File.Exists(r.OutputPath) && new FileInfo(r.OutputPath).Length == server.StealData.Length;
+            Check("work steal keeps merged file byte-exact", hashOk,
+                $"ok={r.Ok} cancelled={r.Cancelled} err={r.Error}");
+            bool stealNote = o.Notes.Any(n => n.Contains("Work steal:"));
+            Check("idle workers steal tail of straggler part and cut tail time",
+                hashOk && stealNote && clock.Elapsed.TotalSeconds < 11.0,
+                $"elapsed={clock.Elapsed.TotalSeconds:0.00}s stealNote={stealNote}");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LENSING_SLOW_WATCHDOG", oldWd);
+            Environment.SetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT", oldSplit);
+        }
+    }
+    {
+        string? oldSplit = Environment.GetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT");
+        Environment.SetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT", "0");
+        try
+        {
+            var o = Options("/large/f.bin");
+            o.Threads = 1; o.ChunkKiB = 0; o.Retries = 2;
+            var r = await engine.DownloadAsync(o, null, default);
+            Check("single connection (-t 1) never self-splits into smaller chunks",
+                r.Ok && r.Sha256 == Sha(server.StealData) &&
+                !o.Notes.Any(n => n.Contains("Dynamic split")) &&
+                !o.Notes.Any(n => n.Contains("Work steal")),
+                $"ok={r.Ok} notes={string.Join("|", o.Notes)}");
+        }
+        finally { Environment.SetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT", oldSplit); }
+    }
+    {
+        var envNames = new[] { "LENSING_SLOW_WATCHDOG", "LENSING_NO_DYNAMIC_SPLIT", "LENSING_WD_INTERVAL_SEC",
+            "LENSING_WD_MIN_AGE_SEC", "LENSING_WD_ENDGAME_AGE_SEC", "LENSING_WD_COOLDOWN_SEC",
+            "LENSING_WD_MIN_REMAIN_KIB", "LENSING_WD_MIN_KIB_S" };
+        var savedEnv = envNames.ToDictionary(n => n, n => Environment.GetEnvironmentVariable(n));
+        try
+        {
+            Environment.SetEnvironmentVariable("LENSING_SLOW_WATCHDOG", "1");
+            Environment.SetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT", "1");
+            Environment.SetEnvironmentVariable("LENSING_WD_INTERVAL_SEC", "0.5");
+            Environment.SetEnvironmentVariable("LENSING_WD_MIN_AGE_SEC", "2");
+            Environment.SetEnvironmentVariable("LENSING_WD_ENDGAME_AGE_SEC", "2");
+            Environment.SetEnvironmentVariable("LENSING_WD_COOLDOWN_SEC", "2");
+            Environment.SetEnvironmentVariable("LENSING_WD_MIN_REMAIN_KIB", "64");
+            Environment.SetEnvironmentVariable("LENSING_WD_MIN_KIB_S", "32");
+
+            server.WdRequests = 0;
+            server.WdFirstStreamBytes = 0;
+            var o = Options("/wd_slow/f.bin");
+            o.Threads = 1; o.ChunkKiB = 4096; o.Retries = 3;
+            string expectedHash = Convert.ToHexString(SHA256.HashData(server.StealData.AsSpan(0, TestServer.WdSize))).ToLowerInvariant();
+            var clock = Stopwatch.StartNew();
+            using var cts = new CancellationTokenSource(20000);
+            var r = await engine.DownloadAsync(o, null, cts.Token);
+            clock.Stop();
+            bool hashOk = r.Ok && !r.Cancelled && r.Sha256 == expectedHash;
+            Check("watchdog reconnects a trickling stream and resumes byte-exact", hashOk,
+                $"ok={r.Ok} cancelled={r.Cancelled} err={r.Error}");
+            bool wdNote = o.Notes.Any(n => n.Contains("Slow watchdog"));
+            Check("watchdog preempts slow stream quickly and requests resume from offset",
+                hashOk && clock.Elapsed.TotalSeconds < 15.0 && server.WdRequests >= 2 && wdNote &&
+                server.WdFirstStreamBytes < 512 * 1024,
+                $"elapsed={clock.Elapsed.TotalSeconds:0.00}s requests={server.WdRequests} firstBytes={server.WdFirstStreamBytes} wdNote={wdNote}");
+        }
+        finally
+        {
+            foreach (var kv in savedEnv) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
+        }
+    }
+    {
+        var envNames = new[] { "LENSING_SLOW_WATCHDOG", "LENSING_WD_INTERVAL_SEC", "LENSING_WD_MIN_AGE_SEC",
+            "LENSING_WD_MIN_REMAIN_KIB", "LENSING_WD_MIN_KIB_S" };
+        var savedEnv = envNames.ToDictionary(n => n, n => Environment.GetEnvironmentVariable(n));
+        try
+        {
+            Environment.SetEnvironmentVariable("LENSING_SLOW_WATCHDOG", "1");
+            Environment.SetEnvironmentVariable("LENSING_WD_INTERVAL_SEC", "0.3");
+            Environment.SetEnvironmentVariable("LENSING_WD_MIN_AGE_SEC", "0.5");
+            Environment.SetEnvironmentVariable("LENSING_WD_MIN_REMAIN_KIB", "16");
+            Environment.SetEnvironmentVariable("LENSING_WD_MIN_KIB_S", "1024");
+            var o = Options("/video.m4s");
+            o.Threads = 1; o.ChunkKiB = 1024; o.LimitBytesPerSec = 256 * 1024; o.Retries = 2;
+            var r = await engine.DownloadAsync(o, null, default);
+            Check("slow-connection watchdog never fights user --limit rate limit",
+                r.Ok && !o.Notes.Any(n => n.Contains("Slow watchdog")), $"ok={r.Ok} notes={string.Join("|", o.Notes)}");
+        }
+        finally
+        {
+            foreach (var kv in savedEnv) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
+        }
+    }
+    {
+        var m = typeof(DownloadEngine).GetMethod("ShouldPreemptSlowConnection",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        double K = 1024.0, M = 1024.0 * 1024.0;
+        Func<double, double, double, double, long, long, double, int, int, bool> Should =
+            (cand, medianPeer, age, minAge, rem, minRem, minSpd, doneCnt, maxCnt) =>
+                m == null ? false : (bool)m.Invoke(null,
+                    new object[] { cand, medianPeer, age, minAge, rem, minRem, minSpd, doneCnt, maxCnt })!;
+
+        Check("watchdog decision: preempts slow lone tail and slow-relative straggler",
+            Should(16 * K, 0, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 3) &&
+            Should(64 * K, 8 * M, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 3));
+        Check("watchdog decision: does not preempt during overall uniform throttling",
+            !Should(16 * K, 16 * K, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 3) &&
+            !Should(30 * K, 40 * K, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 3));
+        Check("watchdog decision: skips healthy connections, too-young age, tiny remainder",
+            !Should(6 * M, 8 * M, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 3) &&
+            !Should(16 * K, 0, 2, 15, (long)(50 * M), (long)M, 32 * K, 0, 3) &&
+            !Should(16 * K, 0, 20, 15, (long)(512 * K), (long)M, 32 * K, 0, 3));
+        Check("watchdog decision: respects per-part preempt budget",
+            !Should(16 * K, 0, 20, 15, (long)(50 * M), (long)M, 32 * K, 3, 3) &&
+            !Should(16 * K, 0, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 0));
+    }
+
     Resolver.ResetHooks();
     {
         int cloudCalls = 0;

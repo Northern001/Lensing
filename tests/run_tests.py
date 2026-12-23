@@ -1648,6 +1648,24 @@ def test_retry_budget_exact():
     check(r2.returncode != 0 and hits2 == 3, "--retries 2 should send 3 requests, got %d" % hits2)
 
 
+def test_ext_chunk_auto_and_migration():
+    """Extension default auto-chunking + legacy storage migration verified by real background.js in Node vm."""
+    node = shutil.which("node")
+    if not node:
+        for cand in (r"D:\Programs\node20\node.exe",
+                     os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "nodejs", "node.exe")):
+            if os.path.isfile(cand):
+                node = cand
+                break
+    check(node is not None, "node.exe not found to run extension settings test")
+    script = os.path.join(BASE, "tests", "ext_chunk_setting_test.cjs")
+    r = subprocess.run([node, script], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60)
+    if r.returncode != 0:
+        raise AssertionError("extension chunk test failed:\n" + r.stdout[-2000:] + "\n" + r.stderr[-1000:])
+    check("0 failed" in r.stdout, "unexpected node test summary: " + r.stdout[-200:])
+
+
 def test_zip_fallback_only_input():
     """When tar is unavailable (LENSING_NO_TAR=1), archive must zip only the input file, not the whole folder."""
     name = "zip_single_in.bin"
@@ -2999,6 +3017,7 @@ TESTS = [
     ("mid-download same-size file swap rejected", test_mid_download_swap_rejected),
     ("retry budget exact (--retries 0/2)", test_retry_budget_exact),
     ("zip archive fallback packs only input", test_zip_fallback_only_input),
+    ("extension chunk auto default + migration", test_ext_chunk_auto_and_migration),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),

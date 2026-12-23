@@ -8,6 +8,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -956,10 +957,15 @@ public sealed partial class DownloadEngine
 
     private sealed class PartState
     {
+        private long _end;
+        private long _downloaded;
         public long Start { get; set; }
-        public long End { get; set; }
+        public long End { get => Interlocked.Read(ref _end); set => Interlocked.Exchange(ref _end, value); }
         public string File { get; set; } = "";
         public long Length => End - Start + 1;
+        // 当前分片文件已落盘的字节数（仅运行时跟踪用，不写入 state.json）。
+        [JsonIgnore]
+        public long Downloaded { get => Interlocked.Read(ref _downloaded); set => Interlocked.Exchange(ref _downloaded, value); }
     }
 
     private static readonly JsonSerializerOptions StateJson = new() { WriteIndented = false };
@@ -1351,27 +1357,75 @@ public sealed partial class DownloadEngine
 
         Exception? failure = null;
         var partList = state.Parts;
-        // 工作队列：每个分片一个索引。动态细分会在队列空且当前区间还够宽时，把剩余区间对半拆开、
-        // 后半段作为新的分片放回队列，空闲的连接可以立刻接手（缩短最后一段的尾巴）。
+        // 工作队列：每个分片一个索引。保留原有“出队后队列见底则对半预切”的动态细分（仅多连接场景），
+        // 并支持空闲 worker 工作窃取：队列空了但其它连接仍抱着慢片在爬时，从慢片当前已下进度之后的剩余区间
+        // 切出后半段给空闲 worker 下载（独立新分片文件、互不重写同一片字节）。
         var work = new Queue<int>();
         for (int i = 0; i < partList.Count; i++)
         {
             string fp = Path.Combine(stateDir, partList[i].File);
             long haveLen = File.Exists(fp) ? new FileInfo(fp).Length : 0;
+            partList[i].Downloaded = Math.Min(haveLen, partList[i].Length);
             if (haveLen < partList[i].Length) work.Enqueue(i);
         }
         var workLock = new object();
+        var activeParts = new HashSet<PartState>(); // 仅由 workLock 保护：当前正被某个 worker 下载的分片
         var workers = new List<Task>();
         var listLock = new object();
         var stats = new SourceStats(o.Url, o.Mirrors);
         int started = 0;
         int splits = 0;
+        int steals = 0;
         int initialParts = Math.Max(1, partList.Count);
+        long initialSpanBytes = Math.Max(1L, total / initialParts);
         int maxWorkers = Math.Min(threadsMax, initialParts);
         int target = Math.Min(startWorkers, initialParts);
         if (work.Count > 0) target = Math.Min(target, work.Count);
         bool adaptive = adaptiveRequested && initialParts > 1;
         bool dynamicSplit = Environment.GetEnvironmentVariable("LENSING_NO_DYNAMIC_SPLIT") != "1";
+        // -t 1 且非自适应时绝不自拆（零并行收益纯制造碎片）；自适应起步 1 连接但可增长到多路时允许拆。
+        bool allowParallelSplit = dynamicSplit && (threads > 1 || adaptive);
+        // 工作窃取的最小可切剩余字节：避免把小块切得稀碎，同时对 1 MiB 级分片也能对半分担。
+        long minStealRemaining = Math.Max(256 * 1024L, Math.Min(8 * 1024 * 1024L, initialSpanBytes / 8));
+        int maxExtraSteals = Math.Max(16, initialParts * 2);
+        int idleGraceMs = ReadEnvInt("LENSING_IDLE_GRACE_MS", 1000, 50, 30000);
+
+        // SaveState 移出 workLock：先在锁内做独立快照（避免序列化时其它线程改 List），再在专用保存锁里落盘并节流。
+        var stateSaveLock = new object();
+        long lastStateSaveMs = 0;
+        void SavePartitionSnapshot(bool force)
+        {
+            DlState snap;
+            lock (workLock)
+            {
+                long nowMs = Environment.TickCount64;
+                if (!force && nowMs - lastStateSaveMs < 1000) return;
+                lastStateSaveMs = nowMs;
+                snap = new DlState
+                {
+                    Url = state.Url, FinalUrl = state.FinalUrl, ETag = state.ETag, LastModified = state.LastModified,
+                    Total = state.Total, Mode = state.Mode,
+                    Parts = partList.Select(p => new PartState
+                    {
+                        Start = p.Start, End = p.End, File = p.File, Downloaded = p.Downloaded
+                    }).ToList()
+                };
+            }
+            try
+            {
+                lock (stateSaveLock) SaveState(stateDir, snap);
+            }
+            catch
+            {
+                // 中途快照失败不影响正在下载的数据；下次快照或完成时的最终落盘会再写。
+            }
+        }
+
+        // 慢连接看门狗：只在分片模式下启用；用户主动限速（LimitBytesPerSec>0）时关闭，绝不和限速器对着干。
+        bool wdEnabled = !string.Equals(Environment.GetEnvironmentVariable("LENSING_SLOW_WATCHDOG"), "0", StringComparison.Ordinal);
+        SlowConnWatchdog? slowWatchdog = wdEnabled && o.LimitBytesPerSec <= 0 ? new SlowConnWatchdog() : null;
+        using var wdCts = CancellationTokenSource.CreateLinkedTokenSource(workCts.Token);
+
         // 镜像请求不用主客户端：主客户端带 --user 的凭据，不应该被带到镜像站。
         using var mirrorClient = o.Mirrors.Count > 0 && !string.IsNullOrEmpty(o.AuthUser)
             ? CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 4, includeAuth: false)
@@ -1385,35 +1439,112 @@ public sealed partial class DownloadEngine
                 {
                     while (true)
                     {
-                        int p;
-                        PartState part;
+                        workCts.Token.ThrowIfCancellationRequested();
+                        int p = -1;
+                        PartState? part = null;
+                        bool layoutChanged = false;
+                        bool noMoreWork = false;
+                        long idleSince = Environment.TickCount64;
+
+                        // 取一件活：要么从队列领分片，要么作为空闲 worker 从在途慢片切一块尾巴回来。
+                        while (true)
+                        {
+                            lock (workLock)
+                            {
+                                if (work.Count > 0)
+                                {
+                                    p = work.Dequeue();
+                                    part = partList[p];
+                                    string pf = Path.Combine(stateDir, part.File);
+                                    long haveLen = File.Exists(pf) ? new FileInfo(pf).Length : 0;
+                                    haveLen = Math.Min(haveLen, part.Length);
+                                    part.Downloaded = haveLen;
+                                    long remaining = part.Length - haveLen;
+                                    if (allowParallelSplit && work.Count == 0 && remaining >= 1024 * 1024 &&
+                                        partList.Count < 4096)
+                                    {
+                                        long mid = part.Start + haveLen + remaining / 2;
+                                        partList.Add(new PartState
+                                        {
+                                            Start = mid,
+                                            End = part.End,
+                                            File = "part-" + partList.Count.ToString("000", CultureInfo.InvariantCulture) + ".bin"
+                                        });
+                                        part.End = mid - 1;
+                                        work.Enqueue(partList.Count - 1);
+                                        splits++;
+                                        layoutChanged = true;
+                                    }
+                                }
+                                else if (activeParts.Count == 0)
+                                {
+                                    // 队列空且没有任何在途分片 -> 全部完成，立即收工。
+                                    noMoreWork = true;
+                                }
+                                else if (allowParallelSplit && steals < maxExtraSteals && partList.Count < 4096)
+                                {
+                                    // 找一个剩余未下字节最多的在途分片，把它的后半段切给当前空闲 worker。
+                                    PartState? victim = null;
+                                    long bestRem = 0;
+                                    foreach (var ap in activeParts)
+                                    {
+                                        long rem = ap.Length - ap.Downloaded;
+                                        if (rem >= minStealRemaining && rem > bestRem)
+                                        {
+                                            bestRem = rem;
+                                            victim = ap;
+                                        }
+                                    }
+                                    if (victim != null)
+                                    {
+                                        long oldEnd = victim.End;
+                                        long mid = victim.Start + victim.Downloaded + bestRem / 2;
+                                        // mid-1 必然 >= 已落盘末尾字节（bestRem/2 >= 0），不会切到已写数据里。
+                                        if (mid <= oldEnd && mid - 1 >= victim.Start + victim.Downloaded - 1)
+                                        {
+                                            var tail = new PartState
+                                            {
+                                                Start = mid,
+                                                End = oldEnd,
+                                                File = "part-" + partList.Count.ToString("000", CultureInfo.InvariantCulture) + ".bin"
+                                            };
+                                            victim.End = mid - 1;
+                                            partList.Add(tail);
+                                            steals++;
+                                            layoutChanged = true;
+                                            p = partList.Count - 1;
+                                            part = tail;
+                                            part.Downloaded = 0;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (noMoreWork) return;
+                            if (part != null) break;
+                            // 队列暂时空但还没有值得窃取的块：短暂轮询一小段宽限期，超时就收工退出。
+                            if (Environment.TickCount64 - idleSince >= idleGraceMs) return;
+                            await Task.Delay(80, workCts.Token);
+                        }
+
+                        if (layoutChanged) SavePartitionSnapshot(force: false);
+
+                        string partPath = Path.Combine(stateDir, part.File);
                         lock (workLock)
                         {
-                            if (work.Count == 0) break;
-                            p = work.Dequeue();
-                            part = partList[p];
-                            string pf = Path.Combine(stateDir, part.File);
-                            long haveLen = File.Exists(pf) ? new FileInfo(pf).Length : 0;
-                            haveLen = Math.Min(haveLen, part.Length);
-                            long remaining = part.Length - haveLen;
-                            if (dynamicSplit && work.Count == 0 && remaining >= 1024 * 1024)
-                            {
-                                long mid = part.Start + haveLen + remaining / 2;
-                                partList.Add(new PartState
-                                {
-                                    Start = mid,
-                                    End = part.End,
-                                    File = "part-" + partList.Count.ToString("000", CultureInfo.InvariantCulture) + ".bin"
-                                });
-                                part.End = mid - 1;
-                                work.Enqueue(partList.Count - 1);
-                                splits++;
-                                // 把拆出来的后半段持久化，重启续传时按新的分片表继续。
-                                SaveState(stateDir, state);
-                            }
+                            long fileLen = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
+                            part.Downloaded = Math.Min(fileLen, part.Length);
+                            activeParts.Add(part);
                         }
-                        await DownloadPartAsync(client, mirrorClient, o, probe, stateDir, part,
-                            workCts.Token, counter, limiter, pump, p, stats);
+                        try
+                        {
+                            await DownloadPartAsync(client, mirrorClient, o, probe, stateDir, part,
+                                workCts.Token, counter, limiter, pump, p, stats, slowWatchdog);
+                        }
+                        finally
+                        {
+                            lock (workLock) activeParts.Remove(part);
+                        }
                     }
                 }
                 catch (OperationCanceledException) when (workCts.IsCancellationRequested)
@@ -1456,17 +1587,35 @@ public sealed partial class DownloadEngine
             });
         }
 
-        while (true)
+        Task? wdTask = slowWatchdog != null
+            ? Task.Run(() => slowWatchdog.RunAsync(wdCts.Token,
+                () => total > 0 ? (double)counter.Value / total : 0))
+            : null;
+
+        try
         {
-            Task[] snapshot;
-            lock (listLock) snapshot = workers.ToArray();
-            await Task.WhenAll(snapshot);
-            if (growth != null) await growth;
-            lock (listLock)
+            while (true)
             {
-                if (workers.Count == snapshot.Length) break;
+                Task[] snapshot;
+                lock (listLock) snapshot = workers.ToArray();
+                await Task.WhenAll(snapshot);
+                if (growth != null) await growth;
+                lock (listLock)
+                {
+                    if (workers.Count == snapshot.Length) break;
+                }
             }
         }
+        finally
+        {
+            // 进入合并或报错退出前一定停掉看门狗并等它退出，杜绝后台任务越界操作已结束的请求。
+            try { wdCts.Cancel(); } catch { }
+            if (wdTask != null)
+            {
+                try { await wdTask; } catch { }
+            }
+        }
+
         ct.ThrowIfCancellationRequested();
         if (failure != null)
         {
@@ -1477,6 +1626,10 @@ public sealed partial class DownloadEngine
         }
         if (splits > 0)
             Note(o, "Dynamic split: +" + splits + " parallel ranges");
+        if (steals > 0)
+            Note(o, "Work steal: +" + steals + " ranges claimed by idle workers");
+        if (slowWatchdog != null && slowWatchdog.PreemptTotal > 0)
+            Note(o, "Slow watchdog: preempted " + slowWatchdog.PreemptTotal + " slow connection(s)");
         if (adaptive && started > o.ThreadsMin)
             Note(o, "Adaptive connections: " + o.ThreadsMin + " -> " + started);
         if (o.Mirrors.Count > 0)
@@ -1573,10 +1726,12 @@ public sealed partial class DownloadEngine
 
     private static async Task DownloadPartAsync(HttpClient client, HttpClient? mirrorClient,
         DownloadOptions o, ProbeInfo probe, string stateDir, PartState part, CancellationToken ct,
-        Counter counter, RateLimiter limiter, ProgressPump pump, int partIndex, SourceStats stats)
+        Counter counter, RateLimiter limiter, ProgressPump pump, int partIndex, SourceStats stats,
+        SlowConnWatchdog? slowWatchdog = null)
     {
         string path = Path.Combine(stateDir, part.File);
         int failedAttempts = 0;
+        int localPreempts = 0;
         int rotation = 0;
         int maxRetries = Math.Max(0, o.Retries) + Math.Max(0, o.Mirrors.Count);
 
@@ -1592,12 +1747,14 @@ public sealed partial class DownloadEngine
             }
             if (have >= part.Length) return;
             long before = have;
+            part.Downloaded = have;
 
             int src = (partIndex + rotation) % stats.Count;
             string currentUrl = stats.Url(src);
             bool primarySource = currentUrl == o.Url;
             stats.Request(src);
 
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(currentUrl));
@@ -1625,9 +1782,9 @@ public sealed partial class DownloadEngine
                 }
 
                 // 等响应头 / 读响应体都受同一个空闲超时看门狗保护：连接卡住不会无限等下去。
-                using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(attemptCts.Token);
                 HttpClient http = primarySource ? client : (mirrorClient ?? client);
-                using var resp = await StallAsync(watchdog, ct,
+                using var resp = await StallAsync(watchdog, attemptCts.Token,
                     t => http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
                 if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
                 {
@@ -1672,39 +1829,46 @@ public sealed partial class DownloadEngine
                     counter.Add(-have);
                     have = 0;
                     before = 0;
+                    part.Downloaded = 0;
                 }
                 if (resp.StatusCode == HttpStatusCode.PartialContent && served != null &&
                     ((served.From is long from && from != part.Start + have) ||
                      (served.Length is long full && full != probe.Size)))
                     throw new IOException("服务器返回的分段范围或文件大小不符");
 
-                long remaining = part.Length - have;
+                long written = have;
                 using var fs = new FileStream(path, have > 0 ? FileMode.Append : FileMode.Create,
                     FileAccess.Write, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
-                using var stream = await StallAsync(watchdog, ct,
+                using var stream = await StallAsync(watchdog, attemptCts.Token,
                     t => resp.Content.ReadAsStreamAsync(t), "连接超时");
+                long wdId = slowWatchdog != null ? slowWatchdog.Register(part, attemptCts) : 0;
                 var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
                 try
                 {
-                    while (remaining > 0)
+                    while (true)
                     {
-                        int want = (int)Math.Min(limiter.ReadSize(buffer.Length), remaining);
-                        int n = await StallAsync(watchdog, ct,
+                        // 每次循环重读 part.Length：工作窃取收缩当前分片 End 后，本 worker 会在新边界干净停下。
+                        long remainingNow = part.Length - written;
+                        if (remainingNow <= 0) break;
+                        int want = (int)Math.Min(limiter.ReadSize(buffer.Length), remainingNow);
+                        int n = await StallAsync(watchdog, attemptCts.Token,
                             t => stream.ReadAsync(buffer.AsMemory(0, want), t), "读取超时");
                         if (n <= 0) break;
-                        await limiter.WaitAsync(n, ct);
+                        await limiter.WaitAsync(n, attemptCts.Token);
                         try { await fs.WriteAsync(buffer.AsMemory(0, n), ct); }
-                        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                        catch (OperationCanceledException) { throw; }
                         catch (Exception wex)
                         {
                             throw new DiskWriteException("写入分片文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
                         }
                         counter.Add(n);
-                        remaining -= n;
+                        written += n;
+                        part.Downloaded = written;
                     }
                 }
                 finally
                 {
+                    if (slowWatchdog != null && wdId != 0) slowWatchdog.End(wdId);
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
                 try { await fs.FlushAsync(ct); }
@@ -1713,13 +1877,29 @@ public sealed partial class DownloadEngine
                 {
                     throw new DiskWriteException("写入分片文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
                 }
-                if (remaining <= 0)
+                if (part.Length - written <= 0)
                 {
                     stats.ChunkDone(src);
                     return;
                 }
                 // 交给下面的重试逻辑，保证有退避、有次数上限。
                 throw new IOException("连接提前结束");
+            }
+            catch (OperationCanceledException) when (attemptCts.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                // 慢连接看门狗主动掐断本连接重连：已落盘字节原样保留，不消耗失败重试预算。
+                // 文件已在 using 作用域退出时关闭并冲刷，下一轮从 part.Start + have 精确断点重连。
+                localPreempts++;
+                rotation++;
+                if (localPreempts > 64)
+                {
+                    // 极端兜底：即便看门狗计数异常也不能无限重连。
+                    failedAttempts++;
+                    if (failedAttempts > maxRetries)
+                        throw new IOException("分段下载失败（慢速连接被多次重置后仍无进展）");
+                }
+                await Task.Delay(80, ct);
+                continue;
             }
             catch (OperationCanceledException)
             {
@@ -1863,6 +2043,200 @@ public sealed partial class DownloadEngine
         }
         sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
         return sha.Hash != null ? Convert.ToHexString(sha.Hash).ToLowerInvariant() : "";
+    }
+
+    private static int ReadEnvInt(string name, int def, int min, int max)
+    {
+        string? raw = Environment.GetEnvironmentVariable(name);
+        if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v))
+            return Math.Clamp(v, min, max);
+        return def;
+    }
+
+    private static double ReadEnvDouble(string name, double def, double min, double max)
+    {
+        string? raw = Environment.GetEnvironmentVariable(name);
+        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+            return Math.Clamp(v, min, max);
+        return def;
+    }
+
+    /// <summary>
+    /// 慢连接预抢占纯判定规则（自研实现）：
+    /// - 连接太新（age &lt; minAge）、分片剩余太少（remaining &lt; minRemain）、超出每片预抢占次数上限时不动；
+    /// - 有健康同伴参照时：要求同伴中位速度健康（≥2 倍下限且 ≥2.5 倍候选速度）且候选明显慢于同伴
+    ///   （低于绝对下限或 &lt; 同伴中位的 35%）——同伴也慢说明是整体/服务器限速，绝不盲目重连；
+    /// - 没有同伴（只剩最后一条尾巴连接）：只在该连接低于绝对速度下限（默认 32 KiB/s）时重连碰运气，
+    ///   严格受每片次数与冷却约束（最坏只是多做几次断点重连，不丢已下字节、不伤正常下载）。
+    /// </summary>
+    internal static bool ShouldPreemptSlowConnection(double candSpeedBps, double medianPeerBps,
+        double ageSec, double minAgeSec, long remainingBytes, long minRemainBytes,
+        double minSpeedBps, int preemptsSoFar, int maxPreempts)
+    {
+        if (maxPreempts <= 0 || preemptsSoFar >= maxPreempts) return false;
+        if (minSpeedBps <= 0 || double.IsNaN(candSpeedBps)) return false;
+        if (ageSec < minAgeSec) return false;
+        if (remainingBytes < minRemainBytes) return false;
+
+        bool slowAbsolute = candSpeedBps < minSpeedBps;
+        if (medianPeerBps > 0)
+        {
+            bool slowRelative = candSpeedBps < medianPeerBps * 0.35;
+            if (!slowAbsolute && !slowRelative) return false;
+            return medianPeerBps >= minSpeedBps * 2 && medianPeerBps >= candSpeedBps * 2.5;
+        }
+        return slowAbsolute;
+    }
+
+    /// <summary>
+    /// 慢连接看门狗：周期性对各活跃连接的滑窗速度做对照，把明显掉队且剩余还很多的连接断点重连。
+    /// 只取消该连接自己的 attemptCts（不动全局 workCts，也不丢任何已写盘字节）。
+    /// </summary>
+    private sealed class SlowConnWatchdog
+    {
+        private sealed class AttemptInfo
+        {
+            public PartState Part = null!;
+            public CancellationTokenSource Cts = null!;
+            public long StartMs;
+            public long LastTickMs;
+            public long PrevPartDownloaded;
+            public double WindowBps;
+        }
+
+        private readonly object _gate = new();
+        private readonly Dictionary<long, AttemptInfo> _active = new();
+        private readonly Dictionary<PartState, (int Count, long LastMs)> _penalties = new();
+        private long _nextId;
+        private long _preemptTotal;
+
+        private readonly TimeSpan _interval;
+        private readonly double _minAgeSec, _endgameAgeSec, _cooldownSec, _minSpeedBps;
+        private readonly long _minRemainBytes;
+        private readonly int _maxPerPart, _maxPerTick;
+
+        public long PreemptTotal => Interlocked.Read(ref _preemptTotal);
+
+        public SlowConnWatchdog()
+        {
+            _interval = TimeSpan.FromSeconds(ReadEnvDouble("LENSING_WD_INTERVAL_SEC", 2.0, 0.2, 60));
+            _minAgeSec = ReadEnvDouble("LENSING_WD_MIN_AGE_SEC", 15, 0.5, 3600);
+            _endgameAgeSec = ReadEnvDouble("LENSING_WD_ENDGAME_AGE_SEC", 6, 0.5, 3600);
+            _cooldownSec = ReadEnvDouble("LENSING_WD_COOLDOWN_SEC", 10, 0.5, 600);
+            _minSpeedBps = ReadEnvDouble("LENSING_WD_MIN_KIB_S", 32, 1, 100_000) * 1024;
+            _minRemainBytes = (long)(ReadEnvDouble("LENSING_WD_MIN_REMAIN_KIB", 1024, 16, 100_000_000) * 1024);
+            _maxPerPart = (int)ReadEnvDouble("LENSING_WD_MAX_PREEMPT", 3, 1, 20);
+            _maxPerTick = (int)ReadEnvDouble("LENSING_WD_MAX_PER_TICK", 2, 1, 16);
+        }
+
+        public long Register(PartState part, CancellationTokenSource attemptCts)
+        {
+            long id = Interlocked.Increment(ref _nextId);
+            long now = Environment.TickCount64;
+            var info = new AttemptInfo
+            {
+                Part = part, Cts = attemptCts, StartMs = now, LastTickMs = now,
+                PrevPartDownloaded = part.Downloaded, WindowBps = 0
+            };
+            lock (_gate) _active[id] = info;
+            return id;
+        }
+
+        public void End(long id)
+        {
+            if (id == 0) return;
+            lock (_gate) _active.Remove(id);
+        }
+
+        public async Task RunAsync(CancellationToken ct, Func<double> progressFraction)
+        {
+            try
+            {
+                while (!ct.IsCancellationRequested)
+                {
+                    await Task.Delay(_interval, ct);
+                    List<AttemptInfo> cancelList;
+                    lock (_gate)
+                    {
+                        cancelList = EvaluateLocked(progressFraction());
+                    }
+                    foreach (var a in cancelList)
+                    {
+                        try { a.Cts.Cancel(); } catch { }
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // normal shutdown
+            }
+            catch
+            {
+                // 看门狗自身异常绝不影响下载主流程。
+            }
+        }
+
+        private List<AttemptInfo> EvaluateLocked(double fraction)
+        {
+            long now = Environment.TickCount64;
+            var all = _active.Values.ToList();
+            foreach (var a in all)
+            {
+                double dt = (now - a.LastTickMs) / 1000.0;
+                if (dt >= 0.15)
+                {
+                    long cur = a.Part.Downloaded;
+                    a.WindowBps = Math.Max(0, (cur - a.PrevPartDownloaded) / dt);
+                    a.PrevPartDownloaded = cur;
+                    a.LastTickMs = now;
+                }
+            }
+
+            double minAge = fraction >= 0.85 ? Math.Min(_minAgeSec, _endgameAgeSec) : _minAgeSec;
+            var picks = new List<(AttemptInfo A, double Rank)>();
+            foreach (var a in all)
+            {
+                double ageSec = (now - a.StartMs) / 1000.0;
+                long rem = a.Part.Length - a.Part.Downloaded;
+
+                // 取足够老、正在跑的对照连接的速度中位数，避免刚建立还没起速的新连接拉低参照值。
+                var peerSpeeds = new List<double>();
+                foreach (var other in all)
+                {
+                    if (ReferenceEquals(other, a)) continue;
+                    double oAge = (now - other.StartMs) / 1000.0;
+                    if (oAge >= Math.Min(_minAgeSec, 5.0)) peerSpeeds.Add(other.WindowBps);
+                }
+                double medianPeer = Median(peerSpeeds);
+
+                _penalties.TryGetValue(a.Part, out var pen);
+                if (pen.Count > 0 && now - pen.LastMs < _cooldownSec * 1000) continue;
+
+                if (!ShouldPreemptSlowConnection(a.WindowBps, medianPeer, ageSec, minAge, rem,
+                        _minRemainBytes, _minSpeedBps, pen.Count, _maxPerPart))
+                    continue;
+
+                double ratio = a.WindowBps / Math.Max(1.0, Math.Max(_minSpeedBps, medianPeer));
+                picks.Add((a, ratio));
+            }
+
+            var chosen = picks.OrderBy(p => p.Rank).Take(_maxPerTick).Select(p => p.A).ToList();
+            foreach (var a in chosen)
+            {
+                _penalties.TryGetValue(a.Part, out var pen);
+                _penalties[a.Part] = (pen.Count + 1, now);
+            }
+            _preemptTotal += chosen.Count;
+            return chosen;
+        }
+
+        private static double Median(List<double> values)
+        {
+            if (values.Count == 0) return 0;
+            values.Sort();
+            int n = values.Count;
+            return n % 2 == 1 ? values[n / 2] : (values[n / 2 - 1] + values[n / 2]) / 2.0;
+        }
     }
 
     private sealed class Counter

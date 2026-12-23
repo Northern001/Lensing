@@ -1,11 +1,20 @@
 // Lensing browser bridge: hands URLs to the local Lensing serve API.
 // Works in Edge and Chrome (Manifest V3).
 
-const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 1024, takeover: false, token: "" };
+if (typeof importScripts === "function" && !globalThis.LensingChunkSetting) {
+  importScripts("chunk_setting.js");
+}
+const { parseChunkKiB, resolveChunkSettings } = globalThis.LensingChunkSetting;
+
+const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 0, takeover: false, token: "" };
 
 async function getSettings() {
-  const stored = await chrome.storage.sync.get(DEFAULTS);
-  return { ...DEFAULTS, ...stored };
+  const stored = await chrome.storage.sync.get(null);
+  const { merged, toPersist } = resolveChunkSettings(stored, DEFAULTS);
+  if (toPersist) {
+    try { await chrome.storage.sync.set(toPersist); } catch (e) {}
+  }
+  return merged;
 }
 
 // Builds an API URL with the optional access token (serve --token / GUI 设置).
@@ -174,7 +183,7 @@ async function sendDownload(url, options = {}) {
   const params = [];
   params.push(["url", url]);
   params.push(["threads", String(options.threads ?? s.threads)]);
-  params.push(["chunk", String(options.chunkKiB ?? s.chunkKiB)]);
+  params.push(["chunk", String(parseChunkKiB(options.chunkKiB ?? s.chunkKiB))]);
   if (options.referer) params.push(["header", "Referer: " + options.referer]);
   if (options.audio) params.push(["audio", options.audio]);
   if (Array.isArray(options.headers)) {
@@ -292,6 +301,7 @@ async function probeRemote(url, options = {}) {
 }
 
 chrome.runtime.onInstalled.addListener(() => {
+  getSettings().catch(() => {});
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "tg-link",

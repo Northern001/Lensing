@@ -33,8 +33,9 @@
       </label>
       <label>分片
         <select id="chunk">
+          <option value="0" selected>自动</option>
           <option value="512">512 KiB</option>
-          <option value="1024" selected>1 MiB</option>
+          <option value="1024">1 MiB</option>
           <option value="2048">2 MiB</option>
         </select>
       </label>
@@ -90,6 +91,7 @@
     <span class="muted">仅限本机</span>
   </footer>
 
+  <script src="chunk_setting.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
