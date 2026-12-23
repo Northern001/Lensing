@@ -396,6 +396,49 @@ try
             !Should(16 * K, 0, 20, 15, (long)(50 * M), (long)M, 32 * K, 0, 0));
     }
 
+    {
+        string? oldWd = Environment.GetEnvironmentVariable("LENSING_SLOW_WATCHDOG");
+        Environment.SetEnvironmentVariable("LENSING_SLOW_WATCHDOG", "0");
+        try
+        {
+            var o = Options("/steal/f.bin");
+            o.Threads = 4; o.ChunkKiB = 1024; o.Retries = 3; o.Force = false; o.ResumeOutput = true;
+            string outPath = Path.Combine(o.Dir, "orphan_out.bin");
+            o.OutputPath = outPath;
+            string stateDir = outPath + ".lensing";
+            Directory.CreateDirectory(stateDir);
+            var dto = new
+            {
+                Url = o.Url, FinalUrl = o.Url, ETag = "\"steal-v1\"", LastModified = "",
+                Total = server.StealData.LongLength, Mode = "range",
+                Parts = Enumerable.Range(0, 4).Select(i => new
+                {
+                    Start = i * 1048576L,
+                    End = (i + 1) * 1048576L - 1,
+                    File = "part-" + i.ToString("000") + ".bin"
+                }).ToList()
+            };
+            File.WriteAllText(Path.Combine(stateDir, "state.json"),
+                System.Text.Json.JsonSerializer.Serialize(dto));
+            // 合法分片 0 的部分前缀（256 KiB 正确字节）
+            File.WriteAllBytes(Path.Combine(stateDir, "part-000.bin"),
+                server.StealData.AsSpan(0, 262144).ToArray());
+            // 模拟上次崩溃遗留、state.json 中不存在的孤儿分片文件（内容是错误区间的 0xA5 字节）
+            string orphanFile = Path.Combine(stateDir, "part-004.bin");
+            File.WriteAllBytes(orphanFile, Enumerable.Repeat((byte)0xA5, 131072).ToArray());
+
+            var r = await engine.DownloadAsync(o, null, default);
+            bool ok = r.Ok && r.Sha256 == Sha(server.StealData) &&
+                      File.Exists(outPath) && new FileInfo(outPath).Length == server.StealData.Length;
+            Check("resume never adopts bytes from orphan part files on disk", ok,
+                $"ok={r.Ok} err={r.Error} shaMatch={r.Sha256 == Sha(server.StealData)}");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LENSING_SLOW_WATCHDOG", oldWd);
+        }
+    }
+
     Resolver.ResetHooks();
     {
         int cloudCalls = 0;

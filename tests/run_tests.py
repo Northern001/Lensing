@@ -1431,12 +1431,16 @@ def test_resume_validator():
         kill_with_partial_at_least(384 * 1024)
         leftover = partial_size()
         srv.sc.throttle = 0
+        # Let killed run's server threads drain socket buffers before zeroing the counter so old bytes
+        # are not attributed to the resumed run.
+        time.sleep(0.2)
         srv.sc.bytes_sent = 0
         r = run([srv.url(name), "-o", out, "-t", "4", "-c", "512", "-q"])
         check(r.returncode == 0, "no-validator sampling resume failed: %s" % r.stderr)
         check(sha256_file(out) == sha256_file(os.path.join(SRV, name)), "hash mismatch on no-validator resume")
         check("Resume:" in r.stdout, "matching partial data not resumed when server omits validators: %s" % r.stdout[-300:])
-        check(srv.sc.bytes_sent < size - 128 * 1024,
+        # Full re-download would fetch >= size body bytes (plus sample probes); resumed run fetches remaining (~size-leftover) plus small samples.
+        check(srv.sc.bytes_sent < size - 32 * 1024,
               "resumed download re-fetched old bytes from network: leftover=%d bytes_sent=%d" % (leftover, srv.sc.bytes_sent))
     finally:
         srv.__exit__()

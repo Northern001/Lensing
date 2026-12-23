@@ -966,6 +966,12 @@ public sealed partial class DownloadEngine
         // 当前分片文件已落盘的字节数（仅运行时跟踪用，不写入 state.json）。
         [JsonIgnore]
         public long Downloaded { get => Interlocked.Read(ref _downloaded); set => Interlocked.Exchange(ref _downloaded, value); }
+        // 分片游标/边界/完成标记的互斥锁（锁内只做整数运算，绝不做 await）。
+        [JsonIgnore]
+        public object Sync { get; } = new();
+        // 已下完或已结束内层写入（在 Sync 锁内读写），防止收尾/Flush/Dispose 窗口被误窃。
+        [JsonIgnore]
+        public bool Finished { get; set; }
     }
 
     private static readonly JsonSerializerOptions StateJson = new() { WriteIndented = false };
@@ -1360,6 +1366,25 @@ public sealed partial class DownloadEngine
         // 工作队列：每个分片一个索引。保留原有“出队后队列见底则对半预切”的动态细分（仅多连接场景），
         // 并支持空闲 worker 工作窃取：队列空了但其它连接仍抱着慢片在爬时，从慢片当前已下进度之后的剩余区间
         // 切出后半段给空闲 worker 下载（独立新分片文件、互不重写同一片字节）。
+        // 清理磁盘上不在当前分片表里的孤儿 part-*.bin（上次崩溃时未写入 state.json 的新拆/窃取文件），
+        // 保证任何磁盘文件都精确属于分片表中的一个确定区间。
+        var knownPartFiles = new HashSet<string>(partList.Select(x => x.File), StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (string stray in Directory.GetFiles(stateDir, "part-*.bin"))
+            {
+                if (!knownPartFiles.Contains(Path.GetFileName(stray)))
+                {
+                    try { File.Delete(stray); } catch { }
+                }
+            }
+        }
+        catch { }
+
+        string NewPartFileName() =>
+            "part-" + partList.Count.ToString("0000", CultureInfo.InvariantCulture) + "-" +
+            Guid.NewGuid().ToString("N").Substring(0, 8) + ".bin";
+
         var work = new Queue<int>();
         for (int i = 0; i < partList.Count; i++)
         {
@@ -1468,7 +1493,7 @@ public sealed partial class DownloadEngine
                                         {
                                             Start = mid,
                                             End = part.End,
-                                            File = "part-" + partList.Count.ToString("000", CultureInfo.InvariantCulture) + ".bin"
+                                            File = NewPartFileName()
                                         });
                                         part.End = mid - 1;
                                         work.Enqueue(partList.Count - 1);
@@ -1484,11 +1509,17 @@ public sealed partial class DownloadEngine
                                 else if (allowParallelSplit && steals < maxExtraSteals && partList.Count < 4096)
                                 {
                                     // 找一个剩余未下字节最多的在途分片，把它的后半段切给当前空闲 worker。
+                                    // 先在 Sync 锁内一致读取候选剩余量挑最大者（不持有多个 Sync 锁）。
                                     PartState? victim = null;
                                     long bestRem = 0;
                                     foreach (var ap in activeParts)
                                     {
-                                        long rem = ap.Length - ap.Downloaded;
+                                        long rem;
+                                        lock (ap.Sync)
+                                        {
+                                            if (ap.Finished) continue;
+                                            rem = ap.Length - ap.Downloaded;
+                                        }
                                         if (rem >= minStealRemaining && rem > bestRem)
                                         {
                                             bestRem = rem;
@@ -1497,24 +1528,32 @@ public sealed partial class DownloadEngine
                                     }
                                     if (victim != null)
                                     {
-                                        long oldEnd = victim.End;
-                                        long mid = victim.Start + victim.Downloaded + bestRem / 2;
-                                        // mid-1 必然 >= 已落盘末尾字节（bestRem/2 >= 0），不会切到已写数据里。
-                                        if (mid <= oldEnd && mid - 1 >= victim.Start + victim.Downloaded - 1)
+                                        // 与写 worker 在同一把 victim.Sync 锁内做游标快照与收缩：绝不切到已预留/已落盘区间。
+                                        lock (victim.Sync)
                                         {
-                                            var tail = new PartState
+                                            if (!victim.Finished)
                                             {
-                                                Start = mid,
-                                                End = oldEnd,
-                                                File = "part-" + partList.Count.ToString("000", CultureInfo.InvariantCulture) + ".bin"
-                                            };
-                                            victim.End = mid - 1;
-                                            partList.Add(tail);
-                                            steals++;
-                                            layoutChanged = true;
-                                            p = partList.Count - 1;
-                                            part = tail;
-                                            part.Downloaded = 0;
+                                                long curDownloaded = victim.Downloaded;
+                                                long oldEnd = victim.End;
+                                                long remNow = (oldEnd - victim.Start + 1) - curDownloaded;
+                                                if (remNow >= minStealRemaining)
+                                                {
+                                                    long mid = victim.Start + curDownloaded + remNow / 2;
+                                                    var tail = new PartState
+                                                    {
+                                                        Start = mid,
+                                                        End = oldEnd,
+                                                        File = NewPartFileName()
+                                                    };
+                                                    victim.End = mid - 1;
+                                                    partList.Add(tail);
+                                                    steals++;
+                                                    layoutChanged = true;
+                                                    p = partList.Count - 1;
+                                                    part = tail;
+                                                    part.Downloaded = 0;
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1527,7 +1566,9 @@ public sealed partial class DownloadEngine
                             await Task.Delay(80, workCts.Token);
                         }
 
-                        if (layoutChanged) SavePartitionSnapshot(force: false);
+                        // Write-Ahead：布局变化必须先落盘 state.json（含新分片条目），再让 worker 创建/写入新分片文件；
+                        // 反序会让崩溃时磁盘上留下 state.json 未记录的孤儿 part 文件。布局变更频率低且有次数上限，不走节流跳过。
+                        if (layoutChanged) SavePartitionSnapshot(force: true);
 
                         string partPath = Path.Combine(stateDir, part.File);
                         lock (workLock)
@@ -1647,17 +1688,23 @@ public sealed partial class DownloadEngine
                 var buffer = ArrayPool<byte>.Shared.Rent(1 << 20);
                 try
                 {
+                    long expectedTotal = state.Parts.Sum(pt => pt.Length);
+                    if (expectedTotal != total)
+                        throw new IOException("分片区间总长与文件大小不一致（拒绝合并）");
                     foreach (var part in state.Parts.OrderBy(p => p.Start))
                     {
                         ct.ThrowIfCancellationRequested();
+                        long leftInPart = part.Length;
                         using var fs = new FileStream(Path.Combine(stateDir, part.File), FileMode.Open,
                             FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                        while (true)
+                        // 严格按该分片声明长度读取：绝不把文件里超出 End 的任何字节拼进成品；不足则报错不交付。
+                        while (leftInPart > 0)
                         {
-                            int n = await fs.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
-                            if (n <= 0) break;
+                            int n = await fs.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, leftInPart)), ct);
+                            if (n <= 0) throw new IOException("分段文件字节数不足（拒绝合并）：" + part.File);
                             sha256.TransformBlock(buffer, 0, n, null, 0);
                             await outFs.WriteAsync(buffer.AsMemory(0, n), ct);
+                            leftInPart -= n;
                         }
                     }
                 }
@@ -1745,9 +1792,13 @@ public sealed partial class DownloadEngine
                     fs.SetLength(0);
                 have = 0;
             }
-            if (have >= part.Length) return;
+            if (have >= part.Length)
+            {
+                lock (part.Sync) { part.Downloaded = have; part.Finished = true; }
+                return;
+            }
             long before = have;
-            part.Downloaded = have;
+            lock (part.Sync) { part.Downloaded = have; part.Finished = false; }
 
             int src = (partIndex + rotation) % stats.Count;
             string currentUrl = stats.Url(src);
@@ -1829,7 +1880,7 @@ public sealed partial class DownloadEngine
                     counter.Add(-have);
                     have = 0;
                     before = 0;
-                    part.Downloaded = 0;
+                    lock (part.Sync) part.Downloaded = 0;
                 }
                 if (resp.StatusCode == HttpStatusCode.PartialContent && served != null &&
                     ((served.From is long from && from != part.Start + have) ||
@@ -1847,23 +1898,36 @@ public sealed partial class DownloadEngine
                 {
                     while (true)
                     {
-                        // 每次循环重读 part.Length：工作窃取收缩当前分片 End 后，本 worker 会在新边界干净停下。
-                        long remainingNow = part.Length - written;
+                        // 每次循环在 Sync 锁内按当前 part.Length 计算剩余；与窃取方共享同一把锁保证无时间差窗口。
+                        long remainingNow;
+                        lock (part.Sync) remainingNow = part.Length - written;
                         if (remainingNow <= 0) break;
                         int want = (int)Math.Min(limiter.ReadSize(buffer.Length), remainingNow);
                         int n = await StallAsync(watchdog, attemptCts.Token,
                             t => stream.ReadAsync(buffer.AsMemory(0, want), t), "读取超时");
                         if (n <= 0) break;
                         await limiter.WaitAsync(n, attemptCts.Token);
-                        try { await fs.WriteAsync(buffer.AsMemory(0, n), ct); }
+                        int writeN;
+                        lock (part.Sync)
+                        {
+                            // 原子预留：先按当前收缩后的 part.Length 算出确切可写 writeN 并推进游标，再锁外写盘。
+                            // 后续窃取在 Sync 内只会按 >= 已预留游标收缩，绝不会把已预留字节切出界。
+                            long allowed = part.Length - written;
+                            writeN = allowed <= 0 ? 0 : (int)Math.Min((long)n, allowed);
+                            if (writeN > 0)
+                            {
+                                written += writeN;
+                                part.Downloaded = written;
+                            }
+                        }
+                        if (writeN == 0) break;
+                        try { await fs.WriteAsync(buffer.AsMemory(0, writeN), ct); }
                         catch (OperationCanceledException) { throw; }
                         catch (Exception wex)
                         {
                             throw new DiskWriteException("写入分片文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
                         }
-                        counter.Add(n);
-                        written += n;
-                        part.Downloaded = written;
+                        counter.Add(writeN);
                     }
                 }
                 finally
@@ -1871,13 +1935,19 @@ public sealed partial class DownloadEngine
                     if (slowWatchdog != null && wdId != 0) slowWatchdog.End(wdId);
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
+                bool partDoneNow;
+                lock (part.Sync)
+                {
+                    partDoneNow = part.Length - written <= 0;
+                    if (partDoneNow) part.Finished = true;
+                }
                 try { await fs.FlushAsync(ct); }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (OperationCanceledException) { throw; }
                 catch (Exception wex)
                 {
                     throw new DiskWriteException("写入分片文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
                 }
-                if (part.Length - written <= 0)
+                if (partDoneNow)
                 {
                     stats.ChunkDone(src);
                     return;

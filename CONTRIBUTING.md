@@ -16,7 +16,7 @@ dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:DebugType=None -o dist/cli-<version>
 Copy-Item dist/cli-<version>/lensing.exe lensing.exe   # 测试与打包用根目录的 lensing.exe
 py tests/run_tests.py                                  # 74 个端到端用例（C# CLI）
-dotnet run --project tests/engine -c Release           # 桌面端引擎与本地 API（47 项，Windows / Linux 均可）
+dotnet run --project tests/engine -c Release           # 桌面端引擎与本地 API（48 项，Windows / Linux 均可）
 dotnet run --project tests/state -c Release            # 状态库/日志/诊断（141 项检查，Windows：DPAPI）
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:DebugType=None -o dist/app-<version>
