@@ -98,7 +98,7 @@ public sealed partial class DownloadEngine
         string tempDir = output + ".lensing-hls";
         string indexFile = Path.Combine(tempDir, "index.txt");
         string fingerprint = HlsFingerprint(segments, mapUri, mapOffset);
-        bool resume = o.ResumeOutput && File.Exists(indexFile) && File.ReadAllText(indexFile) == fingerprint;
+        bool resume = !o.Force && o.ResumeOutput && File.Exists(indexFile) && File.ReadAllText(indexFile) == fingerprint;
         if (!resume)
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);

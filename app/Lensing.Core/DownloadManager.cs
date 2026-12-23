@@ -300,7 +300,16 @@ public sealed class DownloadManager
         {
             foreach (var task in Tasks.ToList())
             {
-                if (task.State is TaskState.Done or TaskState.Cancelled) Tasks.Remove(task);
+                if (task.State is TaskState.Done or TaskState.Cancelled)
+                {
+                    // Done 任务完成时已调度过清理（若上次未成功、Cleanup 仍在会再试一次）；
+                    // Cancelled 任务此前不会调度云盘副本清理，在这里补上，避免「清除已完成」后临时副本残留在网盘里。
+                    if (!string.IsNullOrWhiteSpace(task.Cleanup))
+                    {
+                        try { ScheduleCleanup(task); } catch { }
+                    }
+                    Tasks.Remove(task);
+                }
             }
             SaveSoon();
             Changed?.Invoke();
@@ -455,6 +464,27 @@ public sealed class DownloadManager
                             resolveError = fresh.Error.Length > 0 ? fresh.Error : "提取器没有返回文件";
                         match = MatchResolved(task, fresh);
                     }
+                    else if (PanServices.TryParseCloudFilePending(task.Pending, out string cloudSvc, out string cloudId))
+                    {
+                        // 内置「网盘文件」窗口直接对自己云盘里的文件取直链：用原 service + 文件 ID 重新调 cloud_direct 换直链。
+                        var fresh = await Task.Run(() => Resolver.CloudDirectAsync(Resolver.Command(),
+                            cloudSvc, cloudId, task.Name, task.Total > 0 ? (long)task.Total : 0,
+                            resolveCookie, cts.Token));
+                        if (!fresh.Handled || fresh.Files.Count == 0)
+                            resolveError = fresh.Error.Length > 0 ? fresh.Error : "解析器没有返回下载直链";
+                        if (fresh.Files.Count > 0)
+                        {
+                            var d = fresh.Files[0];
+                            match = new ResolvedFile
+                            {
+                                Url = d.Url,
+                                Referer = d.Referer,
+                                Cookie = d.Cookie,
+                                UserAgent = d.UserAgent,
+                                AudioUrl = d.AudioUrl
+                            };
+                        }
+                    }
                     else if (!string.IsNullOrWhiteSpace(task.Pending))
                     {
                         // 阿里云盘 / 迅雷云盘等：同一份转存副本换新直链，不重复转存。
@@ -502,7 +532,7 @@ public sealed class DownloadManager
                         if (!string.IsNullOrWhiteSpace(match.Referer)) task.Referer = match.Referer;
                         if (!string.IsNullOrWhiteSpace(match.Cookie)) task.Cookie = match.Cookie;
                         if (!string.IsNullOrWhiteSpace(match.UserAgent)) task.UserAgent = match.UserAgent;
-                        task.AudioUrl = match.AudioUrl;
+                        if (!string.IsNullOrWhiteSpace(match.AudioUrl)) task.AudioUrl = match.AudioUrl;
                         if (!string.IsNullOrWhiteSpace(match.Cleanup)) task.Cleanup = match.Cleanup;
                         task.Message = "直链已刷新，重新下载…";
                         Changed?.Invoke();

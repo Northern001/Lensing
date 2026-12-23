@@ -33,7 +33,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1397,20 +1397,277 @@ def test_resume_validator():
         srv.__exit__()
     cleanup()
 
-    # No ETag and no Last-Modified: partial data must never be resumed.
+    # No ETag and no Last-Modified: verify partial bytes by sampling and resume when they match.
+    def partial_size():
+        total = 0
+        if os.path.isdir(state_dir):
+            for fn in os.listdir(state_dir):
+                if fn.startswith("part-") and fn.endswith(".bin"):
+                    total += os.path.getsize(os.path.join(state_dir, fn))
+        return total
+
+    def kill_with_partial_at_least(min_bytes):
+        proc = subprocess.Popen([EXE, srv.url(name), "-o", out, "-t", "1", "-c", "512", "-q"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+        try:
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                if partial_size() >= min_bytes:
+                    break
+                time.sleep(0.05)
+        finally:
+            proc.kill()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+            proc.stderr.close()
+        check(partial_size() >= min_bytes, "partial data below target before kill: %d" % partial_size())
+
+    # 1) Same content, no ETag and no Last-Modified: sample-check then Resume instead of wiping.
     make_file(name, size, 64)
-    srv = ServerCtx(SRV, throttle=256 * 1024)
+    srv = ServerCtx(SRV, throttle=512 * 1024)
     srv.sc.send_last_modified = False
     try:
-        kill_after_partial(srv)
+        kill_with_partial_at_least(384 * 1024)
+        leftover = partial_size()
         srv.sc.throttle = 0
+        srv.sc.bytes_sent = 0
         r = run([srv.url(name), "-o", out, "-t", "4", "-c", "512", "-q"])
-        check(r.returncode == 0, "no-validator restart failed: %s" % r.stderr)
-        check(sha256_file(out) == sha256_file(os.path.join(SRV, name)), "hash mismatch on no-validator restart")
-        check("Resume:" not in r.stdout, "partial data reused without any validator: %s" % r.stdout[-200:])
+        check(r.returncode == 0, "no-validator sampling resume failed: %s" % r.stderr)
+        check(sha256_file(out) == sha256_file(os.path.join(SRV, name)), "hash mismatch on no-validator resume")
+        check("Resume:" in r.stdout, "matching partial data not resumed when server omits validators: %s" % r.stdout[-300:])
+        check(srv.sc.bytes_sent < size - 128 * 1024,
+              "resumed download re-fetched old bytes from network: leftover=%d bytes_sent=%d" % (leftover, srv.sc.bytes_sent))
     finally:
         srv.__exit__()
     cleanup()
+
+    # 2) Same size but different content (even keeping mtime, no ETag): sampling must reject and start clean.
+    _, old_h = make_file(name, size, 65)
+    old_mtime = os.path.getmtime(os.path.join(SRV, name))
+    srv = ServerCtx(SRV, throttle=512 * 1024)
+    srv.sc.send_last_modified = False
+    try:
+        kill_with_partial_at_least(256 * 1024)
+        new_data = random.Random(650).randbytes(size)
+        with open(os.path.join(SRV, name), "wb") as f:
+            f.write(new_data)
+        os.utime(os.path.join(SRV, name), (old_mtime, old_mtime))
+        srv.sc.throttle = 0
+        r = run([srv.url(name), "-o", out, "-t", "4", "-c", "512", "-q"])
+        new_h = hashlib.sha256(new_data).hexdigest()
+        check(r.returncode == 0 and sha256_file(out) == new_h and sha256_file(out) != old_h,
+              "sampling fallback spliced changed remote bytes into local partial")
+        check("Resume:" not in r.stdout, "mismatched partial data must not be resumed: %s" % r.stdout[-200:])
+    finally:
+        srv.__exit__()
+    cleanup()
+
+    # 3) Weak ETag only (W/..., no Last-Modified): byte sampling allows safe resume.
+    make_file(name, size, 66)
+    srv = ServerCtx(SRV, throttle=512 * 1024)
+    srv.sc.send_last_modified = False
+    srv.sc.etag = 'W/"weak-1"'
+    try:
+        kill_with_partial_at_least(256 * 1024)
+        srv.sc.throttle = 0
+        r = run([srv.url(name), "-o", out, "-t", "4", "-c", "512", "-q"])
+        check(r.returncode == 0 and sha256_file(out) == sha256_file(os.path.join(SRV, name)),
+              "weak-ETag sampling resume failed: %s" % (r.stdout + r.stderr)[-200:])
+        check("Resume:" in r.stdout, "weak-ETag unchanged partial should resume via sampling: %s" % r.stdout[-200:])
+    finally:
+        srv.__exit__()
+    cleanup()
+
+
+def test_force_true_restart():
+    """-f must discard existing partial parts even when ETag/size are unchanged (HTTP and HLS)."""
+    name = "force_http.bin"
+    _, src_hash = make_file(name, 4 << 20, 201)
+    out = os.path.join(OUT, "force_http_out.bin")
+    state_dir = out + ".lensing"
+    shutil.rmtree(state_dir, ignore_errors=True)
+    if os.path.exists(out):
+        os.remove(out)
+
+    srv = ServerCtx(SRV, throttle=256 * 1024)
+    srv.sc.etag = '"force-http-v1"'
+    try:
+        proc = subprocess.Popen([EXE, srv.url(name), "-o", out, "-t", "2", "-c", "512"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.time() + 10.0
+        leftover = 0
+        while time.time() < deadline:
+            if os.path.isdir(state_dir):
+                leftover = sum(os.path.getsize(os.path.join(state_dir, f))
+                               for f in os.listdir(state_dir)
+                               if f.startswith("part-") and f.endswith(".bin"))
+            if leftover >= 512 * 1024:
+                break
+            time.sleep(0.05)
+        proc.kill()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+    finally:
+        srv.sc.throttle = 0
+    check(leftover > 0, "no partial leftover before -f")
+    try:
+        r = run([srv.url(name), "-o", out, "-t", "4", "-c", "512", "-f", "--retries", "2"], timeout=60)
+    finally:
+        srv.__exit__()
+    check(r.returncode == 0 and sha256_file(out) == src_hash, "HTTP -f download failed: %s" % (r.stdout + r.stderr)[-300:])
+    check("Resume:" not in r.stdout, "-f still resumed old partial data: %s" % r.stdout[-300:])
+    shutil.rmtree(state_dir, ignore_errors=True)
+    if os.path.exists(out):
+        os.remove(out)
+
+    # HLS with -f must re-download cached segments from the server.
+    n = 8
+    segs = []
+    media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n"
+    for i in range(n):
+        path, _ = make_file("hls_f_%d.ts" % i, 128 << 10, 410 + i)
+        with open(path, "rb") as f:
+            segs.append(f.read())
+        media += "#EXTINF:4.0,\nhls_f_%d.ts\n" % i
+    media += "#EXT-X-ENDLIST\n"
+    with open(os.path.join(SRV, "hls_f.m3u8"), "w", newline="\n") as f:
+        f.write(media)
+    expected_h = hashlib.sha256(b"".join(segs)).hexdigest()
+    hout = os.path.join(OUT, "hls_force_out.ts")
+    hparts = hout + ".lensing-hls"
+    for p in (hout, hout + ".tmp"):
+        if os.path.exists(p):
+            os.remove(p)
+    shutil.rmtree(hparts, ignore_errors=True)
+
+    srv = ServerCtx(SRV, throttle=192 * 1024)
+    try:
+        proc = subprocess.Popen([EXE, srv.url("hls_f.m3u8"), "-o", hout, "-t", "1"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        got = 0
+        deadline = time.time() + 15.0
+        while time.time() < deadline:
+            if os.path.isdir(hparts):
+                got = len([x for x in os.listdir(hparts) if x.startswith("seg-") and x.endswith(".bin")])
+            if got >= 2:
+                break
+            time.sleep(0.1)
+        proc.kill()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+        check(got >= 1, "HLS no cached segment before -f")
+        srv.sc.throttle = 0
+        srv.sc.bytes_sent = 0
+        r = run([srv.url("hls_f.m3u8"), "-o", hout, "-t", "4", "-f", "-q"], timeout=60)
+    finally:
+        srv.__exit__()
+    check(r.returncode == 0 and sha256_file(hout) == expected_h, "HLS -f failed: %s" % (r.stdout + r.stderr)[-300:])
+    check(srv.sc.bytes_sent >= n * 128 * 1024,
+          "HLS -f reused cached segments instead of refetching: bytes_sent=%d" % srv.sc.bytes_sent)
+
+
+def test_mid_download_swap_rejected():
+    """A 206 response carrying a new ETag mid-download must abort (exit 2) instead of merging old+new bytes."""
+    size = 4 << 20
+    data_a = random.Random(301).randbytes(size)
+    data_b = random.Random(302).randbytes(size)
+
+    class SwapHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            rh = self.headers.get("Range") or ""
+            if rh.strip() == "bytes=0-0":
+                self.send_response(206)
+                self.send_header("Content-Range", "bytes 0-0/%d" % size)
+                self.send_header("Content-Length", "1")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("ETag", '"swap-A"')
+                self.end_headers()
+                self.wfile.write(data_a[:1])
+                return
+            start, end = 0, size - 1
+            if rh.startswith("bytes="):
+                a, b = rh[6:].split("-", 1)
+                start = int(a) if a else 0
+                end = int(b) if b else size - 1
+            is_a = end < 512 * 1024
+            data = data_a if is_a else data_b
+            etag = '"swap-A"' if is_a else '"swap-B"'
+            body = data[start:end + 1]
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag)
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+                self.wfile.flush()
+            except OSError:
+                pass
+
+    httpd = QuietServer(("127.0.0.1", 0), SwapHandler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/swap_cli.bin" % httpd.server_address[1]
+    out = os.path.join(OUT, "swap_cli_out.bin")
+    if os.path.exists(out):
+        os.remove(out)
+    shutil.rmtree(out + ".lensing", ignore_errors=True)
+    env = dict(os.environ, LENSING_NO_DYNAMIC_SPLIT="1")
+    try:
+        r = run([url, "-o", out, "-t", "2", "-c", "512", "--retries", "3"], timeout=60, env=env)
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    check(r.returncode == 2, "expected exit 2 on mid-download ETag change, got %d: %s" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+    check(not os.path.exists(out), "mid-download swap produced a merged output file")
+    check("changed" in (r.stdout + r.stderr).lower(), "missing remote-changed explanation: %s" % (r.stdout + r.stderr)[-300:])
+
+
+def test_retry_budget_exact():
+    """--retries N means N retries after the initial attempt (N+1 requests total per part)."""
+    name = "retry_exact.bin"
+    make_file(name, 1 << 20, 401)
+    with ServerCtx(SRV) as srv:
+        srv.sc.range_faults[0] = {"status": 500, "times": -1}
+        r = run([srv.url(name), "-o", os.path.join(OUT, "re_0.bin"), "-t", "1", "-c", "1024",
+                 "--retries", "0", "-q", "-f"], timeout=60)
+        hits0 = srv.sc.fault_hits.get(0, 0)
+        srv.sc.fault_hits.clear()
+        r2 = run([srv.url(name), "-o", os.path.join(OUT, "re_2.bin"), "-t", "1", "-c", "1024",
+                  "--retries", "2", "-q", "-f"], timeout=60)
+        hits2 = srv.sc.fault_hits.get(0, 0)
+    check(r.returncode != 0 and hits0 == 1, "--retries 0 should send 1 request, got %d" % hits0)
+    check(r2.returncode != 0 and hits2 == 3, "--retries 2 should send 3 requests, got %d" % hits2)
+
+
+def test_zip_fallback_only_input():
+    """When tar is unavailable (LENSING_NO_TAR=1), archive must zip only the input file, not the whole folder."""
+    name = "zip_single_in.bin"
+    payload, _ = make_file(name, 64 << 10, 501)
+    out = os.path.join(OUT, "zip_single_out.bin")
+    zip_path = out + ".zip"
+    decoy = os.path.join(OUT, "zip_decoy_other.txt")
+    with open(decoy, "wb") as f:
+        f.write(b"decoy file that must not be archived")
+    for p in (out, zip_path):
+        if os.path.exists(p):
+            os.remove(p)
+    env = dict(os.environ, LENSING_NO_TAR="1")
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url(name), "-o", out, "-q", "--post", "archive", "-f"], env=env, timeout=60)
+    check(r.returncode == 0 and os.path.isfile(zip_path), "zip fallback failed: %s" % (r.stdout + r.stderr)[-300:])
+    out_name = os.path.basename(out)
+    with zipfile.ZipFile(zip_path) as z:
+        check(z.namelist() == [out_name], "fallback zip included non-input files: %s" % z.namelist()[:10])
+        check(z.read(out_name) == open(payload, "rb").read(), "fallback zip member content mismatch")
 
 
 def test_mirror_content_mismatch():
@@ -2737,7 +2994,11 @@ TESTS = [
     ("CLI update check (fake release)", test_update_check),
     ("diag: SQLite migration + bundle", test_diag_cli),
     ("flaky disconnect keeps chunk progress", test_flaky_disconnect_keeps_progress),
-    ("resume needs ETag/Last-Modified validator", test_resume_validator),
+    ("resume validator + no-validator sampling", test_resume_validator),
+    ("--force truly discards partial (HTTP+HLS)", test_force_true_restart),
+    ("mid-download same-size file swap rejected", test_mid_download_swap_rejected),
+    ("retry budget exact (--retries 0/2)", test_retry_budget_exact),
+    ("zip archive fallback packs only input", test_zip_fallback_only_input),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),

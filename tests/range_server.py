@@ -163,9 +163,22 @@ class Handler(BaseHTTPRequestHandler):
         start = end = None
         range_header = self.headers.get("Range")
         # If-Range semantics: when the validator does not match, ignore the
-        # Range header and send the whole (current) body with a 200.
-        if range_header and sc.etag and self.headers.get("If-Range"):
-            if self.headers.get("If-Range") != sc.etag:
+        # Range header and send the whole (current) body with a 200. Supports
+        # both strong entity-tags and HTTP-date (Last-Modified) validators.
+        if range_header and not is_probe and self.headers.get("If-Range"):
+            ir = self.headers.get("If-Range").strip()
+            match = False
+            if ir.startswith('"') or ir.startswith("W/"):
+                match = bool(sc.etag) and not ir.startswith("W/") and ir == sc.etag
+            elif sc.send_last_modified:
+                try:
+                    from email.utils import parsedate_to_datetime
+                    want_dt = parsedate_to_datetime(ir)
+                    cur_dt = parsedate_to_datetime(formatdate(os.path.getmtime(file_path), usegmt=True))
+                    match = want_dt is not None and want_dt == cur_dt
+                except (TypeError, ValueError, OSError):
+                    match = False
+            if not match:
                 range_header = None
         if range_header and sc.mode == "ranges":
             m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())

@@ -39,9 +39,9 @@ py scripts/bump_version.py 1.3.2
 dotnet publish app/Lensing.Cli -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:DebugType=None -o dist/cli-1.4.0
 Copy-Item dist/cli-1.4.0/lensing.exe lensing.exe   # 测试与打包用根目录的 lensing.exe
-py tests/run_tests.py                     # CLI 69 例（约 2 分钟）
+py tests/run_tests.py                     # CLI 73 例（约 3 分钟）
 dotnet run --project tests/engine -c Release   # 桌面引擎 + API
-dotnet run --project tests/state -c Release    # 状态库/日志/诊断（137 项）
+dotnet run --project tests/state -c Release    # 状态库/日志/诊断（141 项）
 ```
 
 可选预览打包（正式资产由 CI 构建，本地 dist 只用于核对）：

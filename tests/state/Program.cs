@@ -47,6 +47,7 @@ internal static class Program
             CorruptLegacyTasksMigration();
             CorruptDbRecovery();
             ApiTaskPersistence();
+            CloudTaskRefreshPersistence();
             StructuredLogAndRotation();
             DiagnosticsRedaction();
             ConcurrentWriters();
@@ -401,6 +402,38 @@ internal static class Program
         Check(back.Count == 2, "api/extension tasks are persisted too", back.Count.ToString());
         Check(back[0].IsApi == false && back[1].IsApi == true && back[1].Name == "ext.bin",
             "IsApi flag and fields survive a restart");
+    }
+
+    private static void CloudTaskRefreshPersistence()
+    {
+        string dir = NewDir("cloudmeta");
+        UseDir(dir);
+        _ = Settings.Load();
+        _ = TaskStore.Load();
+        const string marker = "cloudfile|xunlei|fid-42|sub";
+        TaskStore.Save(new List<TaskItem>
+        {
+            new()
+            {
+                Id = 1, Url = "https://cdn.example.com/direct.bin", Name = "direct.bin",
+                ResolveUrl = "https://pan.xunlei.com/", ResolveCookie = "sess=REFRESH_COOKIE",
+                Pending = marker, Cleanup = "xunlei|folder|777", State = TaskState.Paused
+            }
+        });
+        var back = TaskStore.Load();
+        Check(back.Count == 1 && back[0].Pending == marker,
+            "cloudfile Pending marker survives TaskStore roundtrip");
+        Check(back.Count == 1 && back[0].ResolveUrl == "https://pan.xunlei.com/" &&
+              back[0].ResolveCookie == "sess=REFRESH_COOKIE" && back[0].Cleanup == "xunlei|folder|777",
+            "ResolveUrl/ResolveCookie/Cleanup survive TaskStore roundtrip");
+        Check(PanServices.Of("https://pan.xunlei.com/")?.Key == "xunlei" &&
+              PanServices.Of("https://www.alipan.com/")?.Key == "aliyun" &&
+              PanServices.Of("https://cloud.189.cn/")?.Key == "tianyi",
+            "PanServices.Of maps cloud service home urls for xunlei/aliyun/tianyi");
+        Check(PanServices.Of("https://pan.baidu.com/")?.Key == "baidu" &&
+              PanServices.Of("https://115.com/")?.Key == "115" &&
+              PanServices.Of("https://yun.139.com/")?.Key == "139",
+            "PanServices.Of maps cloud service home urls for baidu/115/139");
     }
 
     private static void StructuredLogAndRotation()

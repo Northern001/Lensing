@@ -51,6 +51,26 @@ public static class PanServices
         return text;
     }
 
+    /// <summary>内置「网盘文件」窗口任务的直链重取标记前缀：放在已持久化的 Pending 字段里，不改数据库结构、也不需要改解析器。</summary>
+    public const string CloudFilePendingPrefix = "cloudfile|";
+
+    public static string CloudFilePending(string service, string fileId) =>
+        CloudFilePendingPrefix + service + "|" + fileId;
+
+    public static bool TryParseCloudFilePending(string? pending, out string service, out string fileId)
+    {
+        service = "";
+        fileId = "";
+        if (string.IsNullOrEmpty(pending) || !pending.StartsWith(CloudFilePendingPrefix, StringComparison.Ordinal))
+            return false;
+        string rest = pending.Substring(CloudFilePendingPrefix.Length);
+        int bar = rest.IndexOf('|');
+        if (bar <= 0 || bar == rest.Length - 1) return false;
+        service = rest.Substring(0, bar);
+        fileId = rest.Substring(bar + 1);
+        return service.Length > 0 && fileId.Length > 0;
+    }
+
     public static PanService? Of(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;

@@ -47,6 +47,10 @@ async Task<string> PauseWhenAsync(DownloadOptions options, Func<DownloadProgress
 }
 
 byte[] hlsExpected = server.Segments.SelectMany(x => x).ToArray();
+CoreEnv.Config.Dir = Path.Combine(root, "default_dl");
+CoreEnv.Config.MaxConcurrent = 4;
+Directory.CreateDirectory(CoreEnv.Config.Dir);
+DownloadManager? apiManager = null;
 
 try
 {
@@ -151,8 +155,217 @@ try
             $"refetched {server.SegmentHits}/8");
     }
 
+    // ---- 正确性底线：中途换文件一致性、重试额度、限流降级参数与计时、压缩兜底 ----
+    {
+        var o = Options("/swap206/f.bin");
+        o.Threads = 2; o.ChunkKiB = 512; o.Retries = 2;
+        string expectedOut = Path.Combine(o.Dir, "f.bin");
+        var r = await engine.DownloadAsync(o, null, default);
+        Check("mid-download swap 206 new ETag rejected without merge",
+            !r.Ok && r.ExitCode == 2 && !File.Exists(expectedOut), $"exit={r.ExitCode} err={r.Error}");
+    }
+    {
+        var o = Options("/swap200/f.bin");
+        o.Threads = 2; o.ChunkKiB = 1024; o.Retries = 3;
+        var clock = Stopwatch.StartNew();
+        var r = await engine.DownloadAsync(o, null, default);
+        clock.Stop();
+        Check("mid-download If-Range 200 rejected fast with exit 2",
+            !r.Ok && r.ExitCode == 2 && clock.Elapsed.TotalSeconds < 8, $"exit={r.ExitCode} {clock.Elapsed.TotalSeconds:0.00}s err={r.Error}");
+    }
+    {
+        var o = Options("/always500/f.bin");
+        o.Threads = 1; o.ChunkKiB = 8192; o.Retries = 0;
+        server.Always500Hits = 0;
+        var r = await engine.DownloadAsync(o, null, default);
+        Check("retries=0 sends exactly 1 request per part on 500", !r.Ok && server.Always500Hits == 1, $"hits={server.Always500Hits}");
+    }
+    {
+        var o = Options("/always500/f.bin");
+        o.Threads = 1; o.ChunkKiB = 8192; o.Retries = 2;
+        server.Always500Hits = 0;
+        var r = await engine.DownloadAsync(o, null, default);
+        Check("retries=2 sends exactly 3 requests per part on 500", !r.Ok && server.Always500Hits == 3, $"hits={server.Always500Hits}");
+    }
+    {
+        var o = Options("/trickle/f.bin");
+        o.Threads = 1; o.ChunkKiB = 1024; o.Retries = 2;
+        server.TrickleHits = 0;
+        using var cts = new CancellationTokenSource(15000);
+        var r = await engine.DownloadAsync(o, null, cts.Token);
+        Check("tiny trickle progress does not reset retry budget forever",
+            !r.Ok && !r.Cancelled && server.TrickleHits == 3, $"hits={server.TrickleHits} cancelled={r.Cancelled}");
+    }
+    {
+        var busyMethod = typeof(DownloadEngine).GetMethod("IsConcurrencyRejected",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        bool Busy(Exception ex) => (bool)busyMethod.Invoke(null, new object[] { ex })!;
+        var busyType = typeof(DownloadEngine).GetNestedType("RetryAfterException",
+            System.Reflection.BindingFlags.NonPublic)!;
+        var http503 = (Exception)Activator.CreateInstance(busyType, new object?[] { "HTTP 503", null })!;
+        Check("IsConcurrencyRejected ignores DNS failure and connection refused",
+            !Busy(new HttpRequestException("dns failed", new SocketException((int)SocketError.HostNotFound))) &&
+            !Busy(new HttpRequestException("An error occurred while sending the request.",
+                new SocketException((int)SocketError.HostNotFound))) &&
+            !Busy(new HttpRequestException("refused", new SocketException((int)SocketError.ConnectionRefused))));
+        Check("IsConcurrencyRejected still matches 503 and premature close",
+            Busy(http503) && Busy(new IOException("连接提前结束")) &&
+            Busy(new HttpRequestException("An error occurred while sending the request.",
+                new IOException("The response ended prematurely. (ResponseEnded)"))));
+    }
+    {
+        var o = Options("/busy/f.bin");
+        o.Threads = 4; o.ChunkKiB = 64; o.Retries = 1;
+        string expectedHash = Convert.ToHexString(
+            SHA256.HashData(server.FileA.AsSpan(0, TestServer.BusySize))).ToLowerInvariant();
+        var clock = Stopwatch.StartNew();
+        var r = await engine.DownloadAsync(o, null, default);
+        clock.Stop();
+        Check("busy fallback halves to 2 and keeps caller options",
+            r.Ok && r.Sha256 == expectedHash && r.Note.Contains("retrying with 2 connections") &&
+            o.Threads == 4 && o.ThreadsMin == 0 && o.ThreadsMax == 0,
+            $"ok={r.Ok} threads={o.Threads} note={r.Note} err={r.Error}");
+        Check("busy fallback reports cumulative Seconds",
+            r.Seconds >= clock.Elapsed.TotalSeconds - 0.6,
+            $"Seconds={r.Seconds:0.00} wall={clock.Elapsed.TotalSeconds:0.00}");
+    }
+    {
+        string zdir = Path.Combine(root, "zip_single");
+        Directory.CreateDirectory(zdir);
+        string input = Path.Combine(zdir, "only_me.bin");
+        File.WriteAllBytes(input, Encoding.UTF8.GetBytes("payload-content-123"));
+        File.WriteAllText(Path.Combine(zdir, "decoy.txt"), "should-not-be-in-zip");
+        PostProcess.TryParse("archive", out var step, out _);
+
+        Environment.SetEnvironmentVariable("LENSING_NO_TAR", "1");
+        try { PostProcess.Run(new List<PostProcess.Step> { step }, input, true); }
+        finally { Environment.SetEnvironmentVariable("LENSING_NO_TAR", null); }
+
+        string zipPath = input + ".zip";
+        string[] names = Array.Empty<string>();
+        bool contentOk = false;
+        if (File.Exists(zipPath))
+        {
+            using var za = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            names = za.Entries.Select(e => e.FullName).ToArray();
+            if (za.Entries.Count == 1)
+            {
+                using var sr = new StreamReader(za.Entries[0].Open(), Encoding.UTF8);
+                contentOk = sr.ReadToEnd() == "payload-content-123";
+            }
+        }
+        Check("zip fallback packs only the input file, not its folder",
+            names.Length == 1 && names[0] == "only_me.bin" && contentOk, string.Join(",", names));
+
+        PostProcess.Run(new List<PostProcess.Step> { step }, input, true);
+        string[] namesTar = Array.Empty<string>();
+        using (var za = System.IO.Compression.ZipFile.OpenRead(zipPath))
+            namesTar = za.Entries.Select(e => e.FullName).ToArray();
+        Check("zip default path packs only the input file", namesTar.Length == 1 && namesTar[0] == "only_me.bin",
+            string.Join(",", namesTar));
+    }
+
+    // ---- 真实 DownloadManager：cloudfile 403 重取直链、ClearFinished 云盘副本清理 ----
+    Resolver.ResetHooks();
+    {
+        int cloudCalls = 0;
+        string seenSvc = "", seenId = "", seenCookie = "";
+        Resolver.CloudDirectHook = (cmd, service, id, name, size, cookie, ct) =>
+        {
+            Interlocked.Increment(ref cloudCalls);
+            seenSvc = service; seenId = id; seenCookie = cookie;
+            var rr = new ResolveResult { Handled = true };
+            rr.Files.Add(new ResolvedFile
+            {
+                Url = server.Url + "/cloudfile_dl/data.bin?fresh=1",
+                FileName = "data.bin",
+                UserAgent = "UA-test"
+            });
+            return Task.FromResult(rr);
+        };
+        string ddir = Path.Combine(root, "dm_cloud");
+        Directory.CreateDirectory(ddir);
+        var mgr = new DownloadManager(persist: false);
+        try
+        {
+            var task = mgr.Add(new TaskRequest
+            {
+                Url = server.Url + "/cloudfile_dl/data.bin",
+                Dir = ddir,
+                Name = "data.bin",
+                Threads = 2,
+                ExplicitName = true,
+                Start = true,
+                ResolveUrl = "https://pan.xunlei.com/",
+                ResolveCookie = "sess=fake",
+                Pending = "cloudfile|xunlei|fid-42"
+            });
+            var deadline = DateTime.UtcNow.AddSeconds(25);
+            while (DateTime.UtcNow < deadline && task.State != TaskState.Done &&
+                   task.State != TaskState.Error && task.State != TaskState.Cancelled)
+                await Task.Delay(100);
+            string outPath = string.IsNullOrWhiteSpace(task.OutputPath)
+                ? Path.Combine(ddir, "data.bin") : task.OutputPath;
+            string hash = File.Exists(outPath)
+                ? Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(outPath))).ToLowerInvariant() : "";
+            Check("DownloadManager cloudfile 403 refresh downloads expected content",
+                task.State == TaskState.Done && hash == Sha(server.FileA), $"state={task.State} msg={task.Message}");
+            Check("DownloadManager cloudfile refresh calls cloud_direct with service/id/cookie",
+                cloudCalls == 1 && seenSvc == "xunlei" && seenId == "fid-42" && seenCookie == "sess=fake",
+                $"calls={cloudCalls} svc={seenSvc} id={seenId}");
+            mgr.Shutdown();
+        }
+        finally
+        {
+            mgr.Shutdown();
+        }
+    }
+    {
+        var cleaned = new List<string>();
+        Resolver.CleanupHook = (cmd, cleanup, cookie) =>
+        {
+            lock (cleaned) cleaned.Add(cleanup);
+            return Task.FromResult(new ResolveResult { Handled = true });
+        };
+        var mgr = new DownloadManager(persist: false);
+        try
+        {
+            var task = mgr.Add(new TaskRequest
+            {
+                Url = server.Url + "/a/f.bin",
+                Dir = Path.Combine(root, "dm_clear"),
+                Name = "clear_me.bin",
+                Start = false,
+                ResolveUrl = "https://pan.xunlei.com/",
+                ResolveCookie = "sess=fake",
+                Cleanup = "xunlei|folder|777"
+            });
+            mgr.Cancel(task);
+            bool wasCancelled = task.State == TaskState.Cancelled;
+            mgr.ClearFinished();
+            bool removed = !mgr.Snapshot().Any(t => t.Id == task.Id);
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                lock (cleaned) { if (cleaned.Contains("xunlei|folder|777")) break; }
+                await Task.Delay(50);
+            }
+            bool cleanedCloud = false;
+            lock (cleaned) cleanedCloud = cleaned.Contains("xunlei|folder|777");
+            Check("ClearFinished removes Cancelled task", wasCancelled && removed);
+            Check("ClearFinished schedules cloud copy cleanup for Cancelled task", cleanedCloud);
+            mgr.Shutdown();
+        }
+        finally
+        {
+            mgr.Shutdown();
+        }
+    }
+    Resolver.ResetHooks();
+
     // ---- 本地 API 的调用方校验 ----
-    using var api = new ApiServer(new DownloadManager());
+    apiManager = new DownloadManager(persist: false);
+    using var api = new ApiServer(apiManager);
     if (!api.Start(ApiPort, "")) throw new InvalidOperationException("API: " + api.LastError);
 
     async Task CheckApi(string name, bool allowed, params string[] headers)
@@ -184,6 +397,7 @@ try
 }
 finally
 {
+    try { apiManager?.Shutdown(); } catch { }
     try { Directory.Delete(root, true); } catch { }
 }
 

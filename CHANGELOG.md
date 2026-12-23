@@ -2,6 +2,27 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.6] - 2026-12-23
+
+**正确性底线修复：杜绝下载中途换文件拼出坏文件，`--force` 真正重下，无强校验器改为抽样比对续传，收紧重试与并发降级边界，补齐内置网盘文件窗口的直链过期重取与云盘副本清理。**
+
+### Fixed
+
+- **下载中途远端换同尺寸文件不再拼出混合坏文件（`Engine.cs`）**：此前只有续传分片（`have > 0`）带 `If-Range` 且只认强 ETag，`206` 响应从不核对响应 ETag——远端中途换成同尺寸新文件时，新分片照拿新字节并合并报成功。现在所有主源分片请求（含 `have == 0` 新分片）都带 `If-Range`（强 ETag 优先，否则 Last-Modified 日期）；主源响应带强 ETag 且与探测不一致、或主源带 `If-Range` 的分片请求收到整文件 `200`（非伪装分段）时立即中止整轮，以退出码 2 报错并提示用 `--force` 重下，**绝不进入合并**。镜像源仍不带 `If-Range`、不比对主源 ETag（镜像内容在预检阶段已按大小与抽样哈希校验）。
+- **`--force`（`-f`）真正丢弃旧分片从零重下**：HTTP `compatible` 加入 `!o.Force`，HLS 缓存 `resume` 同样加入 `!o.Force`，DASH `.lensing-dash` sidecar 在 `-f` 下清空重建（同时补上 `index.txt` 存在性判断，目录在但索引缺失时不再抛 `FileNotFoundException`）。此前 `-f` 在 ETag 不变时会照样打印 `Resume:` 接着旧分片下。
+- **无强校验器续传改为抽样字节比对（不再直接清零）**：无匹配的强 ETag 且无匹配的 Last-Modified（包括只有弱 ETag `W/...`、或完全不带校验头）时，不再直接把已下分片删掉重下；改为从非空分片均匀抽取最多 8 个区间（每段最多 64 KiB）与主站当前字节做 SHA-256 比对，全部一致才复用并正常 `Resume:`，不一致或取样失败才清空重下；`-f` 不做抽样复用。同地址 Last-Modified/强 ETag 明确变化仍在续传前拒绝（退出码 2）。
+- **重试次数与边界修正**：修正退出条件多算一次（此前 `--retries 0` 无镜像实际发 2 次请求、`--retries 2` 发 4 次）；现在无实质进展且不计镜像 failover 预算时 `--retries N` 严格为首发 1 次 + 重试 N 次（共 N+1 次请求）。「有进展就清零重试计数」改为只有**实质进展**（本次新写入 ≥64 KiB，或 ≥ 本次剩余区间的 1/4，或已把分片下完）才重置，服务器每次只发几字节就断开的滴流连接不再能无限重试挂住任务；429/503 的 `Retry-After` 优先于进展快速重试；416 与本地磁盘写入失败（磁盘满/权限等）不再当网络错误退避重试，直接快速失败。
+- **并发降级误伤与参数/耗时污染修正**：`IsConcurrencyRejected` 不再把所有 `SocketException`、所有非 Fatal `HttpRequestException`（含 DNS 失败、端口拒连）和宽泛的「响应」字样判成限并发；现在只对 429/503（`RetryAfterException`）、连接重置/中止（`ConnectionReset`/`ConnectionAborted`）与明确的连接提前结束文案判为可尝试降并发。`ServerBusyException` 降级递归前临时改线程数、完成后在 `finally` 恢复调用方的 `Threads/ThreadsMin/ThreadsMax`；`Seconds` 用外层 `Stopwatch` 累计全部轮次耗时（此前只算最后一轮，导致最终平均速度虚高）。
+- **内置「网盘文件」窗口发起的下载支持 403 自动重取直链（`CloudFilesWindow.xaml.cs`、`DownloadManager.cs`、`PanServices.cs`）**：此前从该窗口点下载建任务时漏传刷新所需字段，直链过期 403 只能失败。现在建任务写入 `ResolveUrl`（对应网盘服务主页，供 `PanServices.Of` 识别服务商与读取已存 Cookie）、`ResolveCookie`、以及持久化在既有 `Pending` 字段中的 `cloudfile|<service>|<fileId>` 标记（不改数据库 schema、不需要改仓库外的解析器脚本）；403 重解析遇到该标记时调用 `Resolver.CloudDirectAsync` 按原服务与文件 ID 重取直链（不重新转存），非空 `AudioUrl` 才覆盖旧值防呆。附注更正：核对私有解析器 `resolve.py` 后确认 `cloud_direct` 直接读取用户云盘已有文件、本身**不创建临时转存副本**（`Cleanup` 为空），因此这类任务原本不存在「临时转存副本残留」问题，体检报告中那一条推测以此更正为准；真正缺的是 403 直链自动重取，本版已补齐。
+- **「清除已完成」补做云盘临时副本清理（`DownloadManager.cs`）**：`ClearFinished` 移除 `Cancelled`（以及 `Cleanup` 尚未清掉的 `Done`）任务前补调 `ScheduleCleanup`，避免取消过的网盘分享任务在清除列表后把临时转存副本留在网盘里。
+- **压缩后处理兜底只打包输入文件本身（`PostProcess.cs`）**：`MakeZip` 在 `tar.exe` 不可用/失败或设置 `LENSING_NO_TAR=1` 时，不再调用 `ZipFile.CreateFromDirectory` 把整个下载目录压进 zip，改用 `ZipFile.Open` + `CreateEntryFromFile` 只写输入文件这一个条目，并在失败时删除半截 zip。
+
+### Tests
+
+- `tests/run_tests.py` **69 → 73**：`test_resume_validator` 扩展为「有校验器拒绝变更 + 无校验器对一致内容抽样复用且不重拉旧字节 + 对同尺寸新内容抽样拒绝拼接 + 弱 ETag 抽样续传」；新增 4 例：`--force` 在 ETag 不变时丢弃残留（HTTP 不出现 `Resume:`、HLS 重拉全部切片）、下载中途换同尺寸新 ETag 文件（`206` 带新 ETag）退出码 2 且不产成品、`--retries 0/2` 精确请求次数（1 / 3 次）、`LENSING_NO_TAR=1` 强制走压缩兜底时 zip 只含输入文件不含目录里的干扰文件。
+- `tests/engine` **22 → 37**：编译真实 `DownloadManager.cs` / `Categories.cs` / `PanServices.cs` 替换对应测试桩，新增 15 项检查覆盖中途换文件（206 新 ETag 与 If-Range 200）拒绝合并、`--retries` 精确次数、滴流进展不无限重置重试、`IsConcurrencyRejected` 对 DNS/拒连不误判、限并发 503 降级恢复 `o.Threads` 且 `Seconds` 累计、zip 兜底与默认路径只含输入文件、真实 `DownloadManager` 的 cloudfile 403 `cloud_direct` 重取与 `ClearFinished` 清理取消任务云盘副本。
+- `tests/state` **137 → 141**：`PanServices.cs` 纳入编译，新增 4 项检查（`cloudfile|` 标记、`ResolveUrl`、`ResolveCookie`、`Cleanup` 经 `TaskStore` 持久化往返一致；六家网盘服务主页 URL 被 `PanServices.Of` 正确识别）。
+
 ## [1.8.5] - 2026-12-22
 
 **补丁：下载中的百分比不再四舍五入成 100%。**

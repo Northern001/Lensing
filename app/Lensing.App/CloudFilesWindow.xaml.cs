@@ -628,6 +628,9 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
                     var file = resolved.Files[0];
                     string name = DownloadEngine.CleanFileName(
                         file.FileName.Length > 0 ? file.FileName : row.Name);
+                    var svc = PanServices.All.FirstOrDefault(p => p.Key == _service);
+                    string serviceHome = svc != null && svc.Hosts.Length > 0
+                        ? "https://" + svc.Hosts[0] + "/" : "";
                     App.Manager.Add(new TaskRequest
                     {
                         Url = file.Url,
@@ -637,8 +640,15 @@ public partial class CloudFilesWindow : Wpf.Ui.Controls.FluentWindow
                         UserAgent = file.UserAgent,
                         Referer = file.Referer,
                         Cookie = file.Cookie,
+                        AudioUrl = file.AudioUrl,
                         ExplicitName = true,
-                        Start = true
+                        Start = true,
+                        // 直链 403 过期时由 DownloadManager 用 Pending 里的 service + 文件 ID 调 CloudDirectAsync 重取直链。
+                        // cloud_direct 直接读取用户自己云盘里的文件，不产生临时转存副本，Cleanup 保持解析器返回值（通常为空）。
+                        ResolveUrl = serviceHome,
+                        ResolveCookie = cookie,
+                        Pending = PanServices.CloudFilePending(_service, row.Id),
+                        Cleanup = file.Cleanup
                     });
                     ok++;
                 }

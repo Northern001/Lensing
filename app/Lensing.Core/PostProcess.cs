@@ -228,7 +228,8 @@ public static class PostProcess
             if (File.Exists(sysTar)) tar = sysTar;
         }
         catch { }
-        if (tar != null)
+        // LENSING_NO_TAR=1 可跳过外部 tar 直接使用内置 .NET 压缩（也用于测试覆盖兜底分支）。
+        if (tar != null && Environment.GetEnvironmentVariable("LENSING_NO_TAR") != "1")
         {
             string dir = Path.GetDirectoryName(Path.GetFullPath(input)) ?? "";
             string name = Path.GetFileName(input);
@@ -237,16 +238,19 @@ public static class PostProcess
             if (started && code == 0 && File.Exists(zip) && new FileInfo(zip).Length > 0) return true;
             err = started ? ("tar exit " + code) : e;
         }
-        // Fallback: System.IO.Compression
+        // Fallback: System.IO.Compression — 只压输入文件这一个条目，绝不把同目录其它文件打进 zip。
+        string zipFull = Path.GetFullPath(zip);
         try
         {
-            ZipFile.CreateFromDirectory(Path.GetDirectoryName(Path.GetFullPath(input)) ?? ".",
-                Path.GetFullPath(zip), CompressionLevel.Optimal, false);
-            if (File.Exists(zip) && new FileInfo(zip).Length > 0) return true;
+            using (var archive = ZipFile.Open(zipFull, ZipArchiveMode.Create))
+                archive.CreateEntryFromFile(Path.GetFullPath(input), Path.GetFileName(input),
+                    CompressionLevel.Optimal);
+            if (File.Exists(zipFull) && new FileInfo(zipFull).Length > 0) return true;
         }
         catch (Exception ex)
         {
             err = ex.Message;
+            try { if (File.Exists(zipFull)) File.Delete(zipFull); } catch { }
         }
         return false;
     }

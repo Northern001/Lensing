@@ -119,6 +119,18 @@ public sealed partial class DownloadEngine
         public RetryAfterException(string message, TimeSpan? retryAfter) : base(message) { RetryAfter = retryAfter; }
     }
 
+    /// <summary>下载过程中远端文件发生变化（ETag 不符或 If-Range 被拒）：立即整轮中止，绝不把新旧字节拼在一起。</summary>
+    private sealed class RemoteChangedException : IOException
+    {
+        public RemoteChangedException(string message) : base(message) { }
+    }
+
+    /// <summary>本地磁盘写入失败：不是网络抖动，重试连接没有意义，直接失败。</summary>
+    private sealed class DiskWriteException : IOException
+    {
+        public DiskWriteException(string message, Exception inner) : base(message, inner) { }
+    }
+
     private static TimeSpan? ParseRetryAfter(HttpResponseMessage resp)
     {
         var ra = resp.Headers.RetryAfter;
@@ -553,10 +565,21 @@ public sealed partial class DownloadEngine
                 string note = "Server refused concurrent connections (" + Shorten(ex.Reason, 80) +
                               "); retrying with " + next + " connection" + (next == 1 ? "" : "s");
                 Note(o, note);
+                // 临时改线程数做递归重试后恢复原选项（不污染调用方的 Threads/ThreadsMin/ThreadsMax），
+                // 且 Seconds 用外层 stopwatch 的累计时长，避免只统计最后一轮导致平均速度虚高。
+                int savedThreads = o.Threads, savedMin = o.ThreadsMin, savedMax = o.ThreadsMax;
                 o.Threads = next;
                 o.ThreadsMin = 0;
                 o.ThreadsMax = 0;
-                try { await Task.Delay(300, ct); }
+                try
+                {
+                    await Task.Delay(300, ct);
+                    var retried = await DownloadAsync(o, progress, ct);
+                    retried.Seconds = sw.Elapsed.TotalSeconds;
+                    if (retried.Ok)
+                        retried.Note = string.IsNullOrWhiteSpace(retried.Note) ? note : note + "; " + retried.Note;
+                    return retried;
+                }
                 catch (OperationCanceledException)
                 {
                     return new DownloadResult
@@ -565,12 +588,18 @@ public sealed partial class DownloadEngine
                         Seconds = sw.Elapsed.TotalSeconds
                     };
                 }
-                var retried = await DownloadAsync(o, progress, ct);
-                if (retried.Ok)
-                    retried.Note = string.IsNullOrWhiteSpace(retried.Note) ? note : note + "; " + retried.Note;
-                return retried;
+                finally
+                {
+                    o.Threads = savedThreads;
+                    o.ThreadsMin = savedMin;
+                    o.ThreadsMax = savedMax;
+                }
             }
             return Fail(ex.Message, sw.Elapsed.TotalSeconds, 5);
+        }
+        catch (RemoteChangedException ex)
+        {
+            return Fail(ex.Message, sw.Elapsed.TotalSeconds, 2);
         }
         catch (Exception ex)
         {
@@ -694,20 +723,26 @@ public sealed partial class DownloadEngine
     /// <summary>失败是否可能由“服务器限制并发连接/限流/主动断开”引起（可尝试减少连接数重试）。</summary>
     private static bool IsConcurrencyRejected(Exception ex)
     {
+        string[] hints =
+        {
+            "response ended prematurely", "transport connection", "forcibly closed",
+            "connection reset", "unexpected eof", "连接提前结束", "连接被重置", "远程主机强迫关闭"
+        };
         for (Exception? e = ex; e != null; e = e.InnerException)
         {
+            if (e is DiskWriteException or FatalHttpException or RemoteChangedException or ServerBusyException)
+                continue;
             if (e is RetryAfterException) return true;
-            if (e is System.Net.Sockets.SocketException) return true;
-            if (e is HttpRequestException && e is not FatalHttpException) return true;
-        }
-        if (ex is IOException && ex is not FatalHttpException && ex is not ServerBusyException)
-        {
-            string m = ex.Message ?? "";
-            foreach (string hint in new[]
-                     {
-                         "response ended prematurely", "transport connection", "forcibly closed",
-                         "connection reset", "unexpected eof", "连接提前结束", "响应"
-                     })
+            // 只把“对端主动重置/中止连接或响应提前结束”算作可能的并发拒绝；
+            // DNS 失败、端口拒连、网络不可达等普通网络故障不触发降并发。断流时详细原因常在内层 HttpIOException 上，所以逐层匹配。
+            if (e is System.Net.Sockets.SocketException se &&
+                (se.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionReset ||
+                 se.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionAborted))
+                return true;
+            string m = e.Message ?? "";
+            if (m.Contains(" 503", StringComparison.Ordinal) || m.Contains(" 429", StringComparison.Ordinal))
+                return true;
+            foreach (string hint in hints)
             {
                 if (m.Contains(hint, StringComparison.OrdinalIgnoreCase)) return true;
             }
@@ -1015,6 +1050,79 @@ public sealed partial class DownloadEngine
     }
 
     /// <summary>
+    /// 无匹配强校验器时的安全续传兜底：从已下非空分片的已下前缀里最多抽 8 个区间（每段最多 64 KiB），
+    /// 与主站当前字节逐一做 SHA-256 比对。全部一致且本地确有已下字节才复用；任何取样失败都视为不可复用。
+    /// </summary>
+    private static async Task<bool> VerifyPartialBySamplingAsync(HttpClient client, DownloadOptions o,
+        DlState state, string stateDir, CancellationToken ct)
+    {
+        var candidates = new List<(PartState Part, long Length)>();
+        long totalLocal = 0;
+        foreach (var p in state.Parts)
+        {
+            string path = Path.Combine(stateDir, p.File);
+            long len = File.Exists(path) ? new FileInfo(path).Length : 0;
+            long valid = Math.Min(len, p.Length);
+            if (valid > 0)
+            {
+                candidates.Add((p, valid));
+                totalLocal += valid;
+            }
+        }
+        if (totalLocal == 0 || candidates.Count == 0) return false;
+
+        int sampleCount = Math.Min(8, candidates.Count);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(30));
+        for (int i = 0; i < sampleCount; i++)
+        {
+            // 均匀覆盖首尾与中间分片，不只验第一片，降低坏分片漏检概率。
+            int idx = sampleCount == 1 ? 0 : (int)Math.Round(i * (candidates.Count - 1) / (double)(sampleCount - 1));
+            var (part, valid) = candidates[idx];
+            long sampleLen = Math.Min(64 * 1024, valid);
+            long localOffset = Math.Max(0, (valid - sampleLen) / 2);
+            long remoteFrom = part.Start + localOffset;
+            long remoteTo = remoteFrom + sampleLen - 1;
+
+            string? remoteHash = await FetchRangeHashAsync(client, o, o.Url, remoteFrom, remoteTo,
+                budget.Token, credentials: true);
+            if (remoteHash == null) return false;
+
+            string localHash;
+            try
+            {
+                string path = Path.Combine(stateDir, part.File);
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
+                    64 * 1024, FileOptions.SequentialScan);
+                fs.Seek(localOffset, SeekOrigin.Begin);
+                using var sha = SHA256.Create();
+                byte[] buffer = new byte[sampleLen];
+                int read = 0;
+                while (read < buffer.Length)
+                {
+                    int n = await fs.ReadAsync(buffer.AsMemory(read, buffer.Length - read), budget.Token);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                if (read != buffer.Length) return false;
+                sha.TransformBlock(buffer, 0, read, null, 0);
+                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                localHash = sha.Hash != null ? Convert.ToHexString(sha.Hash).ToLowerInvariant() : "";
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                return false;
+            }
+            if (!string.Equals(localHash, remoteHash, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
     /// 镜像预检：必须支持 Range、文件大小与主链接一致，并且内容确实相同
     /// （强 ETag 一致，或头/中/尾抽样字节的哈希与主链接一致），否则跳过并在 Notes 里说明。
     /// 只比大小会把同尺寸的另一个文件当镜像，拼出坏成品。
@@ -1119,7 +1227,7 @@ public sealed partial class DownloadEngine
             // 直链刷新后地址会变：只有强 ETag 相等（且非弱 ETag）或 Last-Modified 相等时才算同一个文件。
             sameFile = strongETagSame || (!strongETagBoth && lastModifiedSame);
         }
-        bool compatible = sameFile && state!.Mode == "range" && state.Total == probe.Size &&
+        bool compatible = !o.Force && sameFile && state!.Mode == "range" && state.Total == probe.Size &&
                           state.Parts.Count > 0;
 
         // 同一个地址的校验值变了（强 ETag 或 Last-Modified）且没有 --force：拒绝续传，否则会拼出坏文件。
@@ -1135,6 +1243,23 @@ public sealed partial class DownloadEngine
             };
         }
 
+        // 无匹配的强 ETag / Last-Modified（例如只有弱 ETag、或完全无校验头）时不直接清空已下分片：
+        // 先抽样与服务器当前字节比对，一致才续用，不一致再清空重下。-f 强制重下不走抽样复用。
+        if (!compatible && !o.Force && state != null && state.Mode == "range" &&
+            state.Total == probe.Size && state.Parts.Count > 0)
+        {
+            if (await VerifyPartialBySamplingAsync(client, o, state, stateDir, ct))
+            {
+                compatible = true;
+                state.Url = o.Url;
+                state.FinalUrl = probe.FinalUrl;
+                state.ETag = probe.ETag;
+                state.LastModified = probe.LastModified;
+                SaveState(stateDir, state);
+                Note(o, "Note: partial data verified by byte sampling; reusing partial files");
+            }
+        }
+
         long total = probe.Size;
         int threads = Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads);
         int threadsMax = o.ThreadsMax > 0
@@ -1148,7 +1273,9 @@ public sealed partial class DownloadEngine
 
         if (!compatible)
         {
-            if (state != null && state.Url == o.Url && state.Total == probe.Size && !o.Force)
+            if (o.Force && state != null)
+                Note(o, "Note: --force specified, discarding existing partial data");
+            else if (state != null && state.Url == o.Url && state.Total == probe.Size && !o.Force)
                 Note(o, "Note: existing partial data not reused (no matching ETag/Last-Modified validator)");
             if (Directory.Exists(stateDir))
                 Directory.Delete(stateDir, true);
@@ -1343,6 +1470,8 @@ public sealed partial class DownloadEngine
         ct.ThrowIfCancellationRequested();
         if (failure != null)
         {
+            if (failure is RemoteChangedException rce)
+                return Fail(rce.Message, sw.Elapsed.TotalSeconds, 2);
             if (failure is ServerBusyException busy) busy.ActiveWorkers = Math.Max(1, started);
             throw failure;
         }
@@ -1447,7 +1576,9 @@ public sealed partial class DownloadEngine
         Counter counter, RateLimiter limiter, ProgressPump pump, int partIndex, SourceStats stats)
     {
         string path = Path.Combine(stateDir, part.File);
-        int attempt = 0;
+        int failedAttempts = 0;
+        int rotation = 0;
+        int maxRetries = Math.Max(0, o.Retries) + Math.Max(0, o.Mirrors.Count);
 
         while (true)
         {
@@ -1462,7 +1593,7 @@ public sealed partial class DownloadEngine
             if (have >= part.Length) return;
             long before = have;
 
-            int src = (partIndex + attempt) % stats.Count;
+            int src = (partIndex + rotation) % stats.Count;
             string currentUrl = stats.Url(src);
             bool primarySource = currentUrl == o.Url;
             stats.Request(src);
@@ -1473,12 +1604,24 @@ public sealed partial class DownloadEngine
                 // 只有主链接才带 Cookie / Authorization / URL 里的账号密码；镜像站一律匿名请求。
                 ApplyHeaders(req, o, primarySource);
                 req.Headers.Range = new RangeHeaderValue(part.Start + have, part.End);
-                // ETag 来自主链接，镜像站的 ETag 通常不同，带上 If-Range 会让续传必然失败；
-                // 弱 ETag（W/…）不能用于 If-Range（RFC 9110），也只有强 ETag 能证明字节未变。
-                if (have > 0 && primarySource && IsStrongETag(probe.ETag))
+                // 所有主源分片请求（包括 have==0 的新分片）都带 If-Range：远端换过文件时服务器回 200 全文而不是 206。
+                // 弱 ETag（W/…）不能用于 If-Range（RFC 9110）；没有强 ETag 时用 Last-Modified 日期做校验。
+                // 镜像站 ETag 通常与主站不同，镜像请求不带 If-Range。
+                bool sentIfRange = false;
+                if (primarySource)
                 {
-                    try { req.Headers.IfRange = new RangeConditionHeaderValue(probe.ETag); }
-                    catch { }
+                    if (IsStrongETag(probe.ETag))
+                    {
+                        try { req.Headers.IfRange = new RangeConditionHeaderValue(probe.ETag); sentIfRange = true; }
+                        catch { }
+                    }
+                    else if (probe.LastModified.Length > 0 &&
+                             DateTimeOffset.TryParse(probe.LastModified, CultureInfo.InvariantCulture,
+                                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var ifRangeDate))
+                    {
+                        try { req.Headers.IfRange = new RangeConditionHeaderValue(ifRangeDate); sentIfRange = true; }
+                        catch { }
+                    }
                 }
 
                 // 等响应头 / 读响应体都受同一个空闲超时看门狗保护：连接卡住不会无限等下去。
@@ -1489,7 +1632,8 @@ public sealed partial class DownloadEngine
                 if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
                 {
                     if (have >= part.Length) return;
-                    throw new IOException("服务器返回 416");
+                    // 416 说明请求的偏移超出当前远端文件大小，原地退避重试不会让它变有效。
+                    throw new FatalHttpException("HTTP 416 请求的分段范围超出文件大小");
                 }
                 int status = (int)resp.StatusCode;
                 if (status == 429 || status == 503)
@@ -1499,13 +1643,28 @@ public sealed partial class DownloadEngine
                 resp.EnsureSuccessStatusCode();
                 var served = resp.Content.Headers.ContentRange;
 
+                // 主源响应若带强 ETag，必须与探测时的强 ETag 一致；否则说明远端文件在下载中途被换过。
+                if (primarySource && IsStrongETag(probe.ETag))
+                {
+                    string respETag = resp.Headers.ETag?.ToString() ?? "";
+                    if (IsStrongETag(respETag) && !string.Equals(respETag, probe.ETag, StringComparison.Ordinal))
+                        throw new RemoteChangedException(
+                            "remote file changed during download (ETag mismatch); partial data was not merged, use --force to restart");
+                }
+
                 // 有的站点（如 ModelScope）对 Range 请求回 200 + Content-Range + 精确的分段长度；范围完全吻合时按分段处理。
                 bool disguisedPartial = resp.StatusCode == HttpStatusCode.OK && served != null &&
                     served.From is long rf && served.To is long rt && served.Length is long rl &&
                     rl == probe.Size && rf == part.Start + have && rt == part.End &&
                     resp.Content.Headers.ContentLength == part.Length - have;
                 if (resp.StatusCode == HttpStatusCode.OK && part.Length < probe.Size && !disguisedPartial)
+                {
+                    // 主源带了 If-Range 却收到整文件 200：按 HTTP 语义代表校验器不匹配（远端已换文件），立即整轮中止。
+                    if (primarySource && sentIfRange)
+                        throw new RemoteChangedException(
+                            "remote file changed during download (If-Range returned 200 instead of 206); partial data was not merged, use --force to restart");
                     throw new IOException("服务器忽略了分段 Range 请求");
+                }
 
                 if (resp.StatusCode == HttpStatusCode.OK && have > 0 && !disguisedPartial)
                 {
@@ -1534,7 +1693,12 @@ public sealed partial class DownloadEngine
                             t => stream.ReadAsync(buffer.AsMemory(0, want), t), "读取超时");
                         if (n <= 0) break;
                         await limiter.WaitAsync(n, ct);
-                        await fs.WriteAsync(buffer.AsMemory(0, n), ct);
+                        try { await fs.WriteAsync(buffer.AsMemory(0, n), ct); }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                        catch (Exception wex)
+                        {
+                            throw new DiskWriteException("写入分片文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
+                        }
                         counter.Add(n);
                         remaining -= n;
                     }
@@ -1543,7 +1707,12 @@ public sealed partial class DownloadEngine
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
-                await fs.FlushAsync(ct);
+                try { await fs.FlushAsync(ct); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception wex)
+                {
+                    throw new DiskWriteException("写入分片文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
+                }
                 if (remaining <= 0)
                 {
                     stats.ChunkDone(src);
@@ -1556,38 +1725,45 @@ public sealed partial class DownloadEngine
             {
                 throw;
             }
+            catch (RemoteChangedException)
+            {
+                throw;
+            }
+            catch (DiskWriteException ex)
+            {
+                throw new IOException("分段下载失败（" + ex.Message + "）", ex);
+            }
             catch (FatalHttpException ex)
             {
-                // 404 之类的 4xx 重试也没用：立刻失败并说明原因。
+                // 404 / 416 之类的错误重试也没用：立刻失败并说明原因。
                 throw new IOException("分段下载失败（" + ex.Message + "）", ex);
             }
             catch (Exception ex)
             {
                 // 保留已经写进分片的半截数据：下一次从断点继续，而不是从分片起点清空重来。
-                // 本次尝试有进展就把重试计数归零（服务器每隔一段主动断开也能一段段下完）；
-                // 完全没进展才消耗重试额度；429/503 按 Retry-After 等待；超过上限才报错。
+                // 只有实质进展（本次新写入 >= 64 KiB，或 >= 本次剩余区间的 1/4，或已下完该分片）才重置重试额度；
+                // 每次只发几字节就断开的滴流连接会正常消耗重试次数直至失败，不会无限挂住。
                 long now = File.Exists(path) ? new FileInfo(path).Length : 0;
-                bool progressed = now > before;
-                if (progressed)
-                {
-                    attempt = 0;
-                }
-                else
-                {
-                    attempt++;
-                }
-                if (attempt > o.Retries + o.Mirrors.Count + 1)
+                long gained = now - before;
+                long remainingBefore = Math.Max(1, part.Length - before);
+                bool meaningfulProgress = gained > 0 &&
+                    (gained >= 64 * 1024 || gained * 4 >= remainingBefore || now >= part.Length);
+                if (meaningfulProgress) failedAttempts = 0;
+                else failedAttempts++;
+                rotation++;
+
+                if (failedAttempts > maxRetries)
                 {
                     string detail = DescribeRequestError(ex);
-                    if (IsConcurrencyRejected(ex))
+                    if (ex is not DiskWriteException && IsConcurrencyRejected(ex))
                         throw new ServerBusyException("分段下载失败（" + detail + "）", ex, (ex.Message ?? "").Trim());
                     throw new IOException("分段下载失败（" + detail + "）", ex);
                 }
                 TimeSpan? retryAfter = (ex as RetryAfterException)?.RetryAfter;
                 int delayMs;
-                if (progressed) delayMs = 100;
-                else if (retryAfter.HasValue) delayMs = (int)Math.Clamp(retryAfter.Value.TotalMilliseconds, 50, 120_000);
-                else delayMs = Math.Min(8000, 400 * Math.Max(1, attempt));
+                if (retryAfter.HasValue) delayMs = (int)Math.Clamp(retryAfter.Value.TotalMilliseconds, 50, 120_000);
+                else if (meaningfulProgress) delayMs = 100;
+                else delayMs = Math.Min(8000, 400 * Math.Max(1, failedAttempts));
                 await Task.Delay(delayMs, ct);
             }
         }

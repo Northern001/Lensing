@@ -3,19 +3,23 @@ using System.Text;
 
 namespace Lensing.App;
 
-/// <summary>本地测试服务器：Range、限速、空响应、ETag 与 HLS 播放列表。</summary>
+/// <summary>本地测试服务器：Range、限速、空响应、ETag、中途换文件/限流/403 故障注入与 HLS 播放列表。</summary>
 internal sealed class TestServer
 {
     public readonly byte[] FileA = Blob(3_000_000, 1);
     public readonly byte[] FileB = Blob(3_000_000, 2);
     public readonly byte[] Video = Blob(400_000, 3);
     public readonly byte[][] Segments = Enumerable.Range(0, 8).Select(i => Blob(120_000, 20 + i)).ToArray();
+    public const int BusySize = 512 * 1024;
 
     public volatile bool Slow;
     public int EmptyHits;
     public int SegmentHits;
+    public int Always500Hits;
+    public int TrickleHits;
     public string Url { get; }
 
+    private int _busyInflight;
     private readonly HttpListener _listener = new();
 
     public TestServer(int port)
@@ -41,6 +45,173 @@ internal sealed class TestServer
         return data;
     }
 
+    private static void WriteRange(HttpListenerResponse response, byte[] data, int start, int end, string etag = "")
+    {
+        response.StatusCode = 206;
+        response.Headers["Content-Range"] = $"bytes {start}-{end}/{data.Length}";
+        response.ContentLength64 = end - start + 1;
+        if (etag.Length > 0) response.Headers["ETag"] = etag;
+        response.OutputStream.Write(data, start, end - start + 1);
+        response.Close();
+    }
+
+    private static void WriteFull(HttpListenerResponse response, byte[] data, string etag = "")
+    {
+        response.StatusCode = 200;
+        response.ContentLength64 = data.Length;
+        if (etag.Length > 0) response.Headers["ETag"] = etag;
+        response.OutputStream.Write(data, 0, data.Length);
+        response.Close();
+    }
+
+    private async Task<bool> TrySpecialAsync(HttpListenerContext context, string path, string? range, bool probe)
+    {
+        var response = context.Response;
+
+        // 中途换同尺寸文件且服务端在 206 上返回新 ETag（忽略 If-Range 的坏 CDN）：
+        // start < 512 KiB 恒给 FileA，其余范围恒给 FileB，按偏移确定性制造“不拦截就必拼坏”的场景。
+        if (path == "/swap206/f.bin")
+        {
+            int s = 0, e = probe ? 0 : 2_999_999;
+            if (range != null)
+            {
+                var bits = range["bytes=".Length..].Split('-');
+                s = int.Parse(bits[0]);
+                e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), 2_999_999) : 2_999_999;
+            }
+            bool fromA = e < 524288;
+            WriteRange(response, fromA ? FileA : FileB, s, e, fromA ? "\"swap-a\"" : "\"swap-b\"");
+            return true;
+        }
+
+        // 探测节点缓存了旧 ETag "v1"，分片请求若带 If-Range: "v1" 服务端按规范回 200 全文（当前版本为 "v2"）。
+        if (path == "/swap200/f.bin")
+        {
+            if (probe)
+            {
+                WriteRange(response, FileA, 0, 0, "\"v1\"");
+            }
+            else
+            {
+                string? ir = context.Request.Headers["If-Range"];
+                if (ir != "\"v2\"")
+                {
+                    WriteFull(response, FileB, "\"v2\"");
+                }
+                else
+                {
+                    var bits = (range ?? "bytes=0-").Trim()["bytes=".Length..].Split('-');
+                    int s = int.Parse(bits[0]);
+                    int e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), FileB.Length - 1) : FileB.Length - 1;
+                    WriteRange(response, FileB, s, e, "\"v2\"");
+                }
+            }
+            return true;
+        }
+
+        if (path == "/always500/f.bin")
+        {
+            if (probe) { WriteRange(response, FileA, 0, 0); return true; }
+            Interlocked.Increment(ref Always500Hits);
+            response.StatusCode = 500;
+            response.ContentLength64 = 0;
+            response.Close();
+            return true;
+        }
+
+        // 每次发 4 KiB 就断流：旧逻辑把“有进展”当无限重试理由，修复后应按无实质进展消耗重试额度。
+        if (path == "/trickle/f.bin")
+        {
+            if (probe) { WriteRange(response, FileA, 0, 0); return true; }
+            Interlocked.Increment(ref TrickleHits);
+            int s = int.Parse(range!["bytes=".Length..].Split('-')[0]);
+            int e = range.Split('-')[1] is { Length: > 0 } b ? Math.Min(int.Parse(b), FileA.Length - 1) : FileA.Length - 1;
+            response.StatusCode = 206;
+            response.Headers["Content-Range"] = $"bytes {s}-{e}/{FileA.Length}";
+            response.ContentLength64 = e - s + 1;
+            response.OutputStream.Write(FileA, s, Math.Min(4096, e - s + 1));
+            response.Close();
+            return true;
+        }
+
+        // 限并发服务器：非探测请求同时超过 2 个就回 503；放行的按约 128 KiB/s 连续发送。
+        if (path == "/busy/f.bin")
+        {
+            if (probe)
+            {
+                response.StatusCode = 206;
+                response.Headers["Content-Range"] = $"bytes 0-0/{BusySize}";
+                response.Headers["ETag"] = "\"busy\"";
+                response.ContentLength64 = 1;
+                response.OutputStream.Write(FileA, 0, 1);
+                response.Close();
+                return true;
+            }
+            int cur = Interlocked.Increment(ref _busyInflight);
+            try
+            {
+                if (cur > 2)
+                {
+                    response.StatusCode = 503;
+                    response.ContentLength64 = 0;
+                    response.Close();
+                    return true;
+                }
+                var bits = range!.Trim()["bytes=".Length..].Split('-');
+                int s = int.Parse(bits[0]);
+                int e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), BusySize - 1) : BusySize - 1;
+                response.StatusCode = 206;
+                response.Headers["Content-Range"] = $"bytes {s}-{e}/{BusySize}";
+                response.Headers["ETag"] = "\"busy\"";
+                response.ContentLength64 = e - s + 1;
+                response.SendChunked = false;
+                response.KeepAlive = false;
+                int pos = s;
+                while (pos <= e)
+                {
+                    int n = Math.Min(8192, e + 1 - pos);
+                    response.OutputStream.Write(FileA, pos, n);
+                    await response.OutputStream.FlushAsync();
+                    pos += n;
+                    await Task.Delay(250);
+                }
+                response.Close();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _busyInflight);
+            }
+            return true;
+        }
+
+        // 过期的网盘直链：探测与带 fresh=1 的请求正常返回，其它非探测 Range 请求回 403。
+        if (path == "/cloudfile_dl/data.bin")
+        {
+            bool fresh = context.Request.Url!.Query.Contains("fresh=1", StringComparison.Ordinal);
+            if (!fresh && !probe)
+            {
+                response.StatusCode = 403;
+                response.ContentLength64 = 0;
+                response.Close();
+                return true;
+            }
+            if (range == null)
+            {
+                WriteFull(response, FileA, "\"cf1\"");
+            }
+            else
+            {
+                var bits = range["bytes=".Length..].Split('-');
+                int s = int.Parse(bits[0]);
+                int e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), FileA.Length - 1) : FileA.Length - 1;
+                WriteRange(response, FileA, s, e, "\"cf1\"");
+            }
+            return true;
+        }
+
+        return false;
+    }
+
     private async Task ServeAsync(HttpListenerContext context)
     {
         var response = context.Response;
@@ -49,6 +220,8 @@ internal sealed class TestServer
             string path = context.Request.Url!.AbsolutePath;
             string? range = context.Request.Headers["Range"];
             bool probe = range == "bytes=0-0";
+
+            if (await TrySpecialAsync(context, path, range, probe)) return;
 
             if (path == "/empty.bin" && !probe)
             {

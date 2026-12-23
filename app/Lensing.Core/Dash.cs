@@ -387,7 +387,8 @@ public sealed partial class DownloadEngine
             string sidecar = target + ".lensing-dash";
             string fingerprint = "dash v1\n" + o.Url + "\n" + plan.RepId + "\n" +
                                  plan.Segments.Count + "\n" + (plan.InitUrl.Length > 0 ? "1" : "0");
-            if (!Directory.Exists(sidecar) || File.ReadAllText(Path.Combine(sidecar, "index.txt")) != fingerprint)
+            if (o.Force || !Directory.Exists(sidecar) || !File.Exists(Path.Combine(sidecar, "index.txt")) ||
+                File.ReadAllText(Path.Combine(sidecar, "index.txt")) != fingerprint)
             {
                 if (Directory.Exists(sidecar)) Directory.Delete(sidecar, true);
                 Directory.CreateDirectory(sidecar);
