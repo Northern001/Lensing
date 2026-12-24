@@ -214,7 +214,68 @@ public sealed partial class DownloadEngine
     // Windows 的系统代理（Clash 等）可能在程序启动之后才打开/关闭。
     // HttpClient 默认代理在进程里缓存第一次读到的设置，这里每次建连接时
     // 重新读环境变量 / 注册表，避免“浏览器能下、Lensing 连接超时”。
-    private static IWebProxy? DetectSystemProxy()
+    /// <summary>把 NO_PROXY（逗号分隔）或 Windows ProxyOverride（分号分隔）转成 WebProxy.BypassList 正则数组。
+    /// BypassList 正则匹配完整 URI 且非锚定，因此每条用 "://" 锚定协议分隔并以路径边界收尾，防止误伤相似后缀域名。</summary>
+    internal static string[] BuildProxyBypassList(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
+        var list = new List<string>();
+        foreach (var piece in raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string s = piece.Trim().Trim('"');
+            if (s.Length == 0) continue;
+            if (s == "*") { list.Add(".*"); continue; }
+            if (string.Equals(s, "<local>", StringComparison.OrdinalIgnoreCase)) continue;
+            if (s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) s = s[7..];
+            else if (s.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) s = s[8..];
+            int at = s.LastIndexOf('@');
+            if (at >= 0) s = s[(at + 1)..];
+
+            string host = s, port = "";
+            if (s.StartsWith('['))
+            {
+                int close = s.IndexOf(']');
+                if (close > 0)
+                {
+                    host = s.Substring(0, close + 1);
+                    if (close + 1 < s.Length && s[close + 1] == ':') port = s.Substring(close + 2);
+                }
+            }
+            else
+            {
+                int colon = s.LastIndexOf(':');
+                if (colon > 0 && s.IndexOf(':') == colon)
+                {
+                    host = s.Substring(0, colon);
+                    port = s.Substring(colon + 1);
+                }
+            }
+            host = host.Trim();
+            if (host.Length == 0) continue;
+
+            bool subdomains = host.StartsWith("*.") || host.StartsWith('.');
+            if (host.StartsWith("*.")) host = host[2..];
+            else if (host.StartsWith('.')) host = host[1..];
+            if (host.Length == 0) continue;
+
+            string hostRegex;
+            if (host.StartsWith('[') && host.EndsWith(']'))
+                hostRegex = Regex.Escape(host);
+            else if (IPAddress.TryParse(host, out _))
+                hostRegex = Regex.Escape(host);
+            else
+                hostRegex = (subdomains ? "(?:[^/:]*\\.)?" : "") + Regex.Escape(host);
+
+            string pat = "://(?:[^/@]*@)?" + hostRegex;
+            if (port.Length > 0 && port.All(char.IsDigit)) pat += ":" + port;
+            else pat += "(?::\\d+)?";
+            pat += "(?=[/?#]|$)";
+            list.Add(pat);
+        }
+        return list.ToArray();
+    }
+
+    internal static IWebProxy? DetectSystemProxy()
     {
         try
         {
@@ -229,7 +290,11 @@ public sealed partial class DownloadEngine
                 env = env.Trim();
                 if (!env.Contains("://", StringComparison.Ordinal)) env = "http://" + env;
                 if (Uri.TryCreate(env, UriKind.Absolute, out var envUri))
-                    return new WebProxy(envUri) { BypassProxyOnLocal = true };
+                {
+                    string? np = Environment.GetEnvironmentVariable("NO_PROXY")
+                        ?? Environment.GetEnvironmentVariable("no_proxy");
+                    return new WebProxy(envUri, true, BuildProxyBypassList(np));
+                }
             }
         }
         catch { }
@@ -263,7 +328,10 @@ public sealed partial class DownloadEngine
                     {
                         string spec = picked.Contains("://", StringComparison.Ordinal) ? picked : "http://" + picked;
                         if (Uri.TryCreate(spec, UriKind.Absolute, out var pu))
-                            return new WebProxy(pu) { BypassProxyOnLocal = true };
+                        {
+                            string ov = (key.GetValue("ProxyOverride") as string ?? "").Trim();
+                            return new WebProxy(pu, true, BuildProxyBypassList(ov));
+                        }
                     }
                 }
             }
@@ -273,9 +341,36 @@ public sealed partial class DownloadEngine
     }
 
     /// <summary>仅供测试进程内注入 SslOptions（如按 Thumbprint 匹配自签测试证书）；生产运行为 null 无影响。</summary>
-    internal static Action<SocketsHttpHandler>? OnCreateHandlerForTests;
+    internal static Action<SocketsHttpHandler>? OnCreateHandlerForTests { get; set; }
 
     internal const long Http2AutoPoolMinBytes = 16L * 1024 * 1024;
+
+    /// <summary>仅供测试注入目标盘可用空间；生产为 null 时读 DriveInfo.AvailableFreeSpace。</summary>
+    internal static Func<string, long>? FreeSpaceProbeForTests { get; set; }
+
+    internal static bool IsMergeSpaceInsufficient(long freeBytes, long neededBytes) =>
+        freeBytes >= 0 && neededBytes > 0 && freeBytes < neededBytes;
+
+    private static long TryGetMergeFreeBytes(string dir)
+    {
+        try
+        {
+            if (FreeSpaceProbeForTests != null) return FreeSpaceProbeForTests(dir);
+            string? rootPath = Path.GetPathRoot(Path.GetFullPath(dir));
+            if (string.IsNullOrEmpty(rootPath)) return -1;
+            return new DriveInfo(rootPath).AvailableFreeSpace;
+        }
+        catch { return -1; }
+    }
+
+    /// <summary>自适应加路判定：上次刚加过路则要求窗口吞吐较上一窗口提升 >=12% 才继续加，否则停止盲目加路。</summary>
+    internal static bool ShouldGrowAdaptiveConnections(double currentSpeedBps, double prevWindowSpeedBps,
+        bool grewLastTick, int activeWorkers, int maxWorkers, int remainingParts)
+    {
+        if (remainingParts <= 0 || activeWorkers >= maxWorkers || currentSpeedBps <= 0) return false;
+        if (!grewLastTick) return true;
+        return currentSpeedBps >= prevWindowSpeedBps * 1.12;
+    }
 
     internal static int ResolveHttp2WindowBytes(int windowKiB)
     {
@@ -1012,7 +1107,8 @@ public sealed partial class DownloadEngine
     private static bool OutputTaken(string path) =>
         ActiveOutputs.Contains(path) || File.Exists(path) || Directory.Exists(path) ||
         Directory.Exists(path + ".lensing") || Directory.Exists(path + ".lensing-hls") ||
-        Directory.Exists(path + ".lensing-dash") || File.Exists(path + ".lensing");
+        Directory.Exists(path + ".lensing-dash") || Directory.Exists(path + ".lensing-pair") ||
+        File.Exists(path + ".lensing");
 
     /// <summary>调用方必须持有 OutputLock；成功返回的路径已占位（ReleaseOutput 释放）。</summary>
     private static string UniquePath(string path)
@@ -1782,12 +1878,13 @@ public sealed partial class DownloadEngine
         Task? growth = null;
         if (adaptive)
         {
-            // 自适应连接：每秒看一次总速度，速度不降就再加一路（上限 ThreadsMax）。
+            // 自适应连接：每秒量一次窗口吞吐；上一窗口刚加过路时要求吞吐提升 >=12% 才继续加，队列空了停止增长。
             growth = Task.Run(async () =>
             {
                 long lastDone = counter.Value;
                 var clock = Stopwatch.StartNew();
-                double lastT = 0;
+                double lastT = 0, prevSpeed = 0;
+                bool grewLastTick = false;
                 while (!workCts.IsCancellationRequested && Volatile.Read(ref started) < maxWorkers)
                 {
                     try { await Task.Delay(1000, workCts.Token); } catch { break; }
@@ -1797,10 +1894,20 @@ public sealed partial class DownloadEngine
                     lastDone = cur;
                     lastT = now;
                     if (failure != null) break;
-                    bool more;
-                    lock (workLock) more = work.Count > 0;
-                    if (!more) break;
-                    if (speed >= 1) Spawn();
+                    int remainingParts;
+                    lock (workLock) remainingParts = work.Count;
+                    if (remainingParts <= 0) break;
+                    if (ShouldGrowAdaptiveConnections(speed, prevSpeed, grewLastTick,
+                            Volatile.Read(ref started), maxWorkers, remainingParts))
+                    {
+                        Spawn();
+                        grewLastTick = true;
+                    }
+                    else
+                    {
+                        grewLastTick = false;
+                    }
+                    prevSpeed = speed;
                 }
             });
         }
@@ -1856,6 +1963,14 @@ public sealed partial class DownloadEngine
         string tempOut = output + ".lensing-merge";
         string sha = "";
         string? mergeError = null;
+        TryDeleteQuiet(tempOut);
+        long mergeFreeBytes = TryGetMergeFreeBytes(Path.GetDirectoryName(output) ?? ".");
+        if (IsMergeSpaceInsufficient(mergeFreeBytes, total))
+        {
+            return Fail("磁盘剩余空间不足，无法合并分段（还需约 " + Fmt.Bytes(total) +
+                        "，当前可用约 " + Fmt.Bytes(Math.Max(0, mergeFreeBytes)) +
+                        "）；已保留全部分片，腾出空间后重试即可续传合并", sw.Elapsed.TotalSeconds, 1);
+        }
         try
         {
             using var sha256 = SHA256.Create();
@@ -1863,6 +1978,8 @@ public sealed partial class DownloadEngine
                        1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
                 var buffer = ArrayPool<byte>.Shared.Rent(1 << 20);
+                long mergedBytes = 0;
+                int lastMergePct = -1;
                 try
                 {
                     long expectedTotal = state.Parts.Sum(pt => pt.Length);
@@ -1882,6 +1999,19 @@ public sealed partial class DownloadEngine
                             sha256.TransformBlock(buffer, 0, n, null, 0);
                             await outFs.WriteAsync(buffer.AsMemory(0, n), ct);
                             leftInPart -= n;
+                            mergedBytes += n;
+                            int pct = total > 0 ? (int)(mergedBytes * 100L / total) : 100;
+                            if (pct != lastMergePct)
+                            {
+                                lastMergePct = pct;
+                                progress?.Report(new DownloadProgress
+                                {
+                                    Done = mergedBytes, Total = total, Speed = 0,
+                                    Fraction = total > 0 ? (double)mergedBytes / total : 1.0,
+                                    Note = "正在合并 " + pct.ToString(CultureInfo.InvariantCulture) + "%",
+                                    OutputPath = output
+                                });
+                            }
                         }
                     }
                 }
@@ -1889,7 +2019,7 @@ public sealed partial class DownloadEngine
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
-                outFs.Flush(true);
+                await outFs.FlushAsync(ct);
             }
             sha256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
             sha = sha256.Hash != null ? Convert.ToHexString(sha256.Hash).ToLowerInvariant() : "";
@@ -1910,7 +2040,7 @@ public sealed partial class DownloadEngine
         pump.Dispose();
         progress?.Report(new DownloadProgress
         {
-            Done = size, Total = size, Speed = 0, Eta = TimeSpan.Zero
+            Done = size, Total = size, Speed = 0, Eta = TimeSpan.Zero, Fraction = 1, OutputPath = output
         });
         return new DownloadResult
         {

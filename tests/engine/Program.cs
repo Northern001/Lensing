@@ -1202,7 +1202,7 @@ try
         using var h2srv = await LocalH2Server.StartAsync();
         byte[] h2Expected = h2srv.Data;
         string h2Sha = Sha(h2Expected);
-        var hookField = typeof(DownloadEngine).GetField("OnCreateHandlerForTests",
+        var hookField = typeof(DownloadEngine).GetProperty("OnCreateHandlerForTests",
             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
         bool hookPresent = hookField != null;
         Action<SocketsHttpHandler>? prevHook = hookField?.GetValue(null) as Action<SocketsHttpHandler>;
@@ -1230,8 +1230,8 @@ try
             var rAuto = await engine.DownloadAsync(oAuto, null, default);
             bool noteAuto4 = oAuto.Notes.Any(n => n.Contains("HTTP/2 pool: 4 TCP", StringComparison.Ordinal));
             Check("HTTP/2 auto pool opens exact 4 TCP connections on h2 server",
-                rAuto.Ok && rAuto.Sha256 == h2Sha && h2srv.PeakTcp == 4 && noteAuto4,
-                $"hook={hookPresent} ok={rAuto.Ok} peakTcp={h2srv.PeakTcp} note={noteAuto4} sec={rAuto.Seconds:0.00} err={rAuto.Error}");
+                rAuto.Ok && rAuto.Sha256 == h2Sha && h2srv.PartPeakTcp == 4 && noteAuto4,
+                $"hook={hookPresent} ok={rAuto.Ok} peakTcp={h2srv.PartPeakTcp} note={noteAuto4} sec={rAuto.Seconds:0.00} err={rAuto.Error}");
 
             // 5) off（Http2PoolSize=1）单连接多路复用仍 1 条 TCP（且服务器每 TCP 4 MiB/s 限速生效约 4s）
             h2srv.PerTcpCapBps = 4 * 1024 * 1024;
@@ -1240,8 +1240,8 @@ try
             H2SetOpt(oOff, "Http2PoolSize", 1);
             var rOff = await engine.DownloadAsync(oOff, null, default);
             Check("HTTP/2 pool off mode keeps single multiplexed TCP connection",
-                rOff.Ok && rOff.Sha256 == h2Sha && h2srv.PeakTcp == 1 && rOff.Seconds > 2.8 && !oOff.Notes.Any(n => n.Contains("HTTP/2 pool:")),
-                $"ok={rOff.Ok} peakTcp={h2srv.PeakTcp} sec={rOff.Seconds:0.00} err={rOff.Error}");
+                rOff.Ok && rOff.Sha256 == h2Sha && h2srv.PartPeakTcp == 1 && rOff.Seconds > 2.8 && !oOff.Notes.Any(n => n.Contains("HTTP/2 pool:")),
+                $"ok={rOff.Ok} peakTcp={h2srv.PartPeakTcp} sec={rOff.Seconds:0.00} err={rOff.Error}");
 
             // 6) auto 池吞吐显著高于单连接 mux（单 TCP 限速下应 < mux 时间的 45%）
             h2srv.PerTcpCapBps = 4 * 1024 * 1024;
@@ -1260,9 +1260,9 @@ try
             H2SetOpt(oExp6, "Http2PoolSize", 6);
             var rExp6 = await engine.DownloadAsync(oExp6, null, default);
             Check("Explicit HTTP/2 pool size 6 opens exact 6 TCP connections",
-                rExp6.Ok && rExp6.Sha256 == h2Sha && h2srv.PeakTcp == 6 &&
+                rExp6.Ok && rExp6.Sha256 == h2Sha && h2srv.PartPeakTcp == 6 &&
                 oExp6.Notes.Any(n => n.Contains("HTTP/2 pool: 6 TCP", StringComparison.Ordinal)),
-                $"ok={rExp6.Ok} peakTcp={h2srv.PeakTcp} err={rExp6.Error}");
+                $"ok={rExp6.Ok} peakTcp={h2srv.PartPeakTcp} err={rExp6.Error}");
 
             // 8) 显式池大于剩余分片数时按分片数封顶（4 个分片只开 4 条 TCP）
             await h2srv.ResetAsync();
@@ -1271,9 +1271,9 @@ try
             H2SetOpt(oCap, "Http2PoolSize", 12);
             var rCap = await engine.DownloadAsync(oCap, null, default);
             Check("Explicit HTTP/2 pool is capped by remaining part count",
-                rCap.Ok && rCap.Sha256 == h2Sha && h2srv.PeakTcp == 4 &&
+                rCap.Ok && rCap.Sha256 == h2Sha && h2srv.PartPeakTcp == 4 &&
                 oCap.Notes.Any(n => n.Contains("HTTP/2 pool: 4 TCP", StringComparison.Ordinal)),
-                $"ok={rCap.Ok} peakTcp={h2srv.PeakTcp} err={rCap.Error}");
+                $"ok={rCap.Ok} peakTcp={h2srv.PartPeakTcp} err={rCap.Error}");
 
             // 9) 多 TCP 池共享手动 Cookie 与 If-Range 校验头（跨池客户端一致）
             h2srv.RequireCookie = "sess=keep";
@@ -1284,10 +1284,10 @@ try
             H2SetOpt(oCookie, "Http2PoolSize", 4);
             var rCookie = await engine.DownloadAsync(oCookie, null, default);
             Check("HTTP/2 pool carries manual Cookie and If-Range on every part across all TCP connections",
-                rCookie.Ok && rCookie.Sha256 == h2Sha && h2srv.PeakTcp == 4 &&
+                rCookie.Ok && rCookie.Sha256 == h2Sha && h2srv.PartPeakTcp == 4 &&
                 h2srv.PartRangeRequests >= 16 && h2srv.MissingCookieRequests == 0 &&
                 h2srv.PartIfRangeCount == h2srv.PartRangeRequests,
-                $"peakTcp={h2srv.PeakTcp} parts={h2srv.PartRangeRequests} ifRange={h2srv.PartIfRangeCount} missCookie={h2srv.MissingCookieRequests} ok={rCookie.Ok}");
+                $"peakTcp={h2srv.PartPeakTcp} parts={h2srv.PartRangeRequests} ifRange={h2srv.PartIfRangeCount} missCookie={h2srv.MissingCookieRequests} ok={rCookie.Ok}");
             h2srv.RequireCookie = "";
 
             // 10) 用户 --limit 时限速下 auto 池不启用（保持 1 条 TCP），且整体限速仍生效
@@ -1297,8 +1297,8 @@ try
             oLim.LimitBytesPerSec = 8 * 1024 * 1024;
             var rLim = await engine.DownloadAsync(oLim, null, default);
             Check("HTTP/2 auto pool stays off under user rate limit and honours cap",
-                rLim.Ok && rLim.Sha256 == h2Sha && h2srv.PeakTcp == 1 && rLim.Seconds >= 1.6,
-                $"ok={rLim.Ok} peakTcp={h2srv.PeakTcp} sec={rLim.Seconds:0.00}");
+                rLim.Ok && rLim.Sha256 == h2Sha && h2srv.PartPeakTcp == 1 && rLim.Seconds >= 1.6,
+                $"ok={rLim.Ok} peakTcp={h2srv.PartPeakTcp} sec={rLim.Seconds:0.00}");
 
             // 11) 手动取消多 TCP 池下载及时停止且不残留后台连接
             h2srv.PerTcpCapBps = 2 * 1024 * 1024;
@@ -1308,9 +1308,9 @@ try
             using var cancelCts = new CancellationTokenSource();
             var cancelTask = engine.DownloadAsync(oCancel, null, cancelCts.Token);
             var swC = Stopwatch.StartNew();
-            while (swC.Elapsed.TotalSeconds < 5 && h2srv.PeakTcp < 4 && !cancelTask.IsCompleted)
+            while (swC.Elapsed.TotalSeconds < 5 && h2srv.PartPeakTcp < 4 && !cancelTask.IsCompleted)
                 await Task.Delay(50);
-            bool sawFourTcp = h2srv.PeakTcp >= 4;
+            bool sawFourTcp = h2srv.PartPeakTcp >= 4;
             cancelCts.Cancel();
             var rCancel = await cancelTask;
             double cancelElapsed = swC.Elapsed.TotalSeconds;
@@ -1333,6 +1333,371 @@ try
         Check("HTTP/1.1 task never activates HTTP/2 pool even when explicitly set",
             rH1.Ok && rH1.Sha256 == Sha(server.FileA) && !oH1.Notes.Any(n => n.Contains("HTTP/2 pool:", StringComparison.Ordinal)),
             $"ok={rH1.Ok} notes={string.Join("|", oH1.Notes)}");
+    }
+
+    // ---- 1.8.11 边界正确性与收尾加固包 ----
+    {
+        System.Reflection.MethodInfo? FindStatic(Type t, string name, int nParams) =>
+            t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                .FirstOrDefault(m => m.Name == name && m.GetParameters().Length == nParams);
+        object? InvokeStatic(Type t, string name, params object?[] args)
+        {
+            var m = FindStatic(t, name, args.Length);
+            try { return m?.Invoke(null, args); }
+            catch (TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+        }
+
+        // 1) NO_PROXY 域名后缀/精确主机/端口规则
+        string[] proxyEnvKeys = { "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy" };
+        var savedProxyEnv = new Dictionary<string, string?>();
+        foreach (var k in proxyEnvKeys) savedProxyEnv[k] = Environment.GetEnvironmentVariable(k);
+        try
+        {
+            foreach (var k in proxyEnvKeys) Environment.SetEnvironmentVariable(k, null);
+            Environment.SetEnvironmentVariable("HTTPS_PROXY", "http://127.0.0.1:17890");
+            Environment.SetEnvironmentVariable("NO_PROXY", ".example.com,exact.test,example.org:8443,10.1.2.3");
+            var p = InvokeStatic(typeof(DownloadEngine), "DetectSystemProxy") as IWebProxy;
+            bool caseA = p != null
+                && p.IsBypassed(new Uri("https://sub.example.com/a"))
+                && p.IsBypassed(new Uri("https://example.com/a"))
+                && !p.IsBypassed(new Uri("https://notexample.com/a"))
+                && p.IsBypassed(new Uri("https://exact.test/"))
+                && p.IsBypassed(new Uri("https://sub.exact.test/")) == false
+                && p.IsBypassed(new Uri("https://example.org:8443/a"))
+                && !p.IsBypassed(new Uri("https://example.org:443/a"))
+                && p.IsBypassed(new Uri("https://10.1.2.3/a"))
+                && !p.IsBypassed(new Uri("https://10.1.2.4/a"))
+                && p.GetProxy(new Uri("https://sub.example.com/a")).Equals(new Uri("https://sub.example.com/a"));
+
+            // 2) NO_PROXY=* 与 Windows ProxyOverride 格式转换
+            Environment.SetEnvironmentVariable("NO_PROXY", "*");
+            var pAll = InvokeStatic(typeof(DownloadEngine), "DetectSystemProxy") as IWebProxy;
+            bool starOk = pAll != null && pAll.IsBypassed(new Uri("https://anything.example.net/x"));
+
+            string[]? overrideList = InvokeStatic(typeof(DownloadEngine), "BuildProxyBypassList", "*.foo.com;bar.test:8080;<local>") as string[];
+            bool overrideOk = false;
+            if (overrideList != null)
+            {
+                var wp = new WebProxy(new Uri("http://127.0.0.1:17890"), true, overrideList);
+                overrideOk = wp.IsBypassed(new Uri("http://sub.foo.com/"))
+                    && wp.IsBypassed(new Uri("http://bar.test:8080/"))
+                    && !wp.IsBypassed(new Uri("http://bar.test:80/"))
+                    && !wp.IsBypassed(new Uri("http://other.com/"));
+            }
+            Check("Proxy NO_PROXY domain/port rules and wildcard bypass work",
+                caseA && starOk, $"caseA={caseA} starOk={starOk}");
+            Check("ProxyOverride BypassList conversion handles *.domain, port and <local>",
+                overrideOk, $"overrideList={overrideList?.Length.ToString() ?? "null"} overrideOk={overrideOk}");
+        }
+        finally
+        {
+            foreach (var k in proxyEnvKeys) Environment.SetEnvironmentVariable(k, savedProxyEnv[k]);
+        }
+
+        // 3) IsAuthExpiredError 纯判定（401/403 是，路径含 403 不是）
+        Func<string?, bool> AuthPred = s => InvokeStatic(typeof(DownloadManager), "IsAuthExpiredError", s) is bool b && b;
+        Check("IsAuthExpiredError matches HTTP 401/403 tokens and ignores path containing 403",
+            AuthPred("无法获取链接（HTTP 403）") && AuthPred("HTTP 401 Unauthorized") && AuthPred("HTTP/1.1 403 Forbidden")
+            && !AuthPred("cannot open C:\\403\\notes.bin") && !AuthPred("HTTP 4030") && !AuthPred("HTTP 500 Internal")
+            && !AuthPred(null) && !AuthPred(""),
+            "authPred table");
+
+        // 4) 401 触发一次解析刷新并用新链接成功下载
+        {
+            string badPath = "/e401/expired.bin", freshPath = "/e401/fresh.bin";
+            byte[] freshBytes = new byte[64 * 1024];
+            new Random(4101).NextBytes(freshBytes);
+            server.Files[freshPath] = freshBytes;
+            server.Rules[badPath] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 401 };
+            int resolveCalls = 0;
+            Resolver.RunAsyncHook = (url, cookie, pw, cmd, ct, useProxy) =>
+            {
+                Interlocked.Increment(ref resolveCalls);
+                var rr = new ResolveResult { Handled = true };
+                rr.Files.Add(new ResolvedFile { Url = server.Url + freshPath, FileName = "e401_out.bin" });
+                return Task.FromResult(rr);
+            };
+            string ddir = Path.Combine(root, "e401_" + Guid.NewGuid().ToString("N"));
+            var mgr = new DownloadManager(persist: false);
+            try
+            {
+                var task = mgr.Add(new TaskRequest
+                {
+                    Url = server.Url + badPath, Dir = ddir, Name = "e401_out.bin",
+                    ResolveUrl = "https://pan.test/share/401", Threads = 2, Start = true, ExplicitName = true
+                });
+                var deadline = DateTime.UtcNow.AddSeconds(15);
+                while (DateTime.UtcNow < deadline && task.State is not (TaskState.Done or TaskState.Error or TaskState.Cancelled))
+                    await Task.Delay(50);
+                string outFile = string.IsNullOrEmpty(task.OutputPath) ? Path.Combine(ddir, "e401_out.bin") : task.OutputPath;
+                string gotHash = File.Exists(outFile) ? Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(outFile))).ToLowerInvariant() : "";
+                Check("Manager refreshes expired HTTP 401 direct link once and succeeds",
+                    task.State == TaskState.Done && gotHash == Sha(freshBytes) && resolveCalls == 1,
+                    $"state={task.State} calls={resolveCalls} msg={task.Message}");
+                mgr.Shutdown();
+            }
+            finally { Resolver.ResetHooks(); mgr.Shutdown(); }
+        }
+
+        // 5) 持续 403 最多自动刷新 2 次（首发 1 + 刷新 2 = 3 次引擎尝试）后失败
+        {
+            string p403 = "/p403/always.bin";
+            byte[] b = new byte[32 * 1024];
+            new Random(4201).NextBytes(b);
+            server.Files[p403] = b;
+            server.Rules[p403] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 403 };
+            int calls = 0;
+            Resolver.RunAsyncHook = (url, cookie, pw, cmd, ct, useProxy) =>
+            {
+                int n = Interlocked.Increment(ref calls);
+                var rr = new ResolveResult { Handled = true };
+                rr.Files.Add(new ResolvedFile { Url = server.Url + p403 + "?v=" + n, FileName = "p403_out.bin" });
+                return Task.FromResult(rr);
+            };
+            string ddir = Path.Combine(root, "p403_" + Guid.NewGuid().ToString("N"));
+            var mgr = new DownloadManager(persist: false);
+            try
+            {
+                var task = mgr.Add(new TaskRequest
+                {
+                    Url = server.Url + p403 + "?v=0", Dir = ddir, Name = "p403_out.bin",
+                    ResolveUrl = "https://pan.test/share/403", Threads = 1, ChunkKiB = 16, Start = true, ExplicitName = true
+                });
+                var deadline = DateTime.UtcNow.AddSeconds(30);
+                while (DateTime.UtcNow < deadline && task.State is not (TaskState.Error or TaskState.Cancelled))
+                    await Task.Delay(100);
+                await Task.Delay(300);
+                int distinctQueries = server.RawUrls
+                    .Where(u => u.StartsWith(p403 + "?", StringComparison.Ordinal))
+                    .Select(u => u.Substring(p403.Length))
+                    .Distinct().Count();
+                Check("Persistent HTTP 403 refresh is bounded to 2 refreshes (3 attempts)",
+                    task.State == TaskState.Error && calls == 2 && distinctQueries == 3,
+                    $"state={task.State} resolveCalls={calls} distinctQueryUrls={distinctQueries}");
+                mgr.Shutdown();
+            }
+            finally { Resolver.ResetHooks(); mgr.Shutdown(); }
+        }
+
+        // 6) Pair Clone 字段完整（鉴权、自适应线程、HTTP/2 参数）
+        {
+            var src = new DownloadOptions
+            {
+                Url = "https://example.test/v", AuthUser = "u", AuthPass = "p",
+                Threads = 8, ThreadsMin = 2, ThreadsMax = 16, Retries = 3
+            };
+            src.GetType().GetProperty("Http2PoolSize")?.SetValue(src, 4);
+            src.GetType().GetProperty("Http2StreamWindowKiB")?.SetValue(src, 512);
+            var m = typeof(DownloadEngine).GetMethod("Clone", BindingFlags.NonPublic | BindingFlags.Static);
+            var c = m?.Invoke(null, new object[] { src }) as DownloadOptions;
+            int h2p = c?.GetType().GetProperty("Http2PoolSize")?.GetValue(c) is int a ? a : -1;
+            int h2w = c?.GetType().GetProperty("Http2StreamWindowKiB")?.GetValue(c) is int b ? b : -1;
+            Check("Pair Clone preserves auth, adaptive thread and HTTP/2 settings",
+                c != null && c.AuthUser == "u" && c.AuthPass == "p" && c.ThreadsMin == 2 && c.ThreadsMax == 16 && h2p == 4 && h2w == 512,
+                $"auth={c?.AuthUser}/{c?.AuthPass} thMinMax={c?.ThreadsMin}/{c?.ThreadsMax} h2={h2p}/{h2w}");
+        }
+
+        // 7) Pair 音轨下载中途取消：已下完的视频轨保留在固定缓存目录，下次续传 0 重下视频
+        {
+            string oldNoFfmpeg = Environment.GetEnvironmentVariable("LENSING_NO_FFMPEG");
+            Environment.SetEnvironmentVariable("LENSING_NO_FFMPEG", "1");
+            try
+            {
+                string vp = "/pcache/video.m4s", ap = "/pcache/audio.m4s";
+                byte[] vb = new byte[256 * 1024], ab = new byte[128 * 1024];
+                new Random(7101).NextBytes(vb); new Random(7102).NextBytes(ab);
+                server.Files[vp] = vb; server.Files[ap] = ab;
+                server.Rules[ap] = new TestServer.FaultRule { DelayMsPerChunk = 100, ChunkBytes = 16384 };
+                string dir = Path.Combine(root, "pair_c_" + Guid.NewGuid().ToString("N"));
+                string outp = Path.Combine(dir, "pair.mp4");
+                string sidecar = outp + ".lensing-pair";
+                using var cts = new CancellationTokenSource();
+                var prog = new SyncProgress(p => { if (p.Note == "音频轨" && p.Done >= 16384 && !cts.IsCancellationRequested) cts.Cancel(); });
+                var o1 = new DownloadOptions { Url = server.Url + vp, AudioUrl = server.Url + ap, Dir = dir, OutputPath = outp, Threads = 2, ChunkKiB = 64 };
+                var r1 = await engine.DownloadAsync(o1, prog, cts.Token);
+                string? cachedVideo = Directory.Exists(sidecar)
+                    ? Directory.GetFiles(sidecar, "video*", SearchOption.TopDirectoryOnly).FirstOrDefault(f => new FileInfo(f).Length == vb.Length)
+                    : null;
+                server.Rules.TryRemove(ap, out _);
+                int vHitsBefore = server.HitsOf(vp);
+                var o2 = new DownloadOptions { Url = server.Url + vp, AudioUrl = server.Url + ap, Dir = dir, OutputPath = outp, Threads = 2, ChunkKiB = 64, ResumeOutput = true };
+                var r2 = await engine.DownloadAsync(o2, null, default);
+                string vRangeBefore2 = string.Join(",", server.RecordedRanges.Where(x => x.StartsWith(vp + " ", StringComparison.Ordinal)).OrderBy(x => x));
+                string audioKeep = Path.Combine(dir, "pair.audio.m4s");
+                bool audioKeptOk = File.Exists(audioKeep) && Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(audioKeep))).ToLowerInvariant() == Sha(ab);
+                string vRangeAfter2 = string.Join(",", server.RecordedRanges.Where(x => x.StartsWith(vp + " ", StringComparison.Ordinal)).OrderBy(x => x));
+                Check("Pair pause during audio keeps finished video track for resume without re-downloading it",
+                    !r1.Ok && r1.Cancelled && cachedVideo != null && r2.Ok && r2.Sha256 == Sha(vb) && vHitsBefore > 0 && server.HitsOf(vp) == vHitsBefore && audioKeptOk && !Directory.Exists(sidecar),
+                    $"r1cancel={r1.Cancelled} cachedV={(cachedVideo != null)} vHits={vHitsBefore}->{server.HitsOf(vp)} r2ok={r2.Ok} audioOk={audioKeptOk} sideGone={!Directory.Exists(sidecar)}");
+            }
+            finally { Environment.SetEnvironmentVariable("LENSING_NO_FFMPEG", oldNoFfmpeg); server.Rules.TryRemove("/pcache/audio.m4s", out _); }
+        }
+
+        // 8) 无 ffmpeg 回退：WebM 视频源不伪装成 .mp4，按真实容器后缀保存视频与音频
+        {
+            string oldNoFfmpeg = Environment.GetEnvironmentVariable("LENSING_NO_FFMPEG");
+            Environment.SetEnvironmentVariable("LENSING_NO_FFMPEG", "1");
+            try
+            {
+                string vp = "/pfake/video.webm", ap = "/pfake/audio.m4a";
+                byte[] vb = new byte[256 * 1024], ab = new byte[32 * 1024];
+                new Random(8101).NextBytes(vb); new Random(8102).NextBytes(ab);
+                server.Files[vp] = vb; server.Files[ap] = ab;
+                string dir = Path.Combine(root, "pfake_" + Guid.NewGuid().ToString("N"));
+                string requested = Path.Combine(dir, "merge_fake.mp4");
+                var o = new DownloadOptions { Url = server.Url + vp, AudioUrl = server.Url + ap, Dir = dir, OutputPath = requested, Threads = 2 };
+                var r = await engine.DownloadAsync(o, null, default);
+                string ext = r.OutputPath.Length > 0 ? Path.GetExtension(r.OutputPath).ToLowerInvariant() : "";
+                string stem = Path.GetFileNameWithoutExtension(r.OutputPath);
+                string audioKeep = Path.Combine(dir, stem + ".audio.m4s");
+                bool aOk = File.Exists(audioKeep) && Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(audioKeep))).ToLowerInvariant() == Sha(ab);
+                string vHash = File.Exists(r.OutputPath) ? Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(r.OutputPath))).ToLowerInvariant() : "";
+                Check("Pair no-ffmpeg fallback keeps true .webm extension instead of fake .mp4",
+                    r.Ok && ext == ".webm" && vHash == Sha(vb) && aOk && r.Note.Contains("ffmpeg", StringComparison.OrdinalIgnoreCase)
+                    && !Directory.Exists(requested + ".lensing-pair"),
+                    $"ext={ext} rOk={r.Ok} aOk={aOk} note={r.Note} err={r.Error}");
+            }
+            finally { Environment.SetEnvironmentVariable("LENSING_NO_FFMPEG", oldNoFfmpeg); }
+        }
+
+        // 9) CleanupTemps 纳入 .lensing-pair 与 .muxing.mp4（取消清、暂停留）
+        {
+            var mgr = new DownloadManager(persist: false);
+            try
+            {
+                string bp = Path.Combine(root, "clean_pair_" + Guid.NewGuid().ToString("N"), "x.mp4");
+                Directory.CreateDirectory(Path.GetDirectoryName(bp)!);
+                string pairDir = bp + ".lensing-pair", muxFile = bp + ".muxing.mp4";
+                Directory.CreateDirectory(pairDir); File.WriteAllBytes(Path.Combine(pairDir, "video.m4s"), new byte[10]);
+                File.WriteAllBytes(muxFile, new byte[10]);
+                var task = mgr.Add(new TaskRequest { Url = server.Url + "/a/f.bin", Dir = Path.GetDirectoryName(bp)!, Name = "x.mp4", Start = false });
+                task.OutputPath = bp;
+                mgr.Pause(task);
+                bool kept = Directory.Exists(pairDir) && File.Exists(muxFile);
+                mgr.Cancel(task);
+                bool gone = !Directory.Exists(pairDir) && !File.Exists(muxFile);
+                mgr.Shutdown();
+                Check("CleanupTemps removes .lensing-pair and .muxing.mp4 on Cancel and keeps on Pause",
+                    kept && gone, $"kept={kept} gone={gone}");
+            }
+            finally { mgr.Shutdown(); }
+        }
+
+        // 10) Remove 运行中任务：worker 退出后清理孤儿 .lensing 目录（不与打开句柄抢删）
+        {
+            server.Slow = true;
+            var mgr = new DownloadManager(persist: false);
+            try
+            {
+                string ddir = Path.Combine(root, "rm_live_" + Guid.NewGuid().ToString("N"));
+                var task = mgr.Add(new TaskRequest
+                {
+                    Url = server.Url + "/a/f.bin", Dir = ddir, Name = "rm_live.bin",
+                    Threads = 1, ChunkKiB = 512, Start = true, ExplicitName = true
+                });
+                var deadline = DateTime.UtcNow.AddSeconds(10);
+                while (DateTime.UtcNow < deadline &&
+                       (string.IsNullOrEmpty(task.OutputPath) || !Directory.Exists(task.OutputPath + ".lensing")))
+                    await Task.Delay(50);
+                string sidecar = task.OutputPath + ".lensing";
+                while (DateTime.UtcNow < deadline &&
+                       (!Directory.Exists(sidecar) || Directory.GetFiles(sidecar, "*.bin").Length == 0))
+                    await Task.Delay(50);
+                await Task.Delay(200); // 确保确实处于在途下载中
+                mgr.Remove(task, false);
+                bool removedFromList = !mgr.Snapshot().Any(t => t.Id == task.Id);
+                var waitClean = DateTime.UtcNow.AddSeconds(6);
+                while (DateTime.UtcNow < waitClean && Directory.Exists(sidecar))
+                    await Task.Delay(100);
+                bool sidecarGone = !Directory.Exists(sidecar);
+                await Task.Delay(500);
+                bool stillGone = !Directory.Exists(sidecar);
+                server.Slow = false;
+                mgr.Shutdown();
+                Check("Remove of running task cleans .lensing after worker exit without orphan sidecar",
+                    removedFromList && sidecarGone && stillGone && task.State == TaskState.Cancelled,
+                    $"removed={removedFromList} sideGone={sidecarGone} stillGone={stillGone} state={task.State}");
+            }
+            finally { server.Slow = false; mgr.Shutdown(); }
+        }
+
+        // 11) IsMergeSpaceInsufficient 纯判定
+        {
+            object? R(long free, long need) => InvokeStatic(typeof(DownloadEngine), "IsMergeSpaceInsufficient", free, need);
+            bool ok = R(1024, 2048) is true && R(2048, 2048) is false && R(-1, 2048) is false && R(0, 0) is false && R(0, 1) is true;
+            Check("IsMergeSpaceInsufficient only rejects known insufficient space",
+                ok, $"ok={ok}");
+        }
+
+        // 12) 合并前磁盘空间预检：不足时保留已下分片且不写 .lensing-merge，释放空间后续传成功
+        {
+            var field = typeof(DownloadEngine).GetProperty("FreeSpaceProbeForTests", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            var prev = field?.GetValue(null);
+            string dir = Path.Combine(root, "diskchk_" + Guid.NewGuid().ToString("N"));
+            string outPath = Path.Combine(dir, "f.bin");
+            int hitsBefore = server.HitsOf("/a/f.bin");
+            try
+            {
+                field?.SetValue(null, (Func<string, long>)(_ => 1024));
+                var o1 = Options("/a/f.bin", dir);
+                o1.OutputPath = outPath; o1.Threads = 4; o1.ResumeOutput = true;
+                var r1 = await engine.DownloadAsync(o1, null, default);
+                string stateDir = outPath + ".lensing";
+                long partBytes = Directory.Exists(stateDir)
+                    ? Directory.GetFiles(stateDir, "part-*.bin").Sum(f => new FileInfo(f).Length) : 0;
+                bool noOutputAfterR1 = !File.Exists(outPath) && !File.Exists(outPath + ".lensing-merge");
+                field?.SetValue(null, null);
+                var o2 = Options("/a/f.bin", dir);
+                o2.OutputPath = outPath; o2.Threads = 4; o2.ResumeOutput = true;
+                var r2 = await engine.DownloadAsync(o2, null, default);
+                Check("Merge disk-space precheck preserves completed parts and allows resume after space freed",
+                    field != null && !r1.Ok && r1.Error.Contains("磁盘剩余空间不足", StringComparison.Ordinal) &&
+                    noOutputAfterR1 && partBytes == server.FileA.Length &&
+                    r2.Ok && r2.Sha256 == Sha(server.FileA),
+                    $"hook={field != null} r1ok={r1.Ok} partBytes={partBytes} err={r1.Error} r2ok={r2.Ok}");
+            }
+            finally { field?.SetValue(null, prev); }
+        }
+
+        // 13) 合并阶段上报「正在合并 x%」进度且合并哈希正确
+        {
+            var ticks = new List<DownloadProgress>();
+            var prog = new SyncProgress(p => ticks.Add(p));
+            var o = Options("/a/f.bin");
+            o.ChunkKiB = 512;
+            var r = await engine.DownloadAsync(o, prog, default);
+            var mergeTicks = ticks.Where(t => t.Note != null && t.Note.StartsWith("正在合并", StringComparison.Ordinal)).ToList();
+            Check("Merge stage reports live 'merging x%' notes and exact hash",
+                r.Ok && r.Sha256 == Sha(server.FileA) && mergeTicks.Count >= 2 && mergeTicks.Last().Note.Contains("100%", StringComparison.Ordinal),
+                $"mergeTicks={mergeTicks.Count} last={(mergeTicks.Count > 0 ? mergeTicks.Last().Note : "")} hashOk={r.Sha256 == Sha(server.FileA)}");
+        }
+
+        // 14) 自适应连接边际收益判定（加路提升 <12% 不再盲目加）
+        {
+            object? G(double cur, double prev, bool grew, int active, int maxW, int parts) =>
+                InvokeStatic(typeof(DownloadEngine), "ShouldGrowAdaptiveConnections", cur, prev, grew, active, maxW, parts);
+            bool ok = G(103, 100, true, 2, 8, 5) is false
+                && G(120, 100, true, 2, 8, 5) is true
+                && G(105, 100, false, 1, 8, 5) is true
+                && G(0, 100, true, 2, 8, 5) is false
+                && G(200, 100, true, 8, 8, 5) is false
+                && G(200, 100, false, 2, 8, 0) is false;
+            Check("ShouldGrowAdaptiveConnections requires >=12% marginal throughput gain",
+                ok, $"ok={ok}");
+        }
+
+        // 15) FTP -K - 配置：密码不进 argv、引号反斜杠转义、CR/LF 剥离防配置注入
+        {
+            string cfg = InvokeStatic(typeof(DownloadEngine), "BuildCurlUserConfig", "bob", "p@ss\"w\\ord") as string ?? "";
+            string inj = InvokeStatic(typeof(DownloadEngine), "BuildCurlUserConfig", "u", "a\nproxy = http://evil\r\n") as string ?? "";
+            bool cfgOk = cfg.Contains("user = ") && cfg.Contains("p@ss\\\"w\\\\ord") &&
+                        !cfg.Contains("p@ss\"w\\ord\n");
+            int nlCount = inj.Count(c => c == '\n');
+            int crCount = inj.Count(c => c == '\r');
+            Check("BuildCurlUserConfig escapes quotes/backslashes and strips CR/LF injection",
+                cfgOk && nlCount == 1 && crCount == 0 && inj.Contains("user = "),
+                $"cfg={cfg.Replace("\n", "\\n")} injNl={nlCount} injCr={crCount}");
+        }
     }
 
     Resolver.ResetHooks();
@@ -1393,7 +1758,9 @@ internal sealed class LocalH2Server : IDisposable
     public double PerTcpCapBps;
     public string RequireCookie = "";
     public int ActiveTcp, PeakTcp;
+    public int PartActiveTcp, PartPeakTcp;
     public int PartRangeRequests, PartIfRangeCount, MissingCookieRequests;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _partConns = new(StringComparer.Ordinal);
 
     private IHost? _host;
     private RSA? _rsa;
@@ -1455,7 +1822,11 @@ internal sealed class LocalH2Server : IDisposable
                             while (active > (cur = Volatile.Read(ref s.PeakTcp)) &&
                                    Interlocked.CompareExchange(ref s.PeakTcp, active, cur) != cur) { }
                             try { await next(conn); }
-                            finally { Interlocked.Decrement(ref s.ActiveTcp); }
+                            finally
+                            {
+                                if (s._partConns.ContainsKey(conn.ConnectionId)) Interlocked.Decrement(ref s.PartActiveTcp);
+                                Interlocked.Decrement(ref s.ActiveTcp);
+                            }
                         });
                     });
                 });
@@ -1481,6 +1852,14 @@ internal sealed class LocalH2Server : IDisposable
 
                     if (isPart)
                     {
+                        string cid = ctx.Connection.Id;
+                        if (s._partConns.TryAdd(cid, 0))
+                        {
+                            int pa = Interlocked.Increment(ref s.PartActiveTcp);
+                            int cp;
+                            while (pa > (cp = Volatile.Read(ref s.PartPeakTcp)) &&
+                                   Interlocked.CompareExchange(ref s.PartPeakTcp, pa, cp) != cp) { }
+                        }
                         Interlocked.Increment(ref s.PartRangeRequests);
                         if (ctx.Request.Headers.ContainsKey("If-Range")) Interlocked.Increment(ref s.PartIfRangeCount);
                     }
@@ -1529,6 +1908,7 @@ internal sealed class LocalH2Server : IDisposable
     {
         await Task.Delay(450);
         Interlocked.Exchange(ref PeakTcp, Volatile.Read(ref ActiveTcp));
+        Interlocked.Exchange(ref PartPeakTcp, Volatile.Read(ref PartActiveTcp));
         ResetRequestStats();
     }
 

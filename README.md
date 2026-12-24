@@ -11,7 +11,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.8.10**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 84/84 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
+> 当前版本 **1.8.11**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 88/88 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
 >
 > **1.5.0 更新**：桌面端、内核与命令行全部升级到 **.NET 10 LTS**（SDK 10.0.405 / 运行时 10.0.16，单文件自包含发布，不需要另装 .NET）；新增 `global.json` 固定 SDK 特性带、CI 切到 10.0.x，移除不再需要的显式 `Microsoft.Win32.Registry` 包引用，`ProtectedData` 跟随 10.0.16。
 >
@@ -31,7 +31,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 可配置分片大小（1.8.7 起默认自动，可选手动固定分片） | ✅ |
 | 断点续传（kill 后重跑同一命令继续） | ✅ |
 | 分片级失败重试（指数退避） | ✅ |
-| SHA-256 结果校验（可 `--expect-sha256` 强制比对） | ✅ |
+| SHA-256 结果校验（可 `--expect-sha256` 强制比对；1.8.11 起在跑后处理前先验哈希，不符删坏文件并退出码 3，多文件解析/批量明确拒绝） | ✅ |
 | 无 Range 服务器自动回退单连接（1.8.8 起支持 `--retries` 有界自动重试，不支持字节级断点续传） | ✅ |
 | 未知长度（chunked）响应回退 | ✅ |
 | HTTPS（.NET SocketsHttpHandler；Windows 上走系统 TLS/Schannel）与重定向 | ✅ |
@@ -46,7 +46,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | DASH/mpd 下载（0.12.0）：静态 MPD，SegmentTemplate（duration/SegmentTimeline、`r="-1"`、`$Time$`+`presentationTimeOffset`、`$Number$`）、SegmentList（含 `Initialization@range` 与 `mediaRange`）、SegmentBase on-demand（`sidx` 区间，1.8.9 起）、多级 BaseURL；选最高带宽视频+音频轨并发下载，有 ffmpeg 时合并 MP4，无 ffmpeg/合并失败保留视频与 `<stem>.audio.m4a` | ✅ |
 | 网页媒体嗅探（0.7.0–0.12.0）：webRequest 实时记录每标签页的 m3u8/mpd/mp4/m4s/webm/flv 及 Referer/UA/Cookie；分离音视频轨道（DASH/m4s）自动配对、显示画质（4K/1080P/480P）并优先高分辨率，ffmpeg 合并为 MP4；扫描在主世界运行，兼容画质解锁类油猴脚本；对提供 playurl 的站点可主动探测 qn=120 的高画质（账号有权限时）；异常视频响应直接报错 | ✅ |
 | 站点抓取（CLI `grab`，0.13.0）：`lensing grab` 从起始页广度优先镜像静态站点，支持 `--depth/--accept/--reject/--min-size/--max-size/--any-host/--max-pages/--max-files` 等完整参数；0.18.0 的 Win32 GUI 抓取向导在 1.1 C#/WPF 桌面端未保留（桌面端暂无抓取界面） | ✅ |
-| 自适应连接数（0.13.0；1.8.0 起上限 64）：`--threads-min/--threads-max`，从 `--threads-min` 个连接起步，每秒看一次吞吐：有进展就再加一路，最多到 `--threads-max`（1–64）；固定 `-t` 行为不变；1.8.0 修复了起步连接数误用 `-t` 默认值（8）的问题 | ✅ |
+| 自适应连接数（0.13.0；1.8.0 起上限 64）：`--threads-min/--threads-max`，从 `--threads-min` 个连接起步，每秒看一次吞吐：上一次加路后窗口吞吐提升 ≥12% 才继续加（1.8.11 起，队空即停），最多到 `--threads-max`（1–64）；固定 `-t` 行为不变 | ✅ |
 | 多语言界面（0.14.0；1.2.21 起 17 种，1.2.28 起 19 种含趣味语言）：简体中文 / 繁體中文 / English / 한국어 / Tiếng Việt / ไทย / Bahasa Indonesia / हिन्दी / Türkçe / Nederlands / Français / Deutsch / Español / Italiano / Polski / Português / Русский / 文言 / 猫语，可跟随系统；设置里切换、重启生效；按钮/列宽按文字自适应 | ✅ |
 | 紧凑工具栏 + 界面缩放（0.15.0）：横向图标+文字小按钮；设置可选跟随系统 / 100% / 125% / 150% | ✅ |
 | 界面细节（1.2.25）：设置里的语言选择为独立弹层（鼠标移开不消失，选中 / 点开关 / Esc / 点外部才收起）；滚动条统一为 Windows 11「设置」同款细滚动条（3 px 圆条静止清晰可见，悬停/拖动加粗到 6 px，平滑滚动，无弹性回弹，无箭头） | ✅ |
@@ -55,7 +55,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | SOCKS5（0.21.0；1.4 起原生）：`--proxy socks5://[user:pass@]host:port`；HTTP(S) 由 .NET `SocketsHttpHandler` 原生支持（`socks5h://` 按 `socks5://`，域名由代理解析）；FTP 由系统 curl 走 SOCKS5 | ✅ |
 | 外部提取器（1.1.17→1.2.0）：YouTube / X / Instagram / TikTok 等签名站点交给 yt-dlp（内置 `extractors\ytdlp.py` 包装器），视频+音频自动合并；API `/api/extract`；扩展悬浮按钮优先走外部提取，失败才回退页面嗅探；命令只来自设置/自动发现 | ✅ |
 | 网盘分享解析（1.2.0 十家全实测）：粘贴夸克/UC/百度/阿里/115/123/迅雷/移动/天翼/蓝奏分享链接自动识别、提取码（`?pwd=` 或输入框）、文件勾选批量建任务、403 自动重解析；除蓝奏云公开分享免登录外，缺登录态时先弹内嵌 WebView2 登录窗口，登录一次 DPAPI 记住（设置里也能管理），扩展自动同步登录态；解析器是独立插件（协议见 [docs/netdisk.md](docs/netdisk.md)，模板 `resolvers/example.py`，仓库不包含各网盘私有解析器） | ✅ 十家 |
-| 系统代理动态读取（1.2.0）：每次创建下载/探测连接重新读取 Windows 系统代理（`ProxyEnable`/`ProxyServer`）与 `HTTPS_PROXY` 等环境变量，Clash 等代理开关/切换/关闭不需要重启 Lensing | ✅ |
+| 系统代理动态读取（1.2.0；1.8.11 绕过列表）：每次创建下载/探测连接重新读取 Windows 系统代理（`ProxyEnable`/`ProxyServer`）与 `HTTPS_PROXY` 等环境变量，Clash 等代理开关/切换/关闭不需要重启 Lensing；1.8.11 起尊重 `NO_PROXY`/`no_proxy` 与 Windows `ProxyOverride` 例外列表（域/子域/端口/`*`），网盘解析与换直链同样走配置的代理并复用带对应代理环境的常驻解析 worker | ✅ |
 | 网盘文件管理（1.2.20）：主界面工具栏「网盘文件」按钮打开与主界面同风格（Fluent 标题栏 / 圆角卡片 / 自绘列表与下拉框）的统一窗口，一个下拉框切换 阿里云盘 / 115 网盘 / 百度网盘 / 迅雷云盘 / 移动云盘 / 天翼云盘，查看目录、进入文件夹、勾选下载（保留原名）或删除（应用内 Fluent 二次确认框、移入网盘回收站）；工具栏「回收站」切换查看回收站里的文件（灰显 + 删除时间），可恢复所选、彻底删除、清空回收站（应用内红色危险确认框；百度网盘彻底删除由百度安全验证拦截时会弹窗说明并可一键打开百度网盘网页版）；1.2.12 起常驻解析器进程 + 目录短时缓存 + 本地即时更新 + 加载可打断，切换目录/服务明显更快；1.2.13 修复进入子目录后「上一级」仍置灰；1.2.14 支持鼠标中键删除行（文件视图移入回收站、回收站视图确认后彻底删除）；1.2.15 修复部分文件夹双击打不开（按双击所在行直接打开）+ 右键菜单（打开/下载所选/删除所选/恢复所选/彻底删除/清空回收站/刷新）+ Enter 打开、Backspace 上一级；1.2.16 右键菜单改用与主界面相同的 WPF-UI Fluent 菜单样式；1.2.17 网盘窗口改为非模态单实例（主界面开着时仍可点）并禁止最小化（不会缩没）；1.2.18 百度回收站也显示彻底删除/清空回收站并调用百度接口，被百度安全验证拦截时弹窗引导打开网页版；1.2.19 服务下拉只显示已登录的网盘（登录一个显示一个，未登录不占位，一个都没有时提示去登录）；1.2.20 托盘图标右键菜单改用与主界面相同的 WPF-UI Fluent 菜单（关窗口到托盘时也不再弹会压住菜单的系统气泡）；标题栏右侧带边框的「管理网盘登录」按钮；迅雷 OAuth 过期自动用 refresh_token 续期并 DPAPI 缓存 | ✅ 六家网盘 |
 | 应用内网盘登录（1.1.31→1.2.0）：WebView2 登录窗口；百度校验 `BDUSS`、迅雷同时保存 Cookie 与 OAuth `Authorization`、移动云盘改用移动版登录页、天翼直达登录页；登录态只在 Windows DPAPI 本机保存 | ✅ |
 | 扩展悬浮「Lensing」按钮（0.10→1.2.0）：在视频角上一键把当前页最佳媒体交给 Lensing；YouTube / X / Instagram / TikTok 等提取站点优先调用 yt-dlp（视频+音频合并，避免无声音的单轨直链/过期链接），失败才回退页面嗅探 | ✅ |
@@ -93,16 +93,17 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 跳转安全与非 Range 重试（1.8.8）：手动跟随 301/302/303/307/308（≤10 跳、仅 http/https），手动 Cookie/Authorization/URL userinfo 仅发往与原始 URL 同主机地址，跨域自动剥离，各跳 `Set-Cookie` 由共享 `CookieContainer` 按域规则携带，`--user` 凭据绑定原始源站 URI；分片默认直连最终 URL `probe.FinalUrl`（失败重试可回退 `o.Url`），不再每个分片重走源站 302；不支持 Range/chunked 的单流下载按 `--retries` 做任务内有界重试（断流/超时/5xx/408/429/503 与 `Retry-After` 生效，4xx 与磁盘错误快失败），写盘同时流内算 SHA-256 免二次读盘 | ✅ |
 | DASH/HLS 分片可靠性（1.8.9）：DASH 支持 `SegmentTimeline` `r="-1"`（到下一个 `S@t` 或 Period 结束精确展开）、duration 模式 `$Time$` 与 `presentationTimeOffset`、`SegmentList` 的 `Initialization@range` 与单字节 `mediaRange`、`SegmentBase` on-demand（只拉 `indexRange` 解析 `sidx` 区间与 init 区间，不整文件下载）；分片每次 `ReadAsync` 独立过空闲看门狗流式写 `.tmp`（不再把整片缓冲进内存，活跃慢流不被误当整片超时掐断），`init` 先拉先校验；实时上报 `Fraction`/估算 `Total`/`Speed`/`Eta`/`OutputPath`；DASH/HLS 分片统一 4xx（除 408）快失败、429/503 与 `Retry-After`、严格 `o.Retries` 预算内失败排回队尾重试（健康分片优先且不超 N+1 次请求预算）；HLS 分片尊重 `--retries`、Range 校验 `206`/`Content-Range`（忽略 Range 回 200 读头即拒）、未加密直落盘与 AES 本地流式解密、`Speed` 实时刷新；DASH sidecar 指纹忽略签名 query 含路径/Range、按预期长度与 `sizes.txt` 校验缓存、输出名走 `ReserveOutput` 防同名互毁，取消/移除清理 DASH 临时目录，拼接内联哈希免二次整读 | ✅ |
 | HTTP/2 流窗口与多 TCP 池（1.8.10）：`InitialHttp2StreamWindowSize` 默认从 64 KiB 提到 **1 MiB**（高 RTT 下不加 TCP 连接数也提速，实测 WAN RTT 40ms 下 1 条 h2 TCP 提速 1.82×；HTTP/1.1 不受影响）；新增可控 HTTP/2 多 TCP 池（K 个独立 `HttpClient` 各自精确池化 1 条 h2 TCP，避开单开 `EnableMultipleHttp2Connections` 不可控的问题）：`--http2-pool auto|off|N` 与 `--http2-window-kib`；`auto` 默认在 HTTP/2 + 线程 ≥4 + 文件 ≥16 MiB + 剩余分片 ≥4 + 无整体限速时开启 K=`clamp(threads/2,2,4)`（最多 4 条 TCP），单 TCP 限速场景实测比单路多路复用快约 **3.9 倍**（16 MiB 4 MiB/s 每 TCP 限速下 1.03s vs 4.02s），显式 `N`（2–16）绕过文件大小/限速软限制并按线程与分片数封顶；所有池客户端共享 Cookie 容器/请求头、`If-Range` 与安全 302，取消无残留连接；非 HTTP/2 或 `off` 完全保持原逻辑 | ✅ |
+| 边界正确性与收尾加固（1.8.11）：Pair 暂停/音轨失败保留已下完视频轨与半截分片（固定 `.lensing-pair` 指纹缓存、完成轨道 `.done` 校验复用 0 重下）、`Clone` 补齐鉴权与线程/HTTP2 参数、无 ffmpeg 回退按视频真实容器后缀保存（WebM 不伪装 `.mp4`）并复用哈希；代理尊重 `NO_PROXY`/`ProxyOverride`；401 也自动重取直链且最多 2 次有界刷新防刷接口（路径含裸 `403` 不误触）；解析器统一走配置代理且带代理时也复用常驻 `--worker`；`--expect-sha256` 先验再后处理、不符删坏文件与缓存、多文件明确拒绝；运行中 `Remove` 在 worker 退出后兜底清缓存无孤儿目录；合并前查目标盘剩余空间（不足保留分片提示腾出空间续传）、免强制物理写穿刷盘、实时显示 `正在合并 x%`；自适应仅在边际吞吐提升 ≥12% 时继续加路；FTP 密码改 `curl -K -` 走 stdin（不暴露命令行、引号反斜杠正确转义）且实时上报速度/ETA | ✅ |
 
 ## 安装与运行
 
-**桌面应用（1.8.10）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
+**桌面应用（1.8.11）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.8.10
-# 日常使用：直接双击 dist\app-1.8.10\lensing-gui.exe
-# 或运行 Releases 里的 Lensing-1.8.10-setup.exe（Inno Setup 每用户安装，无需管理员权限）
+  -p:PublishSingleFile=true -o dist/app-1.8.11
+# 日常使用：直接双击 dist\app-1.8.11\lensing-gui.exe
+# 或运行 Releases 里的 Lensing-1.8.11-setup.exe（Inno Setup 每用户安装，无需管理员权限）
 ```
 
 **命令行（CLI，C# / .NET 10）：** 与桌面端共用 `Lensing.Core` 内核，由 `app/Lensing.Cli` 构建成自包含单文件 `lensing.exe`（不需要另装 .NET）；HTTP(S) 走 .NET `SocketsHttpHandler`（SOCKS5 由它原生支持），FTP/FTPS 交给 Windows 自带的 `curl.exe`。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
@@ -225,19 +226,19 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.8.10-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.8.10-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
+**安装版（推荐）**：运行 `Lensing-1.8.11-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.8.11-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
 
-**便携版**：`Lensing-1.8.10-win64.zip` 解压即用。
+**便携版**：`Lensing-1.8.11-win64.zip` 解压即用。
 
-**精简版（可选）**：如果不想下载约 83 MB 的完整安装包，可以用 `Lensing-1.8.10-setup-lite.exe`（约 5–6 MB）。它包含框架依赖版的桌面程序与命令行（功能相同），但需要本机装有 **.NET 10 Desktop Runtime**（约 55 MB，微软官方免费）；安装器检测不到运行时会提示并打开官方下载页，装好运行时后重新运行安装包即可。精简版与完整版共用同一安装目录与数据，之后随时可以用完整安装包覆盖升级，不需要先卸载。
+**精简版（可选）**：如果不想下载约 83 MB 的完整安装包，可以用 `Lensing-1.8.11-setup-lite.exe`（约 5–6 MB）。它包含框架依赖版的桌面程序与命令行（功能相同），但需要本机装有 **.NET 10 Desktop Runtime**（约 55 MB，微软官方免费）；安装器检测不到运行时会提示并打开官方下载页，装好运行时后重新运行安装包即可。精简版与完整版共用同一安装目录与数据，之后随时可以用完整安装包覆盖升级，不需要先卸载。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.8.10-setup.exe
+Unblock-File .\Lensing-1.8.11-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.8.10-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.8.10-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.8.11-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.8.11-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。
@@ -500,7 +501,7 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 
 ![done](docs/screenshots/done.png)
 
-自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 84 用例、桌面引擎与本地 API 89 项测试、状态库/日志/诊断 141 项检查，另有发布版/安装器冒烟测试）：
+自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 88 用例、桌面引擎与本地 API 104 项测试、状态库/日志/诊断 141 项检查，另有发布版/安装器冒烟测试）：
 
 ![tests](docs/screenshots/tests.png)
 
@@ -518,9 +519,9 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 py tests/run_tests.py
 ```
 
-桌面端与状态层：`dotnet run --project tests/engine -c Release`（89 项：HTTP/2 1 MiB 流窗口与多 TCP 池策略/本地 Kestrel TLS h2 池 TCP 数与限速提速实测/Cookie 与 If-Range 跨池一致/取消无残留，分段/续传/HLS/AES-128/配对合并/限速、DASH `r=-1`/`$Time$` PTO/`SegmentBase` sidx/init 与单字节 range/实时进度与 sidecar 指纹长度校验/并发同名隔离/队尾重排预算、HLS `o.Retries`/Range 206/实时 `Speed`/队尾重试、302 跨域凭据剥离与 FinalUrl 直连、非 Range 断流重试次数与 Retry-After、中途换文件拒绝合并、重试预算与滴流上限、限并发降级参数与累计耗时、压缩单文件、空闲工作窃取提速与合并精确性、-t 1 不自拆、慢连接看门狗断点重连提速与字节精确、用户限速不干扰、续传不采用孤儿分片字节、看门狗纯判定边界规则、真实 DownloadManager 的网盘直链 403 重取与云盘清理、API 来源校验）；`dotnet run --project tests/state -c Release`（141 项检查：SQLite schema 与迁移、网盘刷新标记持久化、DPAPI 密文、解析器 JSON 凭据只取内层 cookie、进度/总大小更新刷新 PercentText、下载中百分比不到 100%、连接上限 64、自动分类规则/移动/ini 转义、媒体自动转 MP4 开关/任务字段/期望 SHA-256/计划任务字段与旧 ini/tasks 导入且不重复导入、损坏旧任务文件仍能读库、损坏数据库备份重建、API 任务持久化、日志轮转与 JSON 行、诊断包对日志/命令二次脱敏、并发写）。动态细分有/无对比：`py tests/bench_dynamic_split.py`。
+桌面端与状态层：`dotnet run --project tests/engine -c Release`（104 项：1.8.11 代理 `NO_PROXY`/`ProxyOverride` 绕过/401 与有界 403 重解析/Pair 暂停保视频缓存与真实后缀回退/运行中 Remove 清理/合并空间预检与合并进度/自适应边际增益/FTP stdin 凭据转义，HTTP/2 1 MiB 流窗口与多 TCP 池策略/本地 Kestrel TLS h2 池 TCP 数与限速提速实测/Cookie 与 If-Range 跨池一致/取消无残留，分段/续传/HLS/AES-128/配对合并/限速、DASH `r=-1`/`$Time$` PTO/`SegmentBase` sidx/init 与单字节 range/实时进度与 sidecar 指纹长度校验/并发同名隔离/队尾重排预算、HLS `o.Retries`/Range 206/实时 `Speed`/队尾重试、302 跨域凭据剥离与 FinalUrl 直连、非 Range 断流重试次数与 Retry-After、中途换文件拒绝合并、重试预算与滴流上限、限并发降级参数与累计耗时、压缩单文件、空闲工作窃取提速与合并精确性、-t 1 不自拆、慢连接看门狗断点重连提速与字节精确、用户限速不干扰、续传不采用孤儿分片字节、看门狗纯判定边界规则、真实 DownloadManager 的网盘直链 403 重取与云盘清理、API 来源校验）；`dotnet run --project tests/state -c Release`（141 项检查：SQLite schema 与迁移、网盘刷新标记持久化、DPAPI 密文、解析器 JSON 凭据只取内层 cookie、进度/总大小更新刷新 PercentText、下载中百分比不到 100%、连接上限 64、自动分类规则/移动/ini 转义、媒体自动转 MP4 开关/任务字段/期望 SHA-256/计划任务字段与旧 ini/tasks 导入且不重复导入、损坏旧任务文件仍能读库、损坏数据库备份重建、API 任务持久化、日志轮转与 JSON 行、诊断包对日志/命令二次脱敏、并发写）。动态细分有/无对比：`py tests/bench_dynamic_split.py`。
 
-**84/84 通过（2026-12-24，Windows 11，C# CLI `lensing.exe`；缺少 ffmpeg 时合并用例自动跳过）：**
+**88/88 通过（2026-12-24，Windows 11，C# CLI `lensing.exe`；缺少 ffmpeg 时合并用例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -532,7 +533,7 @@ py tests/run_tests.py
 | zero-byte file | 0 字节文件正确创建 |
 | 404 handling | 非 0 退出码并报告 404 |
 | existing output / --force | 默认拒绝覆盖；`--force` 后哈希一致 |
-| --expect-sha256 guard | 哈希不符时退出码 3 |
+| --expect-sha256 guard | 哈希不符时退出码 3 且删除坏文件与分片缓存（1.8.11 起先验再后处理） |
 | flaky server -> per-chunk retries | 注入「每段首次只发一半就断开」，重试后哈希一致 |
 | filename from URL (unicode) | 中文+空格文件名百分号解码正确 |
 | Content-Disposition UTF-8 name | 服务器发送原始 UTF-8 文件名（GBK/Latin-1 乱码回转）正确还原 |
@@ -582,6 +583,10 @@ py tests/run_tests.py
 | DASH/HLS status & --retries policy CLI | DASH 404 在 `--retries 3` 下精确 1 次请求快失败；HLS 持续 500 在 `--retries 0`/`2` 下精确 1/3 次请求；HLS 429 `Retry-After: 1` 等待 ≥0.9s 后第 2 次成功且哈希一致 |
 | HTTP/2 pool CLI flags + HTTP/1.1 fallback | `--http2-pool 4`/`off`/`auto` 均正常下载且哈希一致；非法 `--http2-pool bogus` 以参数值错误拒绝（非 unknown option） |
 | HTTP/2 window CLI flag + help | `--help` 包含 `--http2-pool` 与 `--http2-window-kib`；`--http2-window-kib 2048 --http2-pool off` 正常下载且哈希一致 |
+| --expect-sha256 before post + delete bad | 哈希不符退出码 3、坏文件与缓存删除且坏 `.zip` 不生成；正确哈希配合 `--post archive` 正常打包并提示验证通过 |
+| --expect-sha256 multi-file rejected | 多文件 `--resolve` 携带 `--expect-sha256` 在下载前明确报错退出，不静默忽略也不落盘文件 |
+| Resolver proxy worker persist + proxy env | `serve --proxy ... --resolver ...` 下连续两次 `/api/resolve` 由同一常驻解析 worker（PID 相同）处理，且 worker 环境 `LENSING_PROXY` 与配置代理一致 |
+| FTP special password via stdin config | 含双引号/反斜杠的特殊密码经 `-K -` stdin 发送，本地 FTP 服务器收到精确一致的 `PASS` 行且文件哈希一致 |
 | mirror same-size content mismatch rejected | 同大小但内容不同的镜像：抽样哈希不符 → `Mirror skipped (content mismatch)`，不被列为可用源，成品哈希等于主链接内容 |
 | HTTP 404 fails fast + 429 honours Retry-After | 分片请求返回 404：3 s 内失败并报 404（不再退避重试约 8 s）；429 带 `Retry-After: 1`：等待 ≥0.85 s 后重试成功、哈希一致 |
 | stalled connection hits idle read timeout | 服务器发完 206 头与 4 KiB 后卡住：`LENSING_STALL_TIMEOUT=1.5` 下按空闲超时断开、从半截续传，约 1.5–2 s 完成且哈希一致 |
@@ -603,7 +608,7 @@ py tests/run_tests.py
 | API: probe + cookie download | `/api/probe` 无 Cookie 报 404、带 Cookie 返回大小与 Range 支持且不建任务；`/api/download?cookie=` 下载哈希一致 |
 | IPv6 loopback download | `::1` 上的测试服务器，多连接下载哈希一致 |
 | on-complete run:<cmd> | `--on-complete run:echo ok>file` 在下载成功后执行并等待完成 |
-| API: pair fallback without ffmpeg | 找不到 ffmpeg 时任务完成并保留视频，音频另存为 `<名称>.audio.m4s`，备注说明原因 |
+| API: pair fallback without ffmpeg | 找不到/禁用 ffmpeg 时任务完成，视频按真实容器后缀保存（`.webm` 不伪装 `.mp4`），音频另存 `<名称>.audio.m4s`，备注说明原因；音轨中断续传可复用已下完视频轨 |
 | benchmark 1 vs 8 connections | 限速服务器上多连接带来真实加速 |
 | browser API: download + cancel | `serve` 模式经 HTTP 触发下载、哈希一致；运行中任务可取消 |
 
@@ -758,8 +763,8 @@ Lensing/
 │   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
 │   ├── bench_dynamic_split.py # 动态细分有/无耗时对比（Markdown 表格 + 条形图）
-│   ├── run_tests.py      # 84 个端到端用例 + 基准（含 API、HLS、DASH r=-1/$Time$/Range/SegmentBase 与慢流、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver、diag、断线续传/换文件/镜像校验/无校验器抽样续传/-f 真重下/重试预算/压缩兜底/扩展自动分片迁移/302 凭据域隔离与非 Range 重试/404-429/卡死超时/并发 serve）
-│   ├── engine/           # 托管引擎、DownloadManager、HTTP/2 Kestrel 测试与本地 API 测试（89 项；直接编译引擎/DownloadManager/后处理等 Lensing.Core 源码）
+│   ├── run_tests.py      # 88 个端到端用例 + 基准（含 API、HLS、DASH r=-1/$Time$/Range/SegmentBase 与慢流、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver、diag、断线续传/换文件/镜像校验/无校验器抽样续传/-f 真重下/重试预算/压缩兜底/扩展自动分片迁移/302 凭据域隔离与非 Range 重试/404-429/卡死超时/并发 serve）
+│   ├── engine/           # 托管引擎、DownloadManager、HTTP/2 Kestrel 测试与本地 API 测试（104 项；直接编译引擎/DownloadManager/后处理等 Lensing.Core 源码）
 │   ├── state/            # 状态库/日志/诊断测试（141 项检查；SQLite 迁移与损坏重建、DPAPI、连接上限、自动分类规则/移动、媒体自动转 MP4 开关/任务字段、API 任务与网盘刷新字段持久化、日志轮转、诊断脱敏、并发写）
 │   └── smoke_gui.py      # 发布版桌面应用与安装器冒烟测试（启动/下载/暂停/继续/取消/扩展注册）
 ├── scripts/              # 便携包、Inno Setup 安装包、CRX3 签名、扩展 zip、校验和、翻译表生成
@@ -769,7 +774,7 @@ Lensing/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（1.8.10）
+├── VERSION               # 版本号单一来源（1.8.11）
 ├── CHANGELOG.md          # 版本变更记录
 ├── docs/releasing.md     # 发布手册（bump → CI → tag 自动发 Release）
 ├── README.md

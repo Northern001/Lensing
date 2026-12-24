@@ -2,6 +2,36 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.11] - 2026-12-24
+
+**边界正确性与收尾加固包：Pair 暂停保留已下视频轨与真实容器后缀回退、代理 `NO_PROXY`/`ProxyOverride` 绕过列表、401/403 有界自动刷新与解析器代理常驻 worker、`--expect-sha256` 先验后处理与删坏文件、删除运行中任务清理竞态消除、合并空间预检与实时合并进度、自适应边际增益判定、FTP 凭据走 stdin 与实时速度。**
+
+### Fixed
+
+- **Pair 独立音视频合并暂停丢已下视频与无 ffmpeg 后缀造假（`Pair.cs`）**：
+  - 此前每次新建随机 `.lensing-pair-<GUID>` 目录并在 `finally` **无条件删除**，子任务还写死 `Force = true`：音轨下到一半暂停/取消、或音轨下载失败时，已花半小时下完的视频轨被直接删掉，下次从 0 重下。现改为固定缓存目录 `<输出>.lensing-pair`，`index.txt` 记录视频/音频 URL 路径指纹（不含签名 query，链接刷新可续传；路径变了或 `-f` 才重建）。子任务 `Force=false`、`ResumeOutput=true`，已完成的轨道写 `<轨道>.done`（大小 + SHA-256）并在续传时核对文件实际大小一致后**直接复用（0 次重下、不重新 `HashFile`）**；未完成轨道保留子任务 `.lensing` 分片继续断点续传。只有完整交付成功（合并或回退）才清理 `.lensing-pair`；失败/取消保留，`DownloadManager` 取消/移除时由 `CleanupTemps` 清理。
+  - `Clone` 此前漏拷 `AuthUser/AuthPass`（Basic/NTLM 音轨会 401/403）、`ThreadsMin/ThreadsMax`、HTTP/2 池与窗口参数、`ResumeOutput` 等，现已全部补齐（音频子任务仍清空视频镜像列表）。
+  - **无 ffmpeg / 合并失败回退不再把 WebM/MKV 伪装成 `.mp4`**：按视频源真实容器后缀保存（`.webm`→`.webm`、`.mkv`→`.mkv`、`.mov`→`.mov`、`.mp4`/`.m4s`→`.mp4`），若用户指定的输出名后缀与真实容器不一致则自动改用真实后缀（不覆盖已有同名文件），备注明确写出视频实际文件名与旁边单独保存的 `<名称>.audio.m4s`；直接复用子任务已算好的 `Sha256` 不再二次整读。`FindFfmpeg` 新增 `LENSING_FFMPEG` 显式指定路径与 `LENSING_NO_FFMPEG=1` 测试/调试禁用开关。
+- **系统/环境代理忽略绕过列表（2.4，`Engine.cs` `DetectSystemProxy` / `BuildProxyBypassList`）**：此前只设 `BypassProxyOnLocal=true`，忽略 `NO_PROXY`/`no_proxy` 和 Windows 注册表 `ProxyOverride`。现在环境代理读取 `NO_PROXY`/`no_proxy`、系统代理读取 `ProxyOverride`，统一转为 `WebProxy.BypassList` 正则数组：逗号/分号分隔，支持 `*` 全绕过、`<local>`（交 `BypassProxyOnLocal`）、前导 `.` 或 `*.` 匹配该域及子域、裸域名/IP 精确匹配、`host:port` 端口限定、IPv6 方括号；每条正则用 `://` 锚定协议分隔并以 `(?=[/?#]|$)` 收尾（因 .NET `BypassList` 是对完整 URI 做非锚定匹配，未锚定的 `example\.com` 会误中 `notexample.com`）。实测 `sub.example.com` 绕过而 `notexample.com`、`sub.exact.test`（裸 `exact.test` 只匹配精确主机）不绕过，端口 `example.org:8443` 不影响 443。
+- **403/401 自动重解析薄弱点（2.2，`DownloadManager.cs`）**：
+  - `IsAuthExpiredError` 改为精确匹配 `HTTP 401`/`HTTP 403`（含 `HTTP/1.1 401/403`）状态码令牌，替代 `result.Error.Contains("403")`：新增 **HTTP 401** 过期自动重取直链，路径里含裸 `403`（如 `C:\403\dir\a.bin`）不再误判，同时不会误配 `HTTP 4030`。
+  - 单次 `if` 改为**最多 2 次有界自动刷新循环**（首发 1 次 + 最多 2 次刷新下载，共最多 3 次引擎尝试；第 2 次刷新前递增退避 1s 防刷接口，退避期间用户取消立即按取消处理）；仅当刷新返回了新直链才重下，刷新本身失败记录原因、循环结束后统一附一次 `直链刷新失败：<原因>`，不重复堆叠错误串。
+- **解析器代理透传与常驻 worker 隔离（2.3，`Resolver.cs`、`DownloadManager.cs`、`AddWindow.xaml.cs`、`Program.cs`）**：
+  - `Resolver.RunAsync` 默认 `useProxy` 改为 `true`，`RunDirectAsync`、`CloudDirectAsync`、云盘文件管理 `RunRawAsync`、`RunCleanupAsync` 以及分享重解析、GUI 解析、CLI `--resolve` 全部改为传 `useProxy: true`——用户配置 `Config.Proxy`（或 CLI `--proxy`，CLI 现在同步写入 `CoreEnv.Config.Proxy` 供解析器读取）时，网盘解析、换直链、云盘管理与清理子进程统一带上代理环境变量（`HTTP_PROXY`/`HTTPS_PROXY`/`LENSING_PROXY`），不再静默绕过代理直连。CLI `serve` 新增把命令行已有的 `--resolver` 参数写入 `Config.Resolver`（仅本地启动命令行指定，HTTP 请求方依然无法指定程序，API 安全边界不变）。
+  - 常驻 `--worker` 此前在 `proxy.Length != 0` 时直接绕过、每次冷启动 Python。现去掉该限制，worker 复用 key 扩展为 `(argv, AppDir, proxy)`，`StartWorker` 与一次性进程共用 `ApplyProxyEnv` 注入完全相同的代理环境变量——**配置代理后连续多次解析仍复用同一常驻 Python 进程**（实测两次 `/api/resolve` 返回解析器自报 PID 相同且 `LENSING_PROXY` 与配置一致），不同代理切换则安全重启对应环境的新 worker。
+- **CLI `--expect-sha256` 校验顺序与遗漏（2.8，`app/Lensing.Cli/Program.cs`）**：此前先打印 `Saved:`、跑完 `--post` 压缩/转码/解压后才比对哈希，不符只 `return 3` 却**不删坏文件**；`--resolve` 多文件时静默忽略哈希参数。现改为在打印 `Saved:`、执行 `--post` 或 `--on-complete` **之前**先校验：不一致即删除坏文件与分片缓存目录（`.lensing`/`.lensing-hls`/`.lensing-dash`/`.lensing-pair` 等）并退出码 3（保留 `SHA-256 mismatch` 提示，格式与旧测试兼容），不产 zip、不跑后处理/关机动作；`--resolve` 结果非单文件或通配多 URL 带 `--expect-sha256` 时**在下载前直接明确报错拒绝**（指出只适用于单文件）。GUI 路径哈希不符清理的 sidecar 后缀列表同步补齐 `.lensing-dash`、`.lensing-pair`。
+- **删除/清理竞态与 UI 线程写库小项（2.5、2.9）**：
+  - `Remove` 运行中任务此前先 `cts.Cancel()` 不等 worker 退出就立刻在 UI 线程同步 `CleanupTemps` 删目录，文件句柄未关导致 `Directory.Delete` 失败被吞、留下孤儿 `.lensing`。现改为 `_pendingTempCleanup` 集合与 `RunAsync` 的 `finally` 共用同一把 `_gate` 锁做**无死锁交接**：`Remove` 立即从列表移除、取消任务并做尽力清理，若任务仍在 `_running` 中则登记清理标记，`RunAsync` 在 worker 与引擎全部退出后的 `finally` 里原子取出标记再执行 `CleanupTemps`（不在 UI 线程阻塞 `Wait`）。`CleanupTemps` 目录/文件清单补齐 `.lensing-pair` 与 `.muxing.mp4`（暂停路径依旧不调用、保留续传缓存）。
+  - `ScheduleCleanup` 云盘副本清理完成回调原在 `Ui(...)` 里调同步全表写盘 `SaveNow()`，改为防抖 `SaveSoon()`。
+- **合并阶段空间预检、写穿刷盘与“假卡住”进度（3.4，`Engine.cs`、`Hls.cs`）**：合并前先清旧 `.lensing-merge` 残留并检查目标盘可用空间（读 `DriveInfo.AvailableFreeSpace` 失败不阻塞；纯判定 `IsMergeSpaceInsufficient` 仅在已知 `freeBytes >= 0` 且小于合并所需字节数时拒绝）——不足时立即给出明确中文提示（`磁盘剩余空间不足…已保留全部分片，腾出空间后重试即可续传合并`），**不写 `.lensing-merge`、保留全部已下分片供续传**，避免下到 100% 后白写一遍再因盘满失败。合并落盘 `outFs.Flush(true)`（强制物理写穿刷盘）改为 `await outFs.FlushAsync(ct)`（HTTP 与 HLS 合并一致，仍由关闭句柄保证文件内容完整交付）。合并拷贝循环按已合并字节实时计算百分比，每次整数百分比变化上报 `Note = 正在合并 x%`、`Done`/`Fraction` 同步更新（GUI 经现有 `p.Note → task.Message` 回调直接显示合并进度，不再干显示 100%/99% · 0 B/s）。
+- **自适应增长“每秒动 1 字节就加一路”（3.5.1）**：旧增长循环条件 `if (speed >= 1) Spawn()` 单位是字节/秒，注释写“速度不降就再加”却从不比较吞吐增益。现由纯判定 `ShouldGrowAdaptiveConnections` 控制：上次刚加过路时要求当前窗口吞吐较上一窗口提升 **≥12%** 才继续加，队列空（`remainingParts == 0`）**立即 `break` 退出增长循环**（开发自测中曾因只返回 false 漏写 `break` 导致 `await growth` 在队列空且 `started < maxWorkers` 时挂起，被 CLI 全量测试抓出并修复），仍保持仅在显式 `--threads-min/--threads-max` 自适应模式下运行，固定 `-t` 行为完全不变。
+- **FTP 密码命令行暴露与引号转义损坏、进度无速度（2.9 校准确认真 bug）**：`Ftp.cs` 此前用单字符串 `new ProcessStartInfo(curl, argsString)` 拼 `-u "user:pass"`——密码既暴露在进程命令行中，密码含双引号/反斜杠时还会打乱 Windows argv 引号配对（实测密码含 `"` 时 curl 直接报 `option -C -`/`no URL specified` 参数解析错乱）。现改为：`ProcessStartInfo.ArgumentList` 逐项传参（路径含空格无需手工加引号），凭据改由 `curl -K -` 从 stdin 读取 `user = "<escaped>"` 配置（`BuildCurlUserConfig` 对 `\` 与 `"` 加反斜杠转义并剥离 CR/LF 防配置注入），写完即关闭 stdin 并同时排空 stdout/stderr；续传偏移从 `-C -` 改为明确数值 `-C <localBytes>`（避开 `-` 被当参数解析的歧义，协议仍发 `REST <offset>`）。下载循环进度回调补真实 `Speed` 与 `Eta`（此前不填导致 FTP GUI 速度恒显 `0 B/s`）。`FindCurlExe` 支持可选 `LENSING_CURL` 指定 curl 路径。
+
+### Tests
+
+- `tests/engine` **89 → 104**（+15 项；本地 TLS HTTP/2 测试服务器连接统计升级为按 `PartPeakTcp` 只统计「处理过本次非探测分片请求且仍打开」的 TCP 连接峰值，消除探针 socket 关闭延迟造成的偶发 +1 毛刺）：`NO_PROXY` 域/端口/负例与 `*`、`ProxyOverride` `<local>`/端口/`*.` 转换、`IsAuthExpiredError` 真假表、真实 `DownloadManager` 401 自动刷新成功（解析调用 1 次）、持续 403 有界 2 次刷新（3 个不同 query URL）、`Pair.Clone` 字段完整、Pair 音轨中途取消保留视频缓存且续传 **0 次视频重下**、WebM 无 ffmpeg 回退真实后缀与双哈希、`.lensing-pair`/`.muxing.mp4` 清理开关、运行中 `Remove` 后孤儿 `.lensing` 自动清空且不复生、合并空间纯判定与空间不足保留分片后释放空间续传成功、合并 `正在合并 x%` 到 100% 实时进度与精确哈希、自适应边际增益表、FTP stdin 配置转义与 CR/LF 注入剥离。
+- CLI `tests/run_tests.py` **84 → 88**（+4 例）：`--expect-sha256` 先验后处理且删坏文件（坏 `.zip` 不产生、正确哈希 + `--post archive` 成功）、多文件 `--resolve` 带 `--expect-sha256` 在下载前拒绝、解析器代理常驻 worker 复用（`serve --proxy --resolver` 起真进程，两次 `/api/resolve` 返回同 worker PID 且带正确 `LENSING_PROXY` 环境变量）、含引号/反斜杠特殊 FTP 密码经 stdin 完整传输（本地 `ftp_server.py` 记录精确 `PASS` 行且文件哈希一致）。既有 Pair ffmpeg 合并、无 ffmpeg 回退（改用 `LENSING_NO_FFMPEG=1` 确定性触发）、FTP 续传/取消续传、自适应增长等全部通过。
+
 ## [1.8.10] - 2026-12-24
 
 **HTTP/2 高上限包：HTTP/2 初始流窗口默认从 64 KiB 提到 1 MiB（高 RTT 链路提速不加连接数），并新增可控多 TCP 连接池（K 个独立 `HttpClient`，`auto` 自适应默认开启 + `--http2-pool` / `--http2-window-kib` 手动档位与窗口配置）。**

@@ -9,9 +9,9 @@
     <NoWarn>$(NoWarn);CA1416</NoWarn>
     <AssemblyName>Lensing.Core</AssemblyName>
     <RootNamespace>Lensing.App</RootNamespace>
-    <Version>1.8.10</Version>
-    <FileVersion>1.8.10.0</FileVersion>
-    <AssemblyVersion>1.8.10.0</AssemblyVersion>
+    <Version>1.8.11</Version>
+    <FileVersion>1.8.11.0</FileVersion>
+    <AssemblyVersion>1.8.11.0</AssemblyVersion>
   </PropertyGroup>
 
   <ItemGroup>

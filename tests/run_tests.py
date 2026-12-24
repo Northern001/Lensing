@@ -911,9 +911,8 @@ def test_api_merge_without_ffmpeg():
     apidir = os.path.join(WORK, "api_merge_noffmpeg")
     os.makedirs(apidir, exist_ok=True)
     env = os.environ.copy()
-    env["PATH"] = r"C:\Windows\System32;C:\Windows"
+    env["LENSING_NO_FFMPEG"] = "1"
     env.pop("LENSING_FFMPEG", None)
-    env.pop("TURBOGET_FFMPEG", None)
     proc, base = _start_api(apidir, env)
     try:
         with ServerCtx(SRV) as srv:
@@ -2138,6 +2137,152 @@ def test_http2_window_cli_flag():
         r = run([srv.url(name), "-o", out, "--http2-window-kib", "2048", "--http2-pool", "off", "-t", "2", "-q", "-f"], timeout=60)
     check(r.returncode == 0 and sha256_file(out) == src_hash,
           "CLI --http2-window-kib download failed: rc=%d %s" % (r.returncode, (r.stdout + r.stderr)[-200:]))
+
+
+def test_expect_sha256_before_post_and_delete():
+    """Hash mismatch must exit 3, delete bad file/sidecar, and never run post actions."""
+    _, src_hash = make_file("sha_post_guard.bin", 512 << 10, 902)
+    out = os.path.join(OUT, "sha_post_guard_out.bin")
+    bad_zip = out + ".zip"
+    for p in (out, bad_zip):
+        if os.path.exists(p):
+            os.remove(p)
+    with ServerCtx(SRV) as srv:
+        r = run([srv.url("sha_post_guard.bin"), "-o", out, "--expect-sha256", "0" * 64,
+                 "--post", "archive", "-q"], timeout=60)
+    check(r.returncode == 3 and "mismatch" in (r.stdout + r.stderr).lower(),
+          "expected hash mismatch rc=3, got rc=%d: %s" % (r.returncode, (r.stdout + r.stderr)[-200:]))
+    check(not os.path.exists(out) and not os.path.exists(bad_zip) and not os.path.exists(out + ".lensing"),
+          "bad file/zip/sidecar left behind: bin=%s zip=%s dir=%s" % (
+              os.path.exists(out), os.path.exists(bad_zip), os.path.exists(out + ".lensing")))
+
+    with ServerCtx(SRV) as srv:
+        ok_out = os.path.join(OUT, "sha_post_ok.bin")
+        r2 = run([srv.url("sha_post_guard.bin"), "-o", ok_out, "--expect-sha256", src_hash,
+                  "--post", "archive", "-q"], timeout=60)
+    check(r2.returncode == 0 and os.path.isfile(ok_out) and os.path.isfile(ok_out + ".zip")
+          and "SHA-256 verified OK" in r2.stdout,
+          "correct hash before post failed: rc=%d %s" % (r2.returncode, (r2.stdout + r2.stderr)[-200:]))
+
+
+def test_expect_sha256_multi_file_rejected():
+    """--resolve with multiple files and --expect-sha256 must fail clearly instead of ignoring hash."""
+    make_file("res_a.bin", 64 << 10, 903)
+    make_file("private.res.bin", 64 << 10, 904)
+    script = os.path.join(BASE, "tests", "fake_resolver.py")
+    resolver = '"%s" "%s"' % (sys.executable, script)
+    share = "http://share.test/abc"
+    with ServerCtx(SRV) as srv:
+        env = dict(os.environ, FAKE_RESOLVE_BASE=srv.base)
+        work = os.path.join(WORK, "sha_multi")
+        os.makedirs(work, exist_ok=True)
+        r = run([share, "--resolve", "--resolver", resolver, "--cookie", "sess=ok", "--password", "pw",
+                 "--expect-sha256", "0" * 64, "-q"], cwd=work, env=env, timeout=60)
+    txt = (r.stdout + r.stderr).lower()
+    check(r.returncode != 0 and "expect-sha256" in txt and "Saved:" not in r.stdout,
+          "multi-file --resolve + --expect-sha256 should reject before downloading: rc=%d out=%s"
+          % (r.returncode, (r.stdout + r.stderr)[-200:]))
+
+
+def test_resolver_proxy_worker_persist_cli():
+    """serve --resolver + --proxy: resolver workers must receive proxy env and be reused across requests."""
+    work = os.path.join(WORK, "resolver_proxy_worker")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work, exist_ok=True)
+    script = os.path.join(work, "resolve.py")
+    script_src = r"""
+import json, os, sys
+
+def emit(path):
+    req = json.load(open(path, encoding="utf-8"))
+    url = req.get("url", "")
+    if "share.test" not in url:
+        sys.stdout.write("UNHANDLED\n")
+        return
+    ua = "WPID=%d|PROXY=%s" % (os.getpid(), os.environ.get("LENSING_PROXY", ""))
+    sys.stdout.write("OK\n")
+    sys.stdout.write("FILE\thttp://127.0.0.1:1/f.bin\tw.bin\t123\t\t\t%s\n" % ua)
+    sys.stdout.flush()
+
+if "--worker" in sys.argv:
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        p = line.strip()
+        if not p:
+            continue
+        emit(p)
+        sys.stdout.write("@@LENSING-END@@\n")
+        sys.stdout.flush()
+else:
+    emit(sys.argv[1])
+"""
+    with open(script, "w", newline="\n", encoding="utf-8") as f:
+        f.write(script_src)
+    port = free_port()
+    proc = subprocess.Popen(
+        [EXE, "serve", "--port", str(port), "--dir", work, "--proxy", "http://127.0.0.1:18888",
+         "--resolver", '"%s" "%s"' % (sys.executable, script), "-q"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    base = "http://127.0.0.1:%d" % port
+    try:
+        deadline = time.time() + 15
+        up = False
+        while time.time() < deadline:
+            try:
+                urllib.request.urlopen(base + "/api/ping", timeout=1).read()
+                up = True
+                break
+            except Exception:
+                time.sleep(0.1)
+        check(up, "serve did not start")
+        u = base + "/api/resolve?url=" + urllib.parse.quote("http://share.test/x", safe="")
+        with urllib.request.urlopen(u, timeout=20) as resp:
+            j1 = json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(u, timeout=20) as resp:
+            j2 = json.loads(resp.read().decode("utf-8"))
+        check(j1.get("ok") and j2.get("ok"), "resolve failed: %s / %s" % (j1, j2))
+        ua1 = j1["files"][0]["userAgent"]
+        ua2 = j2["files"][0]["userAgent"]
+        p1 = ua1.split("|")[0]
+        p2 = ua2.split("|")[0]
+        px1 = ua1.split("|", 1)[1] if "|" in ua1 else ""
+        check(p1 == p2 and p1.startswith("WPID=") and px1 == "PROXY=http://127.0.0.1:18888",
+              "proxy worker not reused or proxy env missing: ua1=%r ua2=%r" % (ua1, ua2))
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except Exception:
+            proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+
+
+def test_ftp_special_password_stdin():
+    """Password with quotes/backslashes must be transmitted intact and never mangled via argv quoting."""
+    from ftp_server import FtpServer
+
+    data = random.Random(990).randbytes(256 * 1024)
+    fname = "ftp_pw_special.bin"
+    with open(os.path.join(SRV, fname), "wb") as f:
+        f.write(data)
+    password = 'p@ss"w\\ord'
+    srv = FtpServer(SRV)
+    try:
+        url = "ftp://bob:%s@127.0.0.1:%d/%s" % (urllib.parse.quote(password, safe=""), srv.port, fname)
+        dst = os.path.join(OUT, "ftp_special_out.bin")
+        if os.path.exists(dst):
+            os.remove(dst)
+        r = run([url, "-o", dst, "-t", "1"], timeout=60)
+        want_pass = "PASS " + password
+        check(r.returncode == 0 and sha256_file(dst) == hashlib.sha256(data).hexdigest(),
+              "ftp special password download failed: rc=%d %s" % (r.returncode, (r.stdout + r.stderr)[-200:]))
+        check(want_pass in srv.requests,
+              "server did not receive exact password line; PASS lines=%r" % [x for x in srv.requests if x.startswith("PASS")])
+    finally:
+        srv.close()
 
 
 def test_zip_fallback_only_input():
@@ -3502,6 +3647,10 @@ TESTS = [
     ("DASH/HLS status & --retries policy CLI", test_dash_hls_status_retries_cli),
     ("HTTP/2 pool CLI flags + HTTP/1.1 fallback", test_http2_pool_cli_flags),
     ("HTTP/2 window CLI flag + help", test_http2_window_cli_flag),
+    ("--expect-sha256 before post + delete bad", test_expect_sha256_before_post_and_delete),
+    ("--expect-sha256 multi-file rejected", test_expect_sha256_multi_file_rejected),
+    ("Resolver proxy worker persist + proxy env", test_resolver_proxy_worker_persist_cli),
+    ("FTP special password via stdin config", test_ftp_special_password_stdin),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace Lensing.App;
 
@@ -41,6 +42,7 @@ public sealed class DownloadManager
 {
     private readonly DownloadEngine _engine = new();
     private readonly Dictionary<int, CancellationTokenSource> _running = new();
+    private readonly HashSet<int> _pendingTempCleanup = new();
     private readonly object _gate = new();
     private readonly Timer _saveTimer;
     private readonly Timer _scheduleTimer;
@@ -270,12 +272,17 @@ public sealed class DownloadManager
     {
         Ui(() =>
         {
-            if (task.State is TaskState.Running)
+            lock (_gate)
             {
-                task.CancelRequested = true;
-                CancellationTokenSource? cts;
-                lock (_gate) _running.TryGetValue(task.Id, out cts);
-                try { cts?.Cancel(); } catch { }
+                if (_running.ContainsKey(task.Id))
+                {
+                    task.CancelRequested = true;
+                    _pendingTempCleanup.Add(task.Id);
+                    if (_running.TryGetValue(task.Id, out var cts))
+                    {
+                        try { cts.Cancel(); } catch { }
+                    }
+                }
             }
             CleanupTemps(task);
             if (deleteFile && !string.IsNullOrWhiteSpace(task.OutputPath))
@@ -347,18 +354,23 @@ public sealed class DownloadManager
                 if (task.Cleanup == cleanup)
                 {
                     task.Cleanup = "";
-                    SaveNow();
+                    SaveSoon();
                 }
             });
         });
     }
 
+    internal static bool IsAuthExpiredError(string? error) =>
+        !string.IsNullOrEmpty(error) &&
+        Regex.IsMatch(error, @"\bHTTP(?:/\d(?:\.\d+)?)?\s+(?:401|403)(?!\d)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private void CleanupTemps(TaskItem task)
     {
         if (string.IsNullOrWhiteSpace(task.OutputPath)) return;
-        // 仅在取消/移除任务时调用（暂停不调此方法），DASH/HLS 的续传缓存也会一并清掉。
+        // 仅在取消/移除任务时调用（暂停不调此方法），HTTP/HLS/DASH/Pair 的续传缓存一并清掉。
         foreach (var suffix in new[] { ".lensing", ".lensing-hls", ".lensing-dash",
-                                      ".video.mp4.lensing-dash", ".audio.m4a.lensing-dash" })
+                                      ".video.mp4.lensing-dash", ".audio.m4a.lensing-dash", ".lensing-pair" })
         {
             try
             {
@@ -368,7 +380,7 @@ public sealed class DownloadManager
             catch { }
         }
         foreach (var suffix in new[] { ".lensing-merge", ".video.mp4", ".audio.m4a",
-                                      ".assembling", ".video.mp4.assembling", ".audio.m4a.assembling", ".source.ts" })
+                                      ".assembling", ".video.mp4.assembling", ".audio.m4a.assembling", ".source.ts", ".muxing.mp4" })
         {
             try
             {
@@ -439,95 +451,107 @@ public sealed class DownloadManager
                 task.Message = p.Note;
         }));
 
+        async Task<(ResolvedFile? Match, string Error)> ResolveFreshOnceAsync()
+        {
+            ResolvedFile? match = null;
+            string resolveError = "";
+            string resolveCookie = task.ResolveCookie;
+            try
+            {
+                if (string.IsNullOrWhiteSpace(resolveCookie))
+                {
+                    var pan = PanServices.Of(task.ResolveUrl);
+                    if (pan != null && CoreEnv.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
+                        resolveCookie = stored;
+                }
+                if (task.ViaExtractor)
+                {
+                    var fresh = await Task.Run(() => Extractor.RunAsync(task.ResolveUrl,
+                        resolveCookie, task.Password, cts.Token, true));
+                    if (!fresh.Handled || fresh.Files.Count == 0)
+                        resolveError = fresh.Error.Length > 0 ? fresh.Error : "提取器没有返回文件";
+                    match = MatchResolved(task, fresh);
+                }
+                else if (PanServices.TryParseCloudFilePending(task.Pending, out string cloudSvc, out string cloudId))
+                {
+                    var fresh = await Task.Run(() => Resolver.CloudDirectAsync(Resolver.Command(),
+                        cloudSvc, cloudId, task.Name, task.Total > 0 ? (long)task.Total : 0,
+                        resolveCookie, cts.Token));
+                    if (!fresh.Handled || fresh.Files.Count == 0)
+                        resolveError = fresh.Error.Length > 0 ? fresh.Error : "解析器没有返回下载直链";
+                    if (fresh.Files.Count > 0)
+                    {
+                        var d = fresh.Files[0];
+                        match = new ResolvedFile
+                        {
+                            Url = d.Url, Referer = d.Referer, Cookie = d.Cookie,
+                            UserAgent = d.UserAgent, AudioUrl = d.AudioUrl
+                        };
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(task.Pending))
+                {
+                    var fresh = await Task.Run(() => Resolver.RunDirectAsync(Resolver.Command(),
+                        task.Pending, task.Cleanup, task.Name,
+                        task.Total > 0 ? (long)task.Total : 0, resolveCookie, cts.Token));
+                    if (fresh.Error.Length > 0) resolveError = fresh.Error;
+                    if (fresh.Files.Count > 0)
+                    {
+                        var d = fresh.Files[0];
+                        match = new ResolvedFile
+                        {
+                            Url = d.Url, Referer = d.Referer, Cookie = d.Cookie,
+                            UserAgent = d.UserAgent, AudioUrl = d.AudioUrl,
+                            Pending = task.Pending, Cleanup = d.Cleanup
+                        };
+                    }
+                }
+                else
+                {
+                    var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
+                        resolveCookie, task.Password, Resolver.Command(), cts.Token, true));
+                    if (!fresh.Handled || fresh.Files.Count == 0)
+                        resolveError = fresh.Error.Length > 0 ? fresh.Error : "解析器不认识该链接";
+                    match = MatchResolved(task, fresh);
+                }
+            }
+            catch (Exception ex)
+            {
+                resolveError = ex.Message;
+                AppLog.Warn("resolver", "re-resolve: " + ex.Message, ex);
+            }
+            return (match, resolveError);
+        }
+
+        static string resolveCookieForCleanup(TaskItem t) => t.ResolveCookie ?? "";
+
         DownloadResult result;
         try
         {
             result = await RunEngineAsync(task, cfg, progress, cts.Token);
-            if (!result.Ok && !result.Cancelled && !cts.IsCancellationRequested &&
-                result.Error.Contains("403", StringComparison.Ordinal) &&
-                !string.IsNullOrWhiteSpace(task.ResolveUrl) &&
-                !string.Equals(task.ResolveUrl, task.Url, StringComparison.OrdinalIgnoreCase))
+            const int maxLinkRefreshes = 2;
+            string? failedRefreshReason = null;
+            for (int refresh = 0; refresh < maxLinkRefreshes &&
+                 !result.Ok && !result.Cancelled && !cts.IsCancellationRequested &&
+                 IsAuthExpiredError(result.Error) &&
+                 !string.IsNullOrWhiteSpace(task.ResolveUrl) &&
+                 !string.Equals(task.ResolveUrl, task.Url, StringComparison.OrdinalIgnoreCase); refresh++)
             {
-                task.Message = "直链已失效，正在重新解析…";
+                if (refresh > 0)
+                {
+                    try { await Task.Delay(1000 * refresh, cts.Token); }
+                    catch (OperationCanceledException)
+                    {
+                        result = new DownloadResult { Cancelled = true, ExitCode = 6, Error = "已取消" };
+                        break;
+                    }
+                }
+                task.Message = refresh == 0 ? "直链已失效，正在重新解析…" : "直链再次失效，第 " + (refresh + 1) + " 次刷新…";
                 Changed?.Invoke();
-                ResolvedFile? match = null;
-                string resolveError = "";
-                string resolveCookie = task.ResolveCookie;
-                try
-                {
-                    if (string.IsNullOrWhiteSpace(resolveCookie))
-                    {
-                        var pan = PanServices.Of(task.ResolveUrl);
-                        if (pan != null &&
-                            CoreEnv.Config.NetdiskCookies.TryGetValue(pan.Key, out var stored))
-                            resolveCookie = stored;
-                    }
-                    if (task.ViaExtractor)
-                    {
-                        var fresh = await Task.Run(() => Extractor.RunAsync(task.ResolveUrl,
-                            resolveCookie, task.Password, cts.Token, true));
-                        if (!fresh.Handled || fresh.Files.Count == 0)
-                            resolveError = fresh.Error.Length > 0 ? fresh.Error : "提取器没有返回文件";
-                        match = MatchResolved(task, fresh);
-                    }
-                    else if (PanServices.TryParseCloudFilePending(task.Pending, out string cloudSvc, out string cloudId))
-                    {
-                        // 内置「网盘文件」窗口直接对自己云盘里的文件取直链：用原 service + 文件 ID 重新调 cloud_direct 换直链。
-                        var fresh = await Task.Run(() => Resolver.CloudDirectAsync(Resolver.Command(),
-                            cloudSvc, cloudId, task.Name, task.Total > 0 ? (long)task.Total : 0,
-                            resolveCookie, cts.Token));
-                        if (!fresh.Handled || fresh.Files.Count == 0)
-                            resolveError = fresh.Error.Length > 0 ? fresh.Error : "解析器没有返回下载直链";
-                        if (fresh.Files.Count > 0)
-                        {
-                            var d = fresh.Files[0];
-                            match = new ResolvedFile
-                            {
-                                Url = d.Url,
-                                Referer = d.Referer,
-                                Cookie = d.Cookie,
-                                UserAgent = d.UserAgent,
-                                AudioUrl = d.AudioUrl
-                            };
-                        }
-                    }
-                    else if (!string.IsNullOrWhiteSpace(task.Pending))
-                    {
-                        // 阿里云盘 / 迅雷云盘等：同一份转存副本换新直链，不重复转存。
-                        var fresh = await Task.Run(() => Resolver.RunDirectAsync(Resolver.Command(),
-                            task.Pending, task.Cleanup, task.Name, (long)task.Total,
-                            resolveCookie, cts.Token));
-                        if (fresh.Error.Length > 0) resolveError = fresh.Error;
-                        if (fresh.Files.Count > 0)
-                        {
-                            var d = fresh.Files[0];
-                            match = new ResolvedFile
-                            {
-                                Url = d.Url,
-                                Referer = d.Referer,
-                                Cookie = d.Cookie,
-                                UserAgent = d.UserAgent,
-                                Pending = task.Pending,
-                                Cleanup = d.Cleanup
-                            };
-                        }
-                    }
-                    else
-                    {
-                        var fresh = await Task.Run(() => Resolver.RunAsync(task.ResolveUrl,
-                            resolveCookie, task.Password, Resolver.Command(), cts.Token, false));
-                        if (!fresh.Handled || fresh.Files.Count == 0)
-                            resolveError = fresh.Error.Length > 0 ? fresh.Error : "解析器不认识该链接";
-                        match = MatchResolved(task, fresh);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    resolveError = ex.Message;
-                    AppLog.Warn("resolver", "re-resolve: " + ex.Message, ex);
-                }
+                var (match, resolveError) = await ResolveFreshOnceAsync();
                 if (match != null && !cts.IsCancellationRequested)
                 {
+                    failedRefreshReason = null;
                     string oldCleanup = task.Cleanup;
                     bool cleanupChanged = !string.IsNullOrWhiteSpace(oldCleanup) &&
                         !string.Equals(oldCleanup, match.Cleanup, StringComparison.Ordinal) &&
@@ -545,9 +569,8 @@ public sealed class DownloadManager
                     });
                     if (cleanupChanged)
                     {
-                        // 新副本已就绪：异步清理被替换掉的旧临时副本，避免网盘空间越积越满。
                         string cleanupCmd = Resolver.Command();
-                        string cleanupCookie = resolveCookie;
+                        string cleanupCookie = resolveCookieForCleanup(task);
                         _ = Task.Run(async () =>
                         {
                             try { await Resolver.RunCleanupAsync(cleanupCmd, oldCleanup, cleanupCookie); }
@@ -558,21 +581,32 @@ public sealed class DownloadManager
                 }
                 else if (cts.IsCancellationRequested)
                 {
-                    // 重新解析期间用户点了暂停/取消，不应显示成下载失败。
                     result = new DownloadResult { Cancelled = true, ExitCode = 6, Error = "已取消" };
+                    break;
                 }
                 else
                 {
-                    // 把重新解析失败的原因告诉用户（例如网盘空间不足、登录过期），而不是只留最初的 403。
-                    string why = string.IsNullOrWhiteSpace(resolveError) ? "解析器没有返回结果" : resolveError;
-                    string prefix = string.IsNullOrWhiteSpace(result.Error) ? "" : result.Error + "；";
-                    result.Error = prefix + "直链刷新失败：" + why;
+                    failedRefreshReason = string.IsNullOrWhiteSpace(resolveError) ? "解析器没有返回结果" : resolveError;
                 }
+            }
+            if (!result.Ok && !result.Cancelled && !string.IsNullOrEmpty(failedRefreshReason))
+            {
+                string prefix = string.IsNullOrWhiteSpace(result.Error) ? "" : result.Error + "；";
+                result.Error = prefix + "直链刷新失败：" + failedRefreshReason;
             }
         }
         finally
         {
-            lock (_gate) _running.Remove(task.Id);
+            bool cleanupAfterExit;
+            lock (_gate)
+            {
+                _running.Remove(task.Id);
+                cleanupAfterExit = _pendingTempCleanup.Remove(task.Id);
+            }
+            if (cleanupAfterExit)
+            {
+                try { CleanupTemps(task); } catch { }
+            }
             try { cts.Dispose(); } catch { }
         }
 
@@ -711,7 +745,7 @@ public sealed class DownloadManager
                 try { if (File.Exists(res.OutputPath)) File.Delete(res.OutputPath); } catch { }
                 try
                 {
-                    foreach (string suffix in new[] { ".lensing", ".lensing-hls" })
+                    foreach (string suffix in new[] { ".lensing", ".lensing-hls", ".lensing-dash", ".lensing-pair" })
                     {
                         string stateDir = res.OutputPath + suffix;
                         if (Directory.Exists(stateDir)) Directory.Delete(stateDir, true);

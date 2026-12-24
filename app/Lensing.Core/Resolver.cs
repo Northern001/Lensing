@@ -96,7 +96,7 @@ public static class Resolver
     }
 
     public static Task<ResolveResult> RunAsync(string url, string cookie, string password,
-        string command, CancellationToken ct, bool useProxy = false)
+        string command, CancellationToken ct, bool useProxy = true)
     {
         return RunCoreAsync(command, new Dictionary<string, object?>
         {
@@ -120,7 +120,7 @@ public static class Resolver
             ["size"] = size,
             ["cookie"] = cookie,
             ["userAgent"] = "Lensing/" + CoreEnv.Version
-        }, ct, false);
+        }, ct, true);
     }
 
     /// <summary>云盘文件管理：列目录 / 删除 / 取直链（由解析器 op=cloud_* 实现）。</summary>
@@ -145,7 +145,7 @@ public static class Resolver
         }
         try
         {
-            return (await RunProcessAsync(argv, input, ct, false), "");
+            return (await RunProcessAsync(argv, input, ct, true), "");
         }
         catch (ResolverException ex)
         {
@@ -302,7 +302,7 @@ public static class Resolver
             ["size"] = size,
             ["cookie"] = cookie,
             ["userAgent"] = "Lensing/" + CoreEnv.Version
-        }, ct, false);
+        }, ct, true);
     }
 
     /// <summary>删除下载完成后不再需要的转存副本；失败不影响任务状态。</summary>
@@ -314,7 +314,7 @@ public static class Resolver
             ["cleanup"] = cleanup,
             ["cookie"] = cookie,
             ["userAgent"] = "Lensing/" + CoreEnv.Version
-        }, CancellationToken.None, false);
+        }, CancellationToken.None, true);
     }
 
     private static async Task<ResolveResult> RunCoreAsync(string command, object request,
@@ -393,12 +393,12 @@ public static class Resolver
     private static async Task<string> RunProcessAsync(List<string> argv, string input, CancellationToken ct, bool useProxy)
     {
         string proxy = useProxy ? (CoreEnv.Config.Proxy ?? "").Trim() : "";
-        if (proxy.Length == 0 && CanUseWorker(argv))
+        if (CanUseWorker(argv))
         {
             string? workerResult;
             try
             {
-                workerResult = await TryRunInWorkerAsync(argv, input, ct).ConfigureAwait(false);
+                workerResult = await TryRunInWorkerAsync(argv, input, proxy, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -410,14 +410,14 @@ public static class Resolver
         return await ExecuteAsync(argv, input, ct, useProxy).ConfigureAwait(false);
     }
 
-    private static async Task<string?> TryRunInWorkerAsync(List<string> argv, string input, CancellationToken ct)
+    private static async Task<string?> TryRunInWorkerAsync(List<string> argv, string input, string proxy, CancellationToken ct)
     {
-        string key = string.Join("\u0001", argv) + "\u0001" + CoreEnv.AppDir;
+        string key = string.Join("\u0001", argv) + "\u0001" + CoreEnv.AppDir + "\u0001" + proxy;
         await WorkerGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_workerProcess == null || _workerProcess.HasExited || _workerKey != key)
-                StartWorker(argv, key);
+                StartWorker(argv, key, proxy);
             try
             {
                 await _workerInput!.WriteLineAsync(input).ConfigureAwait(false);
@@ -465,7 +465,17 @@ public static class Resolver
         }
     }
 
-    private static void StartWorker(List<string> argv, string key)
+    private static void ApplyProxyEnv(ProcessStartInfo psi, string proxy)
+    {
+        if (proxy.Length > 0)
+        {
+            psi.Environment["HTTP_PROXY"] = proxy;
+            psi.Environment["HTTPS_PROXY"] = proxy;
+            psi.Environment["LENSING_PROXY"] = proxy;
+        }
+    }
+
+    private static void StartWorker(List<string> argv, string key, string proxy)
     {
         KillWorker();
         var psi = new ProcessStartInfo
@@ -483,6 +493,7 @@ public static class Resolver
         };
         for (int i = 1; i < argv.Count; i++) psi.ArgumentList.Add(argv[i]);
         psi.ArgumentList.Add("--worker");
+        ApplyProxyEnv(psi, proxy);
         Process? proc;
         try
         {
@@ -530,13 +541,7 @@ public static class Resolver
         for (int i = 1; i < argv.Count; i++) psi.ArgumentList.Add(argv[i]);
         psi.ArgumentList.Add(input);
 
-        string proxy = useProxy ? (CoreEnv.Config.Proxy ?? "").Trim() : "";
-        if (proxy.Length > 0)
-        {
-            psi.Environment["HTTP_PROXY"] = proxy;
-            psi.Environment["HTTPS_PROXY"] = proxy;
-            psi.Environment["LENSING_PROXY"] = proxy;
-        }
+        ApplyProxyEnv(psi, useProxy ? (CoreEnv.Config.Proxy ?? "").Trim() : "");
 
         Process process;
         try

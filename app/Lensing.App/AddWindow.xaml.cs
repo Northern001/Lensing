@@ -544,7 +544,7 @@ public partial class AddWindow : Window
             _resolveCts = new CancellationTokenSource();
             result = viaExtractor
                 ? await Extractor.RunAsync(share, serviceCookie, password, _resolveCts.Token, true)
-                : await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token, false);
+                : await Resolver.RunAsync(share, serviceCookie, password, command, _resolveCts.Token, true);
         }
         catch (Exception ex)
         {

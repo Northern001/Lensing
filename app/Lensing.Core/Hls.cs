@@ -248,7 +248,7 @@ public sealed partial class DownloadEngine
                 {
                     ArrayPool<byte>.Shared.Return(buffer);
                 }
-                outFs.Flush(true);
+                await outFs.FlushAsync(ct);
                 sha256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
                 sha = sha256.Hash != null ? Convert.ToHexString(sha256.Hash).ToLowerInvariant() : "";
             }

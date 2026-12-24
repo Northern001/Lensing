@@ -47,6 +47,7 @@ internal sealed class TestServer
     public readonly System.Collections.Concurrent.ConcurrentBag<string> FullGetPaths = new();
     public readonly System.Collections.Concurrent.ConcurrentBag<string> RecordedRanges = new();
     public readonly System.Collections.Concurrent.ConcurrentQueue<string> RequestLog = new();
+    public readonly System.Collections.Concurrent.ConcurrentBag<string> RawUrls = new();
 
     public int HitsOf(string path) => PathHits.TryGetValue(path, out int h) ? h : 0;
 
@@ -59,6 +60,7 @@ internal sealed class TestServer
         var response = context.Response;
         int hit = PathHits.AddOrUpdate(path, 1, (_, c) => c + 1);
         RequestLog.Enqueue(path);
+        RawUrls.Add(context.Request.Url!.PathAndQuery);
         if (range == null) FullGetPaths.Add(path);
         else RecordedRanges.Add(path + " " + range);
 

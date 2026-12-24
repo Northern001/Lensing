@@ -709,7 +709,7 @@ internal static class Program
         }
 
         if (serveMode)
-            return await RunServeAsync(servePort, serveDir, apiToken, threads, limitKiB, proxy, quiet);
+            return await RunServeAsync(servePort, serveDir, apiToken, threads, limitKiB, proxy, quiet, resolverCmd);
 
         if (url.Length == 0)
         {
@@ -773,10 +773,11 @@ internal static class Program
             OnEvent = m => LN(m)
         };
 
+        if (proxy.Length > 0) CoreEnv.Config.Proxy = proxy;
         if (resolveShare)
         {
             string cmd = resolverCmd.Length > 0 ? resolverCmd : Resolver.Command();
-            var rr = await Resolver.RunAsync(url, cookieVal, sharePassword, cmd, CancellationToken.None, false);
+            var rr = await Resolver.RunAsync(url, cookieVal, sharePassword, cmd, CancellationToken.None, true);
             if (rr.Error.Length > 0)
             {
                 Err("[Lensing] ERROR: " + rr.Error);
@@ -803,6 +804,11 @@ internal static class Program
                 Err("[Lensing] ERROR: -o/--output 只适用于单文件解析结果");
                 return 1;
             }
+            if (expectSha.Length > 0 && rr.Files.Count != 1)
+            {
+                Err("[Lensing] ERROR: --expect-sha256 only applies to a single file result (got " + rr.Files.Count + " files)");
+                return 1;
+            }
             int failures = 0, lastRc = 5;
             string lastSha = "";
             foreach (var f in rr.Files)
@@ -822,27 +828,31 @@ internal static class Program
                     Err("[Lensing] ERROR: " + res.Error);
                     continue;
                 }
+                if (expectSha.Length > 0 && !string.Equals(res.Sha256, expectSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    string actualBad = res.Sha256;
+                    DeleteBadOutputAndState(res.OutputPath);
+                    Err("[Lensing] ERROR: SHA-256 mismatch (expected " + expectSha + ", got " + actualBad + "); bad file deleted");
+                    return 3;
+                }
                 LN("Saved: " + res.OutputPath);
                 if (res.Note.Length > 0) LN("Note: " + res.Note);
                 lastSha = res.Sha256;
                 RunPostActions(postSteps, res, force);
             }
             if (failures > 0) return lastRc;
-            if (expectSha.Length > 0 && rr.Files.Count == 1)
-            {
-                if (!string.Equals(lastSha, expectSha, StringComparison.OrdinalIgnoreCase))
-                {
-                    Err("[Lensing] ERROR: SHA-256 mismatch (expected " + expectSha + ")");
-                    return 3;
-                }
-                LN("SHA-256 verified OK");
-            }
+            if (expectSha.Length > 0) LN("SHA-256 verified OK");
             if (onComplete.Length > 0) RunOnComplete(onComplete);
             return 0;
         }
 
         if (urls.Count > 1)
         {
+            if (expectSha.Length > 0)
+            {
+                Err("[Lensing] ERROR: --expect-sha256 only applies to a single URL (got " + urls.Count + ")");
+                return 1;
+            }
             LN("Batch: " + urls.Count + " URLs (wildcard)");
             int failures = 0, lastRc = 5, index = 0;
             foreach (var u in urls)
@@ -875,6 +885,13 @@ internal static class Program
             Err("[Lensing] ERROR: " + result.Error);
             return result.ExitCode != 0 ? result.ExitCode : 1;
         }
+        if (expectSha.Length > 0 && !string.Equals(result.Sha256, expectSha, StringComparison.OrdinalIgnoreCase))
+        {
+            string actualBad = result.Sha256;
+            DeleteBadOutputAndState(result.OutputPath);
+            Err("[Lensing] ERROR: SHA-256 mismatch (expected " + expectSha + ", got " + actualBad + "); bad file deleted");
+            return 3;
+        }
         LN("Saved: " + result.OutputPath);
         if (result.Note.Length > 0) LN("Note: " + result.Note);
         RunPostActions(postSteps, result, force);
@@ -882,17 +899,21 @@ internal static class Program
         double avg = result.Seconds > 0.001 ? result.Size / result.Seconds : 0;
         LN("Time: " + result.Seconds.ToString("0.0", CultureInfo.InvariantCulture) + "s, average " + Fmt.Speed(avg));
         if (result.Sha256.Length > 0) Out("SHA-256: " + result.Sha256);
-        if (expectSha.Length > 0)
-        {
-            if (!string.Equals(result.Sha256, expectSha, StringComparison.OrdinalIgnoreCase))
-            {
-                Err("[Lensing] ERROR: SHA-256 mismatch (expected " + expectSha + ")");
-                return 3;
-            }
-            LN("SHA-256 verified OK");
-        }
+        if (expectSha.Length > 0) LN("SHA-256 verified OK");
         if (onComplete.Length > 0) RunOnComplete(onComplete);
         return 0;
+    }
+
+    private static void DeleteBadOutputAndState(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try { string m = path + ".lensing-merge"; if (File.Exists(m)) File.Delete(m); } catch { }
+        foreach (var suffix in new[] { ".lensing", ".lensing-hls", ".lensing-dash",
+                                      ".video.mp4.lensing-dash", ".audio.m4a.lensing-dash", ".lensing-pair" })
+        {
+            try { string d = path + suffix; if (Directory.Exists(d)) Directory.Delete(d, true); } catch { }
+        }
     }
 
     private static void RunPostActions(List<PostProcess.Step> steps, DownloadResult result, bool force)
@@ -933,7 +954,7 @@ internal static class Program
     }
 
     private static async Task<int> RunServeAsync(int port, string dir, string token, int threads,
-        int limitKiB, string proxy, bool quiet)
+        int limitKiB, string proxy, bool quiet, string resolver = "")
     {
         string dlDir = dir.Length > 0 ? Path.GetFullPath(dir) : Settings.DefaultDownloadDir();
         try { if (!Directory.Exists(dlDir)) Directory.CreateDirectory(dlDir); } catch { }
@@ -944,6 +965,7 @@ internal static class Program
             MaxConcurrent = 64,
             LimitKiB = limitKiB,
             Proxy = proxy,
+            Resolver = resolver,
             Port = port,
             ApiToken = token,
             ApiEnabled = true
