@@ -11,7 +11,7 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 
 <img src="docs/screenshots/hero.png" alt="Lensing 桌面界面">
 
-> 当前版本 **1.8.9**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 82/82 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
+> 当前版本 **1.8.10**（[最新 Release](https://github.com/Northern001/Lensing/releases/latest)） · Windows 10/11 x64 · 桌面 C# / .NET 10 + WPF + 扩展 · CLI C# 共用内核（`Lensing.Cli`）· MIT · CLI 84/84 测试通过 · [CHANGELOG](CHANGELOG.md) · [网盘解析说明](docs/netdisk.md)
 >
 > **1.5.0 更新**：桌面端、内核与命令行全部升级到 **.NET 10 LTS**（SDK 10.0.405 / 运行时 10.0.16，单文件自包含发布，不需要另装 .NET）；新增 `global.json` 固定 SDK 特性带、CI 切到 10.0.x，移除不再需要的显式 `Microsoft.Win32.Registry` 包引用，`ProtectedData` 跟随 10.0.16。
 >
@@ -92,16 +92,17 @@ Lensing 是 Windows 上的桌面下载管理器：把文件切成若干字节区
 | 分片与尾巴提速（1.8.7）：浏览器扩展默认分片从固定 1 MiB 改为「自动」（含老用户默认 1024 KiB 设置一次性幂等迁移、迁移后手动改选 1 MiB 仍保留；弹窗补「自动」选项）；空闲 worker 真·工作窃取（队列空时从在途慢片的未下剩余区间后半段切出新分片文件给空闲连接下载，原分片边界与已预留游标在同锁内收缩、写盘前预留字节、合并按声明长度限长读取；新分片随机后缀文件名、先落盘 state.json WAL 快照再建文件、续传启动清理孤儿分片文件）；自研慢连接看门狗（滑窗速度对照 + 绝对下限，只取消慢连接自身令牌并从已落盘偏移断点重连，带整体限速保护、每片次数/冷却/单轮上限；用户主动 `--limit` 限速时关闭）；`-t 1` 不再自拆；拆分状态快照移出工作锁写盘（布局变更先落盘） | ✅ |
 | 跳转安全与非 Range 重试（1.8.8）：手动跟随 301/302/303/307/308（≤10 跳、仅 http/https），手动 Cookie/Authorization/URL userinfo 仅发往与原始 URL 同主机地址，跨域自动剥离，各跳 `Set-Cookie` 由共享 `CookieContainer` 按域规则携带，`--user` 凭据绑定原始源站 URI；分片默认直连最终 URL `probe.FinalUrl`（失败重试可回退 `o.Url`），不再每个分片重走源站 302；不支持 Range/chunked 的单流下载按 `--retries` 做任务内有界重试（断流/超时/5xx/408/429/503 与 `Retry-After` 生效，4xx 与磁盘错误快失败），写盘同时流内算 SHA-256 免二次读盘 | ✅ |
 | DASH/HLS 分片可靠性（1.8.9）：DASH 支持 `SegmentTimeline` `r="-1"`（到下一个 `S@t` 或 Period 结束精确展开）、duration 模式 `$Time$` 与 `presentationTimeOffset`、`SegmentList` 的 `Initialization@range` 与单字节 `mediaRange`、`SegmentBase` on-demand（只拉 `indexRange` 解析 `sidx` 区间与 init 区间，不整文件下载）；分片每次 `ReadAsync` 独立过空闲看门狗流式写 `.tmp`（不再把整片缓冲进内存，活跃慢流不被误当整片超时掐断），`init` 先拉先校验；实时上报 `Fraction`/估算 `Total`/`Speed`/`Eta`/`OutputPath`；DASH/HLS 分片统一 4xx（除 408）快失败、429/503 与 `Retry-After`、严格 `o.Retries` 预算内失败排回队尾重试（健康分片优先且不超 N+1 次请求预算）；HLS 分片尊重 `--retries`、Range 校验 `206`/`Content-Range`（忽略 Range 回 200 读头即拒）、未加密直落盘与 AES 本地流式解密、`Speed` 实时刷新；DASH sidecar 指纹忽略签名 query 含路径/Range、按预期长度与 `sizes.txt` 校验缓存、输出名走 `ReserveOutput` 防同名互毁，取消/移除清理 DASH 临时目录，拼接内联哈希免二次整读 | ✅ |
+| HTTP/2 流窗口与多 TCP 池（1.8.10）：`InitialHttp2StreamWindowSize` 默认从 64 KiB 提到 **1 MiB**（高 RTT 下不加 TCP 连接数也提速，实测 WAN RTT 40ms 下 1 条 h2 TCP 提速 1.82×；HTTP/1.1 不受影响）；新增可控 HTTP/2 多 TCP 池（K 个独立 `HttpClient` 各自精确池化 1 条 h2 TCP，避开单开 `EnableMultipleHttp2Connections` 不可控的问题）：`--http2-pool auto|off|N` 与 `--http2-window-kib`；`auto` 默认在 HTTP/2 + 线程 ≥4 + 文件 ≥16 MiB + 剩余分片 ≥4 + 无整体限速时开启 K=`clamp(threads/2,2,4)`（最多 4 条 TCP），单 TCP 限速场景实测比单路多路复用快约 **3.9 倍**（16 MiB 4 MiB/s 每 TCP 限速下 1.03s vs 4.02s），显式 `N`（2–16）绕过文件大小/限速软限制并按线程与分片数封顶；所有池客户端共享 Cookie 容器/请求头、`If-Range` 与安全 302，取消无残留连接；非 HTTP/2 或 `off` 完全保持原逻辑 | ✅ |
 
 ## 安装与运行
 
-**桌面应用（1.8.9）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
+**桌面应用（1.8.10）：** Windows 10/11 x64。发布包里的 `lensing-gui.exe` 是 .NET 10 自包含单文件，**不需要安装 .NET**。源码构建需要 .NET 10 SDK：
 
 ```powershell
 dotnet publish app/Lensing.App -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -o dist/app-1.8.9
-# 日常使用：直接双击 dist\app-1.8.9\lensing-gui.exe
-# 或运行 Releases 里的 Lensing-1.8.9-setup.exe（Inno Setup 每用户安装，无需管理员权限）
+  -p:PublishSingleFile=true -o dist/app-1.8.10
+# 日常使用：直接双击 dist\app-1.8.10\lensing-gui.exe
+# 或运行 Releases 里的 Lensing-1.8.10-setup.exe（Inno Setup 每用户安装，无需管理员权限）
 ```
 
 **命令行（CLI，C# / .NET 10）：** 与桌面端共用 `Lensing.Core` 内核，由 `app/Lensing.Cli` 构建成自包含单文件 `lensing.exe`（不需要另装 .NET）；HTTP(S) 走 .NET `SocketsHttpHandler`（SOCKS5 由它原生支持），FTP/FTPS 交给 Windows 自带的 `curl.exe`。分离音视频合并需要可选的 [ffmpeg](https://ffmpeg.org/)（`ffmpeg.exe` 在 PATH 或设置 `LENSING_FFMPEG`）；没有 ffmpeg 也能下载，只是视频与音频分开保存。
@@ -224,19 +225,19 @@ esolve.py`；需要自备可信的本地解析器并放到程序目录的 `resol
 
 ## 下载与 SmartScreen
 
-**安装版（推荐）**：运行 `Lensing-1.8.9-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.8.9-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
+**安装版（推荐）**：运行 `Lensing-1.8.10-setup.exe`，Inno Setup 现代向导，左侧为 Lensing 品牌插画；安装路径可修改，默认 `%LOCALAPPDATA%\Programs\Lensing`，无需管理员权限。「创建快捷方式」页可勾选桌面快捷方式（默认不勾）和开始菜单快捷方式（默认勾选）。「浏览器集成」默认勾选：把随包的 Lensing 下载接管扩展装进 Microsoft Edge 与 Google Chrome（每用户外部扩展注册，不用开开发者模式；重启浏览器后在扩展页把开关打开一次即可）。完成页可直接运行 Lensing。设置/任务保存在安装目录，升级覆盖程序但保留数据。静默安装：`Lensing-1.8.10-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=D:\Tools\Lensing /TASKS=startmenuicon,browserext`（`/TASKS=` 列出要勾选的项，没列出的不勾选；桌面快捷方式是 `desktopicon`）。升级时沿用上次的勾选。**1.2.23 的安装包**在升级时会自动取消「浏览器集成」并移除扩展注册；扩展因此丢失的，装 1.3.1 时请在向导里重新勾选一次，静默安装请带上面的 `/TASKS=`。
 
-**便携版**：`Lensing-1.8.9-win64.zip` 解压即用。
+**便携版**：`Lensing-1.8.10-win64.zip` 解压即用。
 
-**精简版（可选）**：如果不想下载约 83 MB 的完整安装包，可以用 `Lensing-1.8.9-setup-lite.exe`（约 5–6 MB）。它包含框架依赖版的桌面程序与命令行（功能相同），但需要本机装有 **.NET 10 Desktop Runtime**（约 55 MB，微软官方免费）；安装器检测不到运行时会提示并打开官方下载页，装好运行时后重新运行安装包即可。精简版与完整版共用同一安装目录与数据，之后随时可以用完整安装包覆盖升级，不需要先卸载。
+**精简版（可选）**：如果不想下载约 83 MB 的完整安装包，可以用 `Lensing-1.8.10-setup-lite.exe`（约 5–6 MB）。它包含框架依赖版的桌面程序与命令行（功能相同），但需要本机装有 **.NET 10 Desktop Runtime**（约 55 MB，微软官方免费）；安装器检测不到运行时会提示并打开官方下载页，装好运行时后重新运行安装包即可。精简版与完整版共用同一安装目录与数据，之后随时可以用完整安装包覆盖升级，不需要先卸载。
 
 发布包目前未使用商业代码签名证书；Lensing 正在申请 SignPath Foundation 的免费开源代码签名（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。审核与 CI 接入完成前，从浏览器下载后 Windows 仍可能提示“已保护你的电脑”。先解除锁定，再运行/解压：
 
 ```powershell
-Unblock-File .\Lensing-1.8.9-setup.exe
+Unblock-File .\Lensing-1.8.10-setup.exe
 # 或右键文件 → 属性 → 勾选“解除锁定” → 确定
-Get-FileHash .\Lensing-1.8.9-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
-Get-FileHash .\Lensing-1.8.9-win64.zip -Algorithm SHA256
+Get-FileHash .\Lensing-1.8.10-setup.exe -Algorithm SHA256   # 与 Release 的 SHA256SUMS.txt 对照
+Get-FileHash .\Lensing-1.8.10-win64.zip -Algorithm SHA256
 ```
 
 为什么没签名、自签名为什么没用、拿到证书后如何签：见 [docs/signing.md](docs/signing.md)、[docs/signpath.md](docs/signpath.md) 与根目录 `sign.ps1`。结论：SmartScreen 只认受信任 CA 的证书且需要声誉；EV 可即时建立信誉，OV 需要下载量积累，自签名无效。隐私说明见 [docs/privacy.md](docs/privacy.md)，签名政策见 [docs/code-signing-policy.md](docs/code-signing-policy.md)。
@@ -381,7 +382,7 @@ lensing.exe https://example.com/big.iso --proxy socks5h://user:pass@127.0.0.1:10
 - 域名交给代理解析，本机不做 DNS；只有代理服务器地址本身需要本机解析
 - GUI 设置里的代理填 `socks5://[user:pass@]主机:端口`（改动需重启/重开任务），CLI `--proxy` 与 API `serve --proxy` 同样接受
 - 测试注意：测试服务器在 127.0.0.1 上，走代理解析域名时用局域网 IP 拨测（见 `API download over SOCKS5 proxy (LAN IP)` 用例）
-- 旧的 `host:port` / `http://host:port` 写法继续有效；HTTP/2（HTTPS ALPN）、HLS/DASH、整站抓取、镜像下载都走同一套 HTTP 客户端
+- 旧的 `host:port` / `http://host:port` 写法继续有效；HTTP/2（HTTPS ALPN，1.8.10 起默认 1 MiB 流窗口并支持 `--http2-pool` 多 TCP 池）、HLS/DASH、整站抓取、镜像下载都走同一套 HTTP 客户端
 
 ## 网盘分享链接（resolver 插件，2026-12 新增）
 
@@ -499,7 +500,7 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 
 ![done](docs/screenshots/done.png)
 
-自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 82 用例、桌面引擎与本地 API 77 项测试、状态库/日志/诊断 141 项检查，另有发布版/安装器冒烟测试）：
+自动化测试与 1 vs 8 连接基准（截图为 0.6.0 时的 18 用例；当前 CLI 84 用例、桌面引擎与本地 API 89 项测试、状态库/日志/诊断 141 项检查，另有发布版/安装器冒烟测试）：
 
 ![tests](docs/screenshots/tests.png)
 
@@ -517,9 +518,9 @@ lensing "https://pan.quark.cn/s/xxxx" --resolve --cookie "SESS=..." ^
 py tests/run_tests.py
 ```
 
-桌面端与状态层：`dotnet run --project tests/engine -c Release`（77 项：分段/续传/HLS/AES-128/配对合并/限速、DASH `r=-1`/`$Time$` PTO/`SegmentBase` sidx/init 与单字节 range/实时进度与 sidecar 指纹长度校验/并发同名隔离/队尾重排预算、HLS `o.Retries`/Range 206/实时 `Speed`/队尾重试、302 跨域凭据剥离与 FinalUrl 直连、非 Range 断流重试次数与 Retry-After、中途换文件拒绝合并、重试预算与滴流上限、限并发降级参数与累计耗时、压缩单文件、空闲工作窃取提速与合并精确性、-t 1 不自拆、慢连接看门狗断点重连提速与字节精确、用户限速不干扰、续传不采用孤儿分片字节、看门狗纯判定边界规则、真实 DownloadManager 的网盘直链 403 重取与云盘清理、API 来源校验）；`dotnet run --project tests/state -c Release`（141 项检查：SQLite schema 与迁移、网盘刷新标记持久化、DPAPI 密文、解析器 JSON 凭据只取内层 cookie、进度/总大小更新刷新 PercentText、下载中百分比不到 100%、连接上限 64、自动分类规则/移动/ini 转义、媒体自动转 MP4 开关/任务字段/期望 SHA-256/计划任务字段与旧 ini/tasks 导入且不重复导入、损坏旧任务文件仍能读库、损坏数据库备份重建、API 任务持久化、日志轮转与 JSON 行、诊断包对日志/命令二次脱敏、并发写）。动态细分有/无对比：`py tests/bench_dynamic_split.py`。
+桌面端与状态层：`dotnet run --project tests/engine -c Release`（89 项：HTTP/2 1 MiB 流窗口与多 TCP 池策略/本地 Kestrel TLS h2 池 TCP 数与限速提速实测/Cookie 与 If-Range 跨池一致/取消无残留，分段/续传/HLS/AES-128/配对合并/限速、DASH `r=-1`/`$Time$` PTO/`SegmentBase` sidx/init 与单字节 range/实时进度与 sidecar 指纹长度校验/并发同名隔离/队尾重排预算、HLS `o.Retries`/Range 206/实时 `Speed`/队尾重试、302 跨域凭据剥离与 FinalUrl 直连、非 Range 断流重试次数与 Retry-After、中途换文件拒绝合并、重试预算与滴流上限、限并发降级参数与累计耗时、压缩单文件、空闲工作窃取提速与合并精确性、-t 1 不自拆、慢连接看门狗断点重连提速与字节精确、用户限速不干扰、续传不采用孤儿分片字节、看门狗纯判定边界规则、真实 DownloadManager 的网盘直链 403 重取与云盘清理、API 来源校验）；`dotnet run --project tests/state -c Release`（141 项检查：SQLite schema 与迁移、网盘刷新标记持久化、DPAPI 密文、解析器 JSON 凭据只取内层 cookie、进度/总大小更新刷新 PercentText、下载中百分比不到 100%、连接上限 64、自动分类规则/移动/ini 转义、媒体自动转 MP4 开关/任务字段/期望 SHA-256/计划任务字段与旧 ini/tasks 导入且不重复导入、损坏旧任务文件仍能读库、损坏数据库备份重建、API 任务持久化、日志轮转与 JSON 行、诊断包对日志/命令二次脱敏、并发写）。动态细分有/无对比：`py tests/bench_dynamic_split.py`。
 
-**82/82 通过（2026-12-24，Windows 11，C# CLI `lensing.exe`；缺少 ffmpeg 时合并用例自动跳过）：**
+**84/84 通过（2026-12-24，Windows 11，C# CLI `lensing.exe`；缺少 ffmpeg 时合并用例自动跳过）：**
 
 | 用例 | 验证点 |
 | :--- | :--- |
@@ -579,6 +580,8 @@ py tests/run_tests.py
 | DASH SegmentBase sidx on-demand | 按 `indexRange` 单独拉取 `sidx` 并解析 `first_offset`/`referenced_size` 逐段发 Range，不整文件下载 `od.mp4`，输出长度与哈希精确 |
 | DASH active slow stream vs idle timeout | 1.5s 空闲超时下分片每 0.25s 稳定发送 16 KiB 共约 3s：一次请求下完（`hits=1`）、不被误杀重拉，SHA-256 一致 |
 | DASH/HLS status & --retries policy CLI | DASH 404 在 `--retries 3` 下精确 1 次请求快失败；HLS 持续 500 在 `--retries 0`/`2` 下精确 1/3 次请求；HLS 429 `Retry-After: 1` 等待 ≥0.9s 后第 2 次成功且哈希一致 |
+| HTTP/2 pool CLI flags + HTTP/1.1 fallback | `--http2-pool 4`/`off`/`auto` 均正常下载且哈希一致；非法 `--http2-pool bogus` 以参数值错误拒绝（非 unknown option） |
+| HTTP/2 window CLI flag + help | `--help` 包含 `--http2-pool` 与 `--http2-window-kib`；`--http2-window-kib 2048 --http2-pool off` 正常下载且哈希一致 |
 | mirror same-size content mismatch rejected | 同大小但内容不同的镜像：抽样哈希不符 → `Mirror skipped (content mismatch)`，不被列为可用源，成品哈希等于主链接内容 |
 | HTTP 404 fails fast + 429 honours Retry-After | 分片请求返回 404：3 s 内失败并报 404（不再退避重试约 8 s）；429 带 `Retry-After: 1`：等待 ≥0.85 s 后重试成功、哈希一致 |
 | stalled connection hits idle read timeout | 服务器发完 206 头与 4 KiB 后卡住：`LENSING_STALL_TIMEOUT=1.5` 下按空闲超时断开、从半截续传，约 1.5–2 s 完成且哈希一致 |
@@ -755,8 +758,8 @@ Lensing/
 │   ├── socks_server.py   # 最小 SOCKS5 服务器（CONNECT，可选用户名密码）
 │   ├── bench_report.py   # 连接数×分片×限速 基准矩阵（Markdown）
 │   ├── bench_dynamic_split.py # 动态细分有/无耗时对比（Markdown 表格 + 条形图）
-│   ├── run_tests.py      # 82 个端到端用例 + 基准（含 API、HLS、DASH r=-1/$Time$/Range/SegmentBase 与慢流、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver、diag、断线续传/换文件/镜像校验/无校验器抽样续传/-f 真重下/重试预算/压缩兜底/扩展自动分片迁移/302 凭据域隔离与非 Range 重试/404-429/卡死超时/并发 serve）
-│   ├── engine/           # 托管引擎、DownloadManager 与本地 API 测试（77 项；直接编译引擎/DownloadManager/后处理等 Lensing.Core 源码）
+│   ├── run_tests.py      # 84 个端到端用例 + 基准（含 API、HLS、DASH r=-1/$Time$/Range/SegmentBase 与慢流、认证、Cookie、IPv6、通配符、FTP、SOCKS5、跨进程同名、resolver、diag、断线续传/换文件/镜像校验/无校验器抽样续传/-f 真重下/重试预算/压缩兜底/扩展自动分片迁移/302 凭据域隔离与非 Range 重试/404-429/卡死超时/并发 serve）
+│   ├── engine/           # 托管引擎、DownloadManager、HTTP/2 Kestrel 测试与本地 API 测试（89 项；直接编译引擎/DownloadManager/后处理等 Lensing.Core 源码）
 │   ├── state/            # 状态库/日志/诊断测试（141 项检查；SQLite 迁移与损坏重建、DPAPI、连接上限、自动分类规则/移动、媒体自动转 MP4 开关/任务字段、API 任务与网盘刷新字段持久化、日志轮转、诊断脱敏、并发写）
 │   └── smoke_gui.py      # 发布版桌面应用与安装器冒烟测试（启动/下载/暂停/继续/取消/扩展注册）
 ├── scripts/              # 便携包、Inno Setup 安装包、CRX3 签名、扩展 zip、校验和、翻译表生成
@@ -766,7 +769,7 @@ Lensing/
 │   ├── transcript.md     # 典型运行输出样例
 │   └── screenshots/      # 运行截图（CLI/GUI/扩展）
 ├── examples/usage.md     # 更多用法示例
-├── VERSION               # 版本号单一来源（1.8.9）
+├── VERSION               # 版本号单一来源（1.8.10）
 ├── CHANGELOG.md          # 版本变更记录
 ├── docs/releasing.md     # 发布手册（bump → CI → tag 自动发 Release）
 ├── README.md

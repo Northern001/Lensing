@@ -25,5 +25,8 @@
     <Compile Include="$(CoreSrc)/Ftp.cs" Link="Core/Ftp.cs" />
     <Compile Include="$(CoreSrc)/PostProcess.cs" Link="Core/PostProcess.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
 
 </Project>

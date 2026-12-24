@@ -22,6 +22,10 @@ public sealed class DownloadOptions
     public int Threads { get; set; } = DownloadLimits.DefaultThreads;
     public int ChunkKiB { get; set; }
     public int Retries { get; set; } = 5;
+    /// <summary>HTTP/2 多 TCP 池：-1 = auto 自适应（默认）；0/1 = 关闭（单连接多路复用）；2..16 = 显式指定池大小（受线程数/分片数约束）。仅对协商为 HTTP/2 的 HTTPS 主源生效。</summary>
+    public int Http2PoolSize { get; set; } = -1;
+    /// <summary>HTTP/2 初始流接收窗口（KiB，默认 1024 = 1 MiB；只对 HTTP/2 连接生效，HTTP/1.1 忽略）。</summary>
+    public int Http2StreamWindowKiB { get; set; } = 1024;
     public long LimitBytesPerSec { get; set; }
     public string Proxy { get; set; } = "";
     public bool Force { get; set; }
@@ -80,7 +84,7 @@ public sealed class DownloadResult
 public sealed record ProbeInfo(
     bool Ok, int Status, long Size, bool Range, string FinalUrl,
     string FileName, string ContentType, string ETag, string Error,
-    string LastModified = "");
+    string LastModified = "", int HttpMajor = 1);
 
 public sealed partial class DownloadEngine
 {
@@ -268,6 +272,62 @@ public sealed partial class DownloadEngine
         return null;
     }
 
+    /// <summary>仅供测试进程内注入 SslOptions（如按 Thumbprint 匹配自签测试证书）；生产运行为 null 无影响。</summary>
+    internal static Action<SocketsHttpHandler>? OnCreateHandlerForTests;
+
+    internal const long Http2AutoPoolMinBytes = 16L * 1024 * 1024;
+
+    internal static int ResolveHttp2WindowBytes(int windowKiB)
+    {
+        int kib = Math.Clamp(windowKiB, 64, 32768);
+        kib = (kib / 16) * 16; // 16 KiB 对齐（SETTINGS_INITIAL_WINDOW_SIZE 粒度）
+        if (kib < 64) kib = 64;
+        return kib * 1024;
+    }
+
+    /// <summary>决定主源 HTTP/2 池实际使用的 HttpClient 个数（1 = 单客户端多路复用）。只有 HTTP/2 才允许 >1。</summary>
+    internal static int ResolveHttp2PoolSize(int configuredPoolSize, int httpMajor, string primaryUrl,
+        long totalBytes, int threads, int partsCount, long limitBytesPerSec)
+    {
+        if (httpMajor != 2 || partsCount <= 0 || string.IsNullOrWhiteSpace(primaryUrl)) return 1;
+        if (configuredPoolSize >= 0 && configuredPoolSize <= 1) return 1;
+        if (configuredPoolSize >= 2)
+        {
+            // 显式指定：只受线程数、实际分片数与硬上限 16 约束，不再套 auto 的文件大小/限速软限制。
+            int k = Math.Min(configuredPoolSize, Math.Min(16, Math.Max(1, threads)));
+            k = Math.Min(k, partsCount);
+            return k < 2 ? 1 : k;
+        }
+        // auto：中大文件、线程 >=4、用户未开整体限速、剩余分片 >=4 时启用，默认 K=clamp(threads/2,2,4)（最多 4 条 TCP）。
+        if (threads < 4 || limitBytesPerSec > 0 || totalBytes < Http2AutoPoolMinBytes || partsCount < 4)
+            return 1;
+        return Math.Clamp(threads / 2, 2, 4);
+    }
+
+    private static int ReadHttp2PoolConfig(int optionValue)
+    {
+        string? env = Environment.GetEnvironmentVariable("LENSING_HTTP2_POOL");
+        if (string.IsNullOrWhiteSpace(env)) return optionValue;
+        string m = env.Trim().ToLowerInvariant();
+        if (m == "auto") return -1;
+        if (m == "off") return 0;
+        if (m == "force") return 8;
+        if (int.TryParse(m, out int v)) return v;
+        return optionValue;
+    }
+
+    private sealed class ClientListGuard : IDisposable
+    {
+        private readonly List<HttpClient> _clients;
+        private int _done;
+        public ClientListGuard(List<HttpClient> clients) => _clients = clients;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) != 0) return;
+            foreach (var c in _clients) { try { c.Dispose(); } catch { } }
+        }
+    }
+
     private static HttpClient CreateClient(DownloadOptions o, int maxConn, bool includeAuth = true, bool manualRedirect = false)
     {
         var handler = new SocketsHttpHandler
@@ -278,7 +338,10 @@ public sealed partial class DownloadEngine
             ConnectTimeout = TimeSpan.FromSeconds(20),
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             UseCookies = false,
-            MaxConnectionsPerServer = Math.Max(2, maxConn)
+            MaxConnectionsPerServer = Math.Max(2, maxConn),
+            // 单个 handler 固定走一条 HTTP/2 连接多路复用；要多 TCP 由上层 K 个独立 handler 的池精确控制。
+            EnableMultipleHttp2Connections = false,
+            InitialHttp2StreamWindowSize = ResolveHttp2WindowBytes(o.Http2StreamWindowKiB)
         };
         if (includeAuth && !string.IsNullOrEmpty(o.AuthUser))
         {
@@ -336,6 +399,7 @@ public sealed partial class DownloadEngine
             }
         }
 
+        OnCreateHandlerForTests?.Invoke(handler);
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", o.UserAgent);
         client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "*/*");
@@ -557,7 +621,7 @@ public sealed partial class DownloadEngine
             string etag = resp.Headers.ETag?.ToString() ?? "";
             string lastModified = resp.Content.Headers.LastModified?.ToString("R") ?? "";
 
-            return new ProbeInfo(true, code, size, range, finalUrl, name, contentType, etag, "", lastModified);
+            return new ProbeInfo(true, code, size, range, finalUrl, name, contentType, etag, "", lastModified, resp.Version.Major);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -1507,6 +1571,26 @@ public sealed partial class DownloadEngine
         int maxExtraSteals = Math.Max(16, initialParts * 2);
         int idleGraceMs = ReadEnvInt("LENSING_IDLE_GRACE_MS", 1000, 50, 30000);
 
+        // HTTP/2 可控多 TCP 池：前 N 个 worker 固定各自绑定池中的一个 HttpClient（各自独立 handler 池化 1 条 h2 连接），
+        // 镜像与 HLS/DASH/FTP 路径完全不受影响；poolSize == 1 时 worker 用的就是原来的唯一 client，行为与旧版完全一致。
+        int h2PoolSize = ResolveHttp2PoolSize(ReadHttp2PoolConfig(o.Http2PoolSize), probe.HttpMajor, partBaseUrl,
+            total, adaptive ? Math.Max(threads, threadsMax) : threads, work.Count, o.LimitBytesPerSec);
+        var primaryClients = new List<HttpClient> { client };
+        var extraPrimaryClients = new List<HttpClient>();
+        using var poolGuard = new ClientListGuard(extraPrimaryClients);
+        if (h2PoolSize > 1)
+        {
+            int poolMaxConn = Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 4;
+            for (int i = 1; i < h2PoolSize; i++)
+            {
+                var pc = CreateClient(o, poolMaxConn, includeAuth: true, manualRedirect: true);
+                extraPrimaryClients.Add(pc);
+                primaryClients.Add(pc);
+            }
+            Note(o, "HTTP/2 pool: " + primaryClients.Count + " TCP connections (stream window " +
+                    (ResolveHttp2WindowBytes(o.Http2StreamWindowKiB) / 1024) + " KiB)");
+        }
+
         // SaveState 移出 workLock：先在锁内做独立快照（避免序列化时其它线程改 List），再在专用保存锁里落盘并节流。
         var stateSaveLock = new object();
         long lastStateSaveMs = 0;
@@ -1549,9 +1633,10 @@ public sealed partial class DownloadEngine
             : null;
         void Spawn()
         {
-            Interlocked.Increment(ref started);
+            int workerId = Interlocked.Increment(ref started);
             var task = Task.Run(async () =>
             {
+                HttpClient workerPrimaryClient = primaryClients[(workerId - 1) % primaryClients.Count];
                 try
                 {
                     while (true)
@@ -1671,7 +1756,7 @@ public sealed partial class DownloadEngine
                         }
                         try
                         {
-                            await DownloadPartAsync(client, mirrorClient, o, probe, stateDir, part,
+                            await DownloadPartAsync(workerPrimaryClient, mirrorClient, o, probe, stateDir, part,
                                 workCts.Token, counter, limiter, pump, p, stats, slowWatchdog, cookieJar);
                         }
                         finally

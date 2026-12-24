@@ -2109,6 +2109,37 @@ def test_dash_hls_status_retries_cli():
           "HLS 429 Retry-After not honoured: rc=%d hits=%d elapsed=%.2f" % (r429.returncode, h429_hits, el429))
 
 
+def test_http2_pool_cli_flags():
+    """CLI --http2-pool accepts auto/off/N, rejects bad strings cleanly, and leaves HTTP/1.1 intact."""
+    name = "h2flag_http1.bin"
+    _, src_hash = make_file(name, 1 << 20, 880)
+    with ServerCtx(SRV) as srv:
+        for mode in ("4", "off", "auto"):
+            out = os.path.join(OUT, "h2flag_%s.bin" % mode)
+            r = run([srv.url(name), "-o", out, "--http2-pool", mode, "-t", "4", "-q", "-f"], timeout=60)
+            check(r.returncode == 0 and sha256_file(out) == src_hash,
+                  "CLI --http2-pool %s failed: rc=%d %s" % (mode, r.returncode, (r.stdout + r.stderr)[-200:]))
+        r_bad = run([srv.url(name), "-o", os.path.join(OUT, "h2flag_bad.bin"), "--http2-pool", "bogus", "-q"], timeout=30)
+    check(r_bad.returncode != 0 and "http2-pool" in (r_bad.stdout + r_bad.stderr).lower()
+          and "unknown option" not in (r_bad.stdout + r_bad.stderr).lower(),
+          "invalid --http2-pool value should be rejected as bad value, got rc=%d: %s" % (r_bad.returncode, (r_bad.stdout + r_bad.stderr)[-200:]))
+
+
+def test_http2_window_cli_flag():
+    """CLI --http2-window-kib is parsed and advertised in help."""
+    rh = run(["--help"], timeout=30)
+    help_txt = rh.stdout + rh.stderr
+    check("--http2-pool" in help_txt and "--http2-window-kib" in help_txt,
+          "help text missing HTTP/2 pool/window flags")
+    name = "h2win_http1.bin"
+    _, src_hash = make_file(name, 512 << 10, 881)
+    with ServerCtx(SRV) as srv:
+        out = os.path.join(OUT, "h2win_out.bin")
+        r = run([srv.url(name), "-o", out, "--http2-window-kib", "2048", "--http2-pool", "off", "-t", "2", "-q", "-f"], timeout=60)
+    check(r.returncode == 0 and sha256_file(out) == src_hash,
+          "CLI --http2-window-kib download failed: rc=%d %s" % (r.returncode, (r.stdout + r.stderr)[-200:]))
+
+
 def test_zip_fallback_only_input():
     """When tar is unavailable (LENSING_NO_TAR=1), archive must zip only the input file, not the whole folder."""
     name = "zip_single_in.bin"
@@ -3469,6 +3500,8 @@ TESTS = [
     ("DASH SegmentBase sidx on-demand", test_dash_segment_base_cli),
     ("DASH active slow stream vs idle timeout", test_dash_slow_stream_idle_timeout_cli),
     ("DASH/HLS status & --retries policy CLI", test_dash_hls_status_retries_cli),
+    ("HTTP/2 pool CLI flags + HTTP/1.1 fallback", test_http2_pool_cli_flags),
+    ("HTTP/2 window CLI flag + help", test_http2_window_cli_flag),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),

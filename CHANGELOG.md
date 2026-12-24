@@ -2,6 +2,29 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.10] - 2026-12-24
+
+**HTTP/2 高上限包：HTTP/2 初始流窗口默认从 64 KiB 提到 1 MiB（高 RTT 链路提速不加连接数），并新增可控多 TCP 连接池（K 个独立 `HttpClient`，`auto` 自适应默认开启 + `--http2-pool` / `--http2-window-kib` 手动档位与窗口配置）。**
+
+### Changed
+
+- **HTTP/2 流窗口 `InitialHttp2StreamWindowSize` 默认提到 1 MiB（`Engine.cs` `CreateClient`）**：此前未设置该属性，使用 .NET 默认 `65535` 字节（约 64 KiB）；模拟 WAN RTT ~40ms 下实测默认窗口单 TCP 多路复用仅约 56 MiB/s、单流约 8.7 MiB/s（5 次中位数）。现默认设为 **1 MiB**（`DownloadOptions.Http2StreamWindowKiB = 1024` 或 CLI `--http2-window-kib <64..32768>`，纯函数 `ResolveHttp2WindowBytes` 自动按 16 KiB 粒度向下对齐并限制在 64–32768 KiB）。该设置**只对 HTTP/2 连接生效**，HTTP/1.1 忽略；同时显式固定 `EnableMultipleHttp2Connections = false`，让每个 `HttpClient` 各自精确维护 1 条 HTTP/2 连接，池大小完全可控（不再依赖服务器 `MaxConcurrentStreams` 决定溢出几条）。
+
+### Added
+
+- **HTTP/2 多 TCP 连接池（`DownloadOptions.Http2PoolSize` 与 `--http2-pool <mode>`）**：针对「HTTPS 协商到 HTTP/2 后 8 个分片流全挤在同一条 TCP 上，一旦 CDN/服务器按单 TCP 限速，多连接加速失效」的问题（实测单 TCP 限速 2 MiB/s 下旧配置 16 MiB 要 7.92s、仅开 `EnableMultipleHttp2Connections` 完全不变）：
+  - **模式三档**（`auto` 默认 / `off` 单连接多路复用 / 显式整数 `N`）：CLI `--http2-pool auto|off|N`（`N` 取 `1–16`；非法字符串如 `bogus` 明确报错退出码 1，帮助信息含 `--http2-pool` 与 `--http2-window-kib`）；也可用环境变量 `LENSING_HTTP2_POOL`（`auto`/`off`/`force`/`0`/`1`/整数）覆盖默认。
+  - **`auto` 触发条件（纯函数 `ResolveHttp2PoolSize`）**：仅当探测响应确认协商为 **HTTP/2**（`ProbeInfo` 新增 `HttpMajor`，取 `resp.Version.Major`，只有 `== 2` 才允许池 >1；HTTP/1.1、HTTP/3 一律保持单客户端）、目标为 HTTP 地址、**线程数 ≥ 4**、文件大小 **≥ 16 MiB**、**未开启用户整体限速**（`LimitBytesPerSec <= 0`）且**剩余待下分片数 ≥ 4** 时启用；auto 池大小 `K = clamp(threads/2, 2, 4)`（4 线程 → 2 条 TCP，8 线程及以上 → 最多 4 条 TCP，克制成小池不对服务器做 8–64 条 h2 TCP 冲击）。不满足条件时静默保持原有单连接多路复用。
+  - **显式指定 `N`（`--http2-pool 2..16`）**：用户明确要求多 TCP 时不再套 auto 的文件大小/限速软限制，但仍受 `min(threads, 16, 剩余分片数)` 封顶（分片数少于 N 时按分片数开，绝不开空连接）；无论 auto 还是显式，遇到非 HTTP/2 服务器一律回落单客户端（HTTP/1.1 原有连接数逻辑完全不变）。
+  - **实现方式**：额外创建 `K - 1` 个与主客户端完全同配置的 `CreateClient(o, …, manualRedirect: true)` 实例（独立 `SocketsHttpHandler` 各自池化 1 条 HTTP/2 TCP），worker `workerId` 启动时**固定绑定** `primaryClients[(workerId - 1) % K]` 终身使用该客户端。任务内共享同一个 `CookieContainer` 引用与各请求的手动 `Cookie`/`If-Range`/`If-Range` 强 ETag 校验、1.8.8 手动安全 302 与域隔离、1.8.7 工作窃取与慢连接看门狗（`attemptCts` 只取消单条 HTTP/2 流，不杀同连接上其它流）；镜像仍走独立匿名客户端/无凭据请求。额外客户端由 `ClientListGuard` 在 `DownloadRangeAsync` 退出（含异常/取消/提前返回）时统一 `Dispose`。启用池时输出备注 `HTTP/2 pool: K TCP connections (stream window 1024 KiB)`。GUI/下载管理器走默认 `DownloadOptions` 即自动获得 1 MiB 窗口与 `auto` 池策略（无需改数据库 schema 或 19 语言界面字符串）。
+
+### Tests
+
+- `tests/engine` **77 → 89**（+12 项；`EngineTests.csproj` 引入 `Microsoft.AspNetCore.App` 框架引用以在本机起 **Kestrel HTTPS HTTP/2** 测试服务器，`ListenOptions.Use` TCP 中间件精确统计真实 socket 峰值并发连接数；`LocalH2Server` 支持按单 TCP 连接令牌桶限速、Cookie/If-Range 统计；测试进程内临时生成自签证书并仅通过 `CreateClient` 的 `internal static` 测试钩子 `OnCreateHandlerForTests` 注入**严格 Thumbprint 相等**的信任回调，**绝不写入系统/用户根证书库**）：
+  - 纯策略与窗口：默认窗口 1024 KiB（handler 实测 `InitialHttp2StreamWindowSize = 1 MiB`）、自定义 512 KiB 与 100/1 KiB 边界对齐；`ResolveHttp2PoolSize` auto 表（K 值、`threads<4`、`<16 MiB`、限速、`parts<4`、HTTP/1.1/HTTP/3 回落）与显式表（显式 N 绕过软限制、线程/分片封顶、`off`、非 h2 回落）。
+  - 端到端真 TLS HTTP/2：auto 精确 **4 TCP** 且哈希一致；`off` 精确 **1 TCP**（单 TCP 限速 4 MiB/s 下 16 MiB 实测 **4.02s**）；**auto 池在单 TCP 限速下实测 1.03s vs 单路 4.02s（3.9× 提速、用时比 0.26）**；显式 `6` 精确 **6 TCP**；显式 `12` 只有 4 个分片时精确封顶 **4 TCP**；多 TCP 池 24 个分片请求全部携带手动 Cookie 与 `If-Range` 且 0 丢失、哈希精确；`--limit` 8 MiB/s 下 auto 保持 1 TCP 且实测 **2.11s**（≈16 MiB ÷ 8 MiB/s）；手动取消池下载 **0.05s** 返回 `Cancelled/130` 且 500ms 后服务器侧活跃 TCP 归零；HTTP/1.1 显式设池也完全不触发（旧 77 项含全部 1.8.6–1.8.9 防线全数保持绿）。
+- CLI `tests/run_tests.py` **82 → 84**（+2 例）：`HTTP/2 pool CLI flags + HTTP/1.1 fallback`（`--http2-pool 4/off/auto` 下载哈希精确、`bogus` 明确按参数值错误拒绝而非 unknown option）与 `HTTP/2 window CLI flag + help`（`--help` 含两个新参数、`--http2-window-kib 2048 --http2-pool off` 正常下载哈希精确）。
+
 ## [1.8.9] - 2026-12-24
 
 **DASH 修复包：彻底修好 `r="-1"` 静默截断、duration 模式 `$Time$`/`presentationTimeOffset`、`SegmentList` Range 解析与 `SegmentBase` on-demand（sidx），分片改逐次 `ReadAsync` 看门狗流式落盘、实时进度与 ETA，DASH/HLS 统一 `o.Retries` 预算重排重试与 4xx/`Retry-After` 策略。**

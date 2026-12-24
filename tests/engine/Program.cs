@@ -1,7 +1,16 @@
 // 桌面端下载引擎与本地 API 的回归测试：dotnet run --project tests/engine -c Release
 using System.Diagnostics;
+using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using System.Text;
 using Lensing.App;
 
@@ -1117,6 +1126,215 @@ try
         }
     }
 
+    // ---- 1.8.10 HTTP/2 高上限包（1 MiB 流窗口 + 可控 K 客户端 TCP 池） ----
+    {
+        void H2SetOpt(DownloadOptions opt, string prop, object val)
+        {
+            typeof(DownloadOptions).GetProperty(prop, BindingFlags.Public | BindingFlags.Instance)?.SetValue(opt, val);
+        }
+        object? H2GetOpt(DownloadOptions opt, string prop) =>
+            typeof(DownloadOptions).GetProperty(prop, BindingFlags.Public | BindingFlags.Instance)?.GetValue(opt);
+        object? H2CallStatic(string name, params object?[] args)
+        {
+            var m = typeof(DownloadEngine).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                .FirstOrDefault(x => x.Name == name && x.GetParameters().Length == args.Length);
+            return m?.Invoke(null, args);
+        }
+        HttpClient? CreateViaFactory(DownloadOptions opt)
+        {
+            var m = typeof(DownloadEngine).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+                .FirstOrDefault(x => x.Name == "CreateClient" && x.GetParameters().Length >= 2);
+            return m?.Invoke(null, new object?[] { opt, 8, true, false }) as HttpClient;
+        }
+        int? HandlerWindowKiB(DownloadOptions opt)
+        {
+            using var client = CreateViaFactory(opt);
+            if (client == null) return null;
+            FieldInfo? hField = null;
+            for (Type? bt = typeof(HttpClient); bt != null && hField == null; bt = bt.BaseType)
+                hField = bt.GetField("_handler", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (hField?.GetValue(client) is SocketsHttpHandler sh)
+                return (int)(sh.InitialHttp2StreamWindowSize / 1024);
+            return null;
+        }
+
+        int defWin = H2GetOpt(new DownloadOptions(), "Http2StreamWindowKiB") is int dw ? dw : -1;
+        int? hWinDefault = HandlerWindowKiB(new DownloadOptions());
+        var opt512 = new DownloadOptions();
+        H2SetOpt(opt512, "Http2StreamWindowKiB", 512);
+        int? hWin512 = HandlerWindowKiB(opt512);
+        int r100 = H2CallStatic("ResolveHttp2WindowBytes", 100) is int a100 ? a100 : -1;
+        int r1 = H2CallStatic("ResolveHttp2WindowBytes", 1) is int a1 ? a1 : -1;
+        Check("HTTP/2 stream window defaults to 1 MiB and clamps custom KiB",
+            defWin == 1024 && hWinDefault == 1024 && hWin512 == 512 && r100 == 96 * 1024 && r1 == 64 * 1024,
+            $"defOpt={defWin} defHandlerKiB={hWinDefault} custom512={hWin512} r100={r100} r1={r1}");
+
+        long MiB(long n) => n * 1024L * 1024L;
+        Func<int, int, string, long, int, int, long, int> Policy() => (cfg, maj, url, sz, th, parts, lim) =>
+            H2CallStatic("ResolveHttp2PoolSize", cfg, maj, url, sz, th, parts, lim) is int k ? k : -1;
+        var P = Policy();
+        const string H2Url = "https://127.0.0.1:1/f.bin";
+        bool autoTableOk = H2CallStatic("ResolveHttp2PoolSize", -1, 2, H2Url, MiB(64), 8, 32, 0L) is int a &&
+            a == 4
+            && P(-1, 2, H2Url, MiB(64), 4, 32, 0) == 2
+            && P(-1, 2, H2Url, MiB(64), 3, 32, 0) == 1
+            && P(-1, 2, H2Url, MiB(64), 16, 32, 0) == 4
+            && P(-1, 2, H2Url, MiB(8), 8, 32, 0) == 1
+            && P(-1, 2, H2Url, MiB(64), 8, 32, 512 * 1024) == 1
+            && P(-1, 2, H2Url, MiB(64), 8, 2, 0) == 1
+            && P(-1, 1, H2Url, MiB(64), 8, 32, 0) == 1
+            && P(-1, 3, H2Url, MiB(64), 8, 32, 0) == 1;
+        Check("HTTP/2 pool auto policy selects K only for eligible HTTP/2 tasks",
+            autoTableOk, $"policyPresent={H2CallStatic("ResolveHttp2PoolSize", -1, 2, H2Url, MiB(64), 8, 32, 0L) != null}");
+
+        bool expTableOk =
+            P(6, 2, H2Url, MiB(1), 8, 10, 100 * 1024) == 6 &&
+            P(8, 2, H2Url, MiB(64), 4, 20, 0) == 4 &&
+            P(8, 2, H2Url, MiB(64), 8, 3, 0) == 3 &&
+            P(8, 2, H2Url, MiB(64), 8, 1, 0) == 1 &&
+            P(4, 1, H2Url, MiB(64), 8, 20, 0) == 1 &&
+            P(0, 2, H2Url, MiB(64), 8, 20, 0) == 1 &&
+            P(1, 2, H2Url, MiB(64), 8, 20, 0) == 1;
+        Check("HTTP/2 pool explicit size policy clamps by threads/parts and ignores HTTP/1.1",
+            expTableOk, $"explicitOk={expTableOk}");
+
+        // 本地真 TLS HTTP/2 服务器 + 仅测试进程内严格 Thumbprint 匹配的证书信任回调（绝不写系统证书库）。
+        using var h2srv = await LocalH2Server.StartAsync();
+        byte[] h2Expected = h2srv.Data;
+        string h2Sha = Sha(h2Expected);
+        var hookField = typeof(DownloadEngine).GetField("OnCreateHandlerForTests",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        bool hookPresent = hookField != null;
+        Action<SocketsHttpHandler>? prevHook = hookField?.GetValue(null) as Action<SocketsHttpHandler>;
+        try
+        {
+            hookField?.SetValue(null, (Action<SocketsHttpHandler>)(h =>
+            {
+                h.SslOptions.RemoteCertificateValidationCallback = (sender, cert, chain, policyErrors) =>
+                    cert is X509Certificate2 c2 && string.Equals(c2.Thumbprint, h2srv.CertThumbprint, StringComparison.OrdinalIgnoreCase);
+            }));
+
+            DownloadOptions H2Opt() => new DownloadOptions
+            {
+                Url = h2srv.Url + "/h2big.bin",
+                Dir = Path.Combine(root, "h2_" + Guid.NewGuid().ToString("N")),
+                Threads = 8,
+                ChunkKiB = 1024,
+                Retries = 2
+            };
+
+            // 4) auto 默认开启 K=4 TCP 池
+            h2srv.PerTcpCapBps = 4 * 1024 * 1024;
+            await h2srv.ResetAsync();
+            var oAuto = H2Opt();
+            var rAuto = await engine.DownloadAsync(oAuto, null, default);
+            bool noteAuto4 = oAuto.Notes.Any(n => n.Contains("HTTP/2 pool: 4 TCP", StringComparison.Ordinal));
+            Check("HTTP/2 auto pool opens exact 4 TCP connections on h2 server",
+                rAuto.Ok && rAuto.Sha256 == h2Sha && h2srv.PeakTcp == 4 && noteAuto4,
+                $"hook={hookPresent} ok={rAuto.Ok} peakTcp={h2srv.PeakTcp} note={noteAuto4} sec={rAuto.Seconds:0.00} err={rAuto.Error}");
+
+            // 5) off（Http2PoolSize=1）单连接多路复用仍 1 条 TCP（且服务器每 TCP 4 MiB/s 限速生效约 4s）
+            h2srv.PerTcpCapBps = 4 * 1024 * 1024;
+            await h2srv.ResetAsync();
+            var oOff = H2Opt();
+            H2SetOpt(oOff, "Http2PoolSize", 1);
+            var rOff = await engine.DownloadAsync(oOff, null, default);
+            Check("HTTP/2 pool off mode keeps single multiplexed TCP connection",
+                rOff.Ok && rOff.Sha256 == h2Sha && h2srv.PeakTcp == 1 && rOff.Seconds > 2.8 && !oOff.Notes.Any(n => n.Contains("HTTP/2 pool:")),
+                $"ok={rOff.Ok} peakTcp={h2srv.PeakTcp} sec={rOff.Seconds:0.00} err={rOff.Error}");
+
+            // 6) auto 池吞吐显著高于单连接 mux（单 TCP 限速下应 < mux 时间的 45%）
+            h2srv.PerTcpCapBps = 4 * 1024 * 1024;
+            await h2srv.ResetAsync();
+            var oFast = H2Opt();
+            var rFast = await engine.DownloadAsync(oFast, null, default);
+            Check("HTTP/2 auto pool lifts throughput ceiling under per-TCP cap",
+                rFast.Ok && rFast.Sha256 == h2Sha && rFast.Seconds < rOff.Seconds * 0.45 && rFast.Seconds < 2.5,
+                $"poolSec={rFast.Seconds:0.00} muxSec={rOff.Seconds:0.00} ratio={(rOff.Seconds > 0 ? rFast.Seconds / rOff.Seconds : -1):0.00}");
+
+            // 7) 显式 Http2PoolSize=6 精确开 6 条 TCP
+            h2srv.PerTcpCapBps = 0;
+            await h2srv.ResetAsync();
+            var oExp6 = H2Opt();
+            oExp6.ChunkKiB = 512;
+            H2SetOpt(oExp6, "Http2PoolSize", 6);
+            var rExp6 = await engine.DownloadAsync(oExp6, null, default);
+            Check("Explicit HTTP/2 pool size 6 opens exact 6 TCP connections",
+                rExp6.Ok && rExp6.Sha256 == h2Sha && h2srv.PeakTcp == 6 &&
+                oExp6.Notes.Any(n => n.Contains("HTTP/2 pool: 6 TCP", StringComparison.Ordinal)),
+                $"ok={rExp6.Ok} peakTcp={h2srv.PeakTcp} err={rExp6.Error}");
+
+            // 8) 显式池大于剩余分片数时按分片数封顶（4 个分片只开 4 条 TCP）
+            await h2srv.ResetAsync();
+            var oCap = H2Opt();
+            oCap.ChunkKiB = 4096; // 16 MiB / 4 MiB = 4 个分片
+            H2SetOpt(oCap, "Http2PoolSize", 12);
+            var rCap = await engine.DownloadAsync(oCap, null, default);
+            Check("Explicit HTTP/2 pool is capped by remaining part count",
+                rCap.Ok && rCap.Sha256 == h2Sha && h2srv.PeakTcp == 4 &&
+                oCap.Notes.Any(n => n.Contains("HTTP/2 pool: 4 TCP", StringComparison.Ordinal)),
+                $"ok={rCap.Ok} peakTcp={h2srv.PeakTcp} err={rCap.Error}");
+
+            // 9) 多 TCP 池共享手动 Cookie 与 If-Range 校验头（跨池客户端一致）
+            h2srv.RequireCookie = "sess=keep";
+            h2srv.ResetRequestStats();
+            await h2srv.ResetAsync();
+            var oCookie = H2Opt();
+            oCookie.Cookie = "sess=keep";
+            H2SetOpt(oCookie, "Http2PoolSize", 4);
+            var rCookie = await engine.DownloadAsync(oCookie, null, default);
+            Check("HTTP/2 pool carries manual Cookie and If-Range on every part across all TCP connections",
+                rCookie.Ok && rCookie.Sha256 == h2Sha && h2srv.PeakTcp == 4 &&
+                h2srv.PartRangeRequests >= 16 && h2srv.MissingCookieRequests == 0 &&
+                h2srv.PartIfRangeCount == h2srv.PartRangeRequests,
+                $"peakTcp={h2srv.PeakTcp} parts={h2srv.PartRangeRequests} ifRange={h2srv.PartIfRangeCount} missCookie={h2srv.MissingCookieRequests} ok={rCookie.Ok}");
+            h2srv.RequireCookie = "";
+
+            // 10) 用户 --limit 时限速下 auto 池不启用（保持 1 条 TCP），且整体限速仍生效
+            h2srv.PerTcpCapBps = 0;
+            await h2srv.ResetAsync();
+            var oLim = H2Opt();
+            oLim.LimitBytesPerSec = 8 * 1024 * 1024;
+            var rLim = await engine.DownloadAsync(oLim, null, default);
+            Check("HTTP/2 auto pool stays off under user rate limit and honours cap",
+                rLim.Ok && rLim.Sha256 == h2Sha && h2srv.PeakTcp == 1 && rLim.Seconds >= 1.6,
+                $"ok={rLim.Ok} peakTcp={h2srv.PeakTcp} sec={rLim.Seconds:0.00}");
+
+            // 11) 手动取消多 TCP 池下载及时停止且不残留后台连接
+            h2srv.PerTcpCapBps = 2 * 1024 * 1024;
+            await h2srv.ResetAsync();
+            var oCancel = H2Opt();
+            H2SetOpt(oCancel, "Http2PoolSize", 4);
+            using var cancelCts = new CancellationTokenSource();
+            var cancelTask = engine.DownloadAsync(oCancel, null, cancelCts.Token);
+            var swC = Stopwatch.StartNew();
+            while (swC.Elapsed.TotalSeconds < 5 && h2srv.PeakTcp < 4 && !cancelTask.IsCompleted)
+                await Task.Delay(50);
+            bool sawFourTcp = h2srv.PeakTcp >= 4;
+            cancelCts.Cancel();
+            var rCancel = await cancelTask;
+            double cancelElapsed = swC.Elapsed.TotalSeconds;
+            await Task.Delay(500);
+            Check("Cancelling HTTP/2 pool download stops promptly with no lingering connections",
+                sawFourTcp && rCancel.Cancelled && rCancel.ExitCode == 130 && cancelElapsed < 8 && h2srv.ActiveTcp == 0,
+                $"saw4={sawFourTcp} cancelled={rCancel.Cancelled} exit={rCancel.ExitCode} elapsed={cancelElapsed:0.00} activeAfter={h2srv.ActiveTcp}");
+        }
+        finally
+        {
+            hookField?.SetValue(null, prevHook);
+        }
+        h2srv.PerTcpCapBps = 0;
+
+        // 12) 普通 HTTP/1.1 任务显式设池也不启用 HTTP/2 池
+        var oH1 = Options("/a/f.bin");
+        oH1.Threads = 4;
+        H2SetOpt(oH1, "Http2PoolSize", 8);
+        var rH1 = await engine.DownloadAsync(oH1, null, default);
+        Check("HTTP/1.1 task never activates HTTP/2 pool even when explicitly set",
+            rH1.Ok && rH1.Sha256 == Sha(server.FileA) && !oH1.Notes.Any(n => n.Contains("HTTP/2 pool:", StringComparison.Ordinal)),
+            $"ok={rH1.Ok} notes={string.Join("|", oH1.Notes)}");
+    }
+
     Resolver.ResetHooks();
 
     // ---- 本地 API 的调用方校验 ----
@@ -1165,4 +1383,160 @@ internal sealed class SyncProgress : IProgress<DownloadProgress>
     private readonly Action<DownloadProgress> _sink;
     public SyncProgress(Action<DownloadProgress> sink) => _sink = sink;
     public void Report(DownloadProgress value) => _sink(value);
+}
+
+internal sealed class LocalH2Server : IDisposable
+{
+    public byte[] Data = new byte[16 * 1024 * 1024];
+    public string Url = "";
+    public string CertThumbprint = "";
+    public double PerTcpCapBps;
+    public string RequireCookie = "";
+    public int ActiveTcp, PeakTcp;
+    public int PartRangeRequests, PartIfRangeCount, MissingCookieRequests;
+
+    private IHost? _host;
+    private RSA? _rsa;
+    private X509Certificate2? _cert;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ConnPacer> _pacers = new(StringComparer.Ordinal);
+
+    private sealed class ConnPacer
+    {
+        private readonly object _gate = new();
+        private double _tokens;
+        private long _last = Stopwatch.GetTimestamp();
+        public double Rate;
+
+        public ConnPacer(double rate) { Rate = rate; _tokens = rate * 0.1; }
+
+        public double TryTake(int n)
+        {
+            lock (_gate)
+            {
+                long now = Stopwatch.GetTimestamp();
+                double dt = (now - _last) / (double)Stopwatch.Frequency;
+                _last = now;
+                _tokens = Math.Min(Rate * 0.25, _tokens + dt * Rate);
+                if (_tokens >= n) { _tokens -= n; return 0; }
+                return Math.Max(5, (n - _tokens) / Rate * 1000.0);
+            }
+        }
+    }
+
+    public static async Task<LocalH2Server> StartAsync()
+    {
+        var s = new LocalH2Server();
+        new Random(2026).NextBytes(s.Data);
+        var rsa = RSA.Create(2048);
+        s._rsa = rsa;
+        var cr = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddDnsName("localhost");
+        san.AddIpAddress(IPAddress.Loopback);
+        cr.CertificateExtensions.Add(san.Build());
+        using var tmp = cr.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(2));
+        s._cert = new X509Certificate2(tmp.Export(X509ContentType.Pfx), (string?)null, X509KeyStorageFlags.DefaultKeySet);
+        s.CertThumbprint = s._cert.Thumbprint;
+
+        var host = Host.CreateDefaultBuilder()
+            .ConfigureLogging(l => l.ClearProviders())
+            .ConfigureWebHostDefaults(web =>
+            {
+                web.ConfigureKestrel(k =>
+                {
+                    k.Listen(IPAddress.Loopback, 0, lo =>
+                    {
+                        lo.Protocols = HttpProtocols.Http2;
+                        lo.UseHttps(s._cert!);
+                        lo.Use(next => async conn =>
+                        {
+                            int active = Interlocked.Increment(ref s.ActiveTcp);
+                            int cur;
+                            while (active > (cur = Volatile.Read(ref s.PeakTcp)) &&
+                                   Interlocked.CompareExchange(ref s.PeakTcp, active, cur) != cur) { }
+                            try { await next(conn); }
+                            finally { Interlocked.Decrement(ref s.ActiveTcp); }
+                        });
+                    });
+                });
+                web.Configure(app => app.Run(async ctx =>
+                {
+                    string path = ctx.Request.Path;
+                    if (path != "/h2big.bin") { ctx.Response.StatusCode = 404; return; }
+                    if (s.RequireCookie.Length > 0 && ctx.Request.Headers.Cookie.ToString() != s.RequireCookie)
+                        Interlocked.Increment(ref s.MissingCookieRequests);
+
+                    string? range = ctx.Request.Headers.Range;
+                    bool isPart = range != null && range != "bytes=0-0";
+                    long a = 0, b = s.Data.Length - 1;
+                    if (!string.IsNullOrWhiteSpace(range) && range.StartsWith("bytes=", StringComparison.Ordinal))
+                    {
+                        var bits = range[6..].Split('-');
+                        a = long.Parse(bits[0]);
+                        if (bits[1].Length > 0) b = Math.Min(b, long.Parse(bits[1]));
+                        ctx.Response.StatusCode = 206;
+                        ctx.Response.Headers.ContentRange = $"bytes {a}-{b}/{s.Data.Length}";
+                    }
+                    else ctx.Response.StatusCode = 200;
+
+                    if (isPart)
+                    {
+                        Interlocked.Increment(ref s.PartRangeRequests);
+                        if (ctx.Request.Headers.ContainsKey("If-Range")) Interlocked.Increment(ref s.PartIfRangeCount);
+                    }
+                    ctx.Response.Headers.ETag = "\"h2fixed1\"";
+                    int len = (int)(b - a + 1);
+                    ctx.Response.ContentLength = len;
+                    int pos = (int)a, rem = len;
+                    var ct = ctx.RequestAborted;
+                    while (rem > 0)
+                    {
+                        int n = Math.Min(32768, rem);
+                        double cap = s.PerTcpCapBps;
+                        if (cap > 0)
+                        {
+                            var pacer = s._pacers.GetOrAdd(ctx.Connection.Id, _ => new ConnPacer(cap));
+                            pacer.Rate = cap;
+                            while (true)
+                            {
+                                double w = pacer.TryTake(n);
+                                if (w <= 0) break;
+                                await Task.Delay(TimeSpan.FromMilliseconds(w), ct);
+                            }
+                        }
+                        await ctx.Response.Body.WriteAsync(s.Data.AsMemory(pos, n), ct);
+                        pos += n;
+                        rem -= n;
+                    }
+                }));
+            }).Build();
+        s._host = host;
+        await host.StartAsync();
+        string addr = host.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
+            .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()!.Addresses.First();
+        s.Url = addr.Replace("localhost", "127.0.0.1");
+        return s;
+    }
+
+    public void ResetRequestStats()
+    {
+        Interlocked.Exchange(ref PartRangeRequests, 0);
+        Interlocked.Exchange(ref PartIfRangeCount, 0);
+        Interlocked.Exchange(ref MissingCookieRequests, 0);
+    }
+
+    public async Task ResetAsync()
+    {
+        await Task.Delay(450);
+        Interlocked.Exchange(ref PeakTcp, Volatile.Read(ref ActiveTcp));
+        ResetRequestStats();
+    }
+
+    public void Dispose()
+    {
+        try { _host?.StopAsync().GetAwaiter().GetResult(); } catch { }
+        try { _host?.Dispose(); } catch { }
+        try { _cert?.Dispose(); } catch { }
+        try { _rsa?.Dispose(); } catch { }
+    }
 }

@@ -39,6 +39,8 @@ internal static class Program
         Out("  -c, --chunk-size <KiB>   Chunk size in KiB, 16-65536 (default: auto)");
         Out("      --retries <n>        Retries per chunk, 0-20 (default 5)");
         Out("      --limit <KiB/s>      Global speed cap for this task, 0 = off");
+        Out("      --http2-pool <mode>  HTTP/2 multi-TCP pool: auto (default) | off | N (2-16 TCP conns)");
+        Out("      --http2-window-kib <n> HTTP/2 initial stream window KiB (default 1024 = 1 MiB)");
         Out("      --proxy <spec>       HTTP proxy host:port, or socks5://[user:pass@]host:port");
         Out("      --cookie \"a=b; c=d\"  Cookie header for the request");
         Out("      --user <user:pass>   Basic/Digest/NTLM login for the server");
@@ -468,7 +470,7 @@ internal static class Program
     {
         string url = "";
         string output = "";
-        int threads = 8, threadsMin = 0, threadsMax = 0, chunkKiB = 0, retries = 5, limitKiB = 0;
+        int threads = 8, threadsMin = 0, threadsMax = 0, chunkKiB = 0, retries = 5, limitKiB = 0, http2Pool = -1, http2WindowKiB = 1024;
         string expectSha = "";
         bool force = false, quiet = false, autoRename = false, finalizeMp4 = false;
         string proxy = "", cookieVal = "", authUser = "", authPass = "", onComplete = "";
@@ -560,6 +562,30 @@ internal static class Program
                     string? v = Take();
                     if (v == null) { Err("[Lensing] ERROR: " + key + " needs a value"); return 1; }
                     limitKiB = Math.Clamp(ParseInt(v, 0), 0, 1024 * 1024);
+                    break;
+                }
+                case "--http2-pool":
+                {
+                    string? v = Take();
+                    if (v == null) { Err("[Lensing] ERROR: --http2-pool expects auto, off, or an integer 1-16"); return 1; }
+                    string m = v.Trim().ToLowerInvariant();
+                    if (m == "auto") http2Pool = -1;
+                    else if (m == "off" || m == "0" || m == "1") http2Pool = 0;
+                    else if (int.TryParse(m, NumberStyles.Integer, CultureInfo.InvariantCulture, out int k) && k >= 1 && k <= 16)
+                        http2Pool = k <= 1 ? 0 : k;
+                    else { Err("[Lensing] ERROR: --http2-pool expects auto, off, or an integer 1-16"); return 1; }
+                    break;
+                }
+                case "--http2-window-kib":
+                {
+                    string? v = Take();
+                    if (v == null || !int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int wk) ||
+                        wk < 64 || wk > 32768)
+                    {
+                        Err("[Lensing] ERROR: --http2-window-kib expects an integer 64-32768 (KiB)");
+                        return 1;
+                    }
+                    http2WindowKiB = wk;
                     break;
                 }
                 case "--proxy": { string? v = Take(); if (v == null) { Err("[Lensing] ERROR: --proxy needs a value"); return 1; } proxy = v; break; }
@@ -729,6 +755,8 @@ internal static class Program
             ChunkKiB = chunkKiB,
             Retries = retries,
             LimitBytesPerSec = (long)limitKiB * 1024L,
+            Http2PoolSize = http2Pool,
+            Http2StreamWindowKiB = http2WindowKiB,
             Proxy = proxy,
             Force = force,
             Headers = new List<string>(headers),
