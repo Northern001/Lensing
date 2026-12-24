@@ -617,6 +617,506 @@ try
             mgr.Shutdown();
         }
     }
+    // ---- 1.8.9 DASH 修复包与 HLS 连带修复 ----
+    {
+        byte[] Mk(int size, int seed)
+        {
+            var b = new byte[size];
+            new Random(seed).NextBytes(b);
+            return b;
+        }
+        byte[] Cat(params byte[][] parts)
+        {
+            using var ms = new MemoryStream();
+            foreach (var p in parts) ms.Write(p, 0, p.Length);
+            return ms.ToArray();
+        }
+        byte[] Cut(byte[] src, int a, int b) => src[a..b];
+        void Put(string path, string xml) => server.Files[path] = Encoding.UTF8.GetBytes(xml);
+        string MediaMpd(string tplAttrs, string inner, string dur = "PT4S") =>
+            "<MPD type=\"static\" mediaPresentationDuration=\"" + dur + "\"><Period duration=\"" + dur + "\">" +
+            "<AdaptationSet contentType=\"video\" mimeType=\"video/mp4\"><Representation id=\"v\" bandwidth=\"1000000\">" +
+            "<SegmentTemplate " + tplAttrs + ">" + inner + "</SegmentTemplate></Representation></AdaptationSet></Period></MPD>";
+
+        // 1) SegmentTimeline r="-1" 到 Period 末尾
+        {
+            byte[] i0 = Mk(2048, 1001);
+            byte[][] ss = { Mk(32768, 1010), Mk(32768, 1011), Mk(32768, 1012), Mk(32768, 1013) };
+            server.Files["/d189/r11-init.mp4"] = i0;
+            int[] ts = { 0, 2000, 4000, 6000 };
+            for (int k = 0; k < 4; k++) server.Files[$"/d189/r11-{ts[k]}.m4s"] = ss[k];
+            Put("/d189/r11.mpd", MediaMpd("initialization=\"r11-init.mp4\" media=\"r11-$Time$.m4s\" timescale=\"1000\"",
+                "<SegmentTimeline><S t=\"0\" d=\"2000\" r=\"-1\"/></SegmentTimeline>", "PT8S"));
+            byte[] expected = Cat(i0, ss[0], ss[1], ss[2], ss[3]);
+            var r = await engine.DownloadAsync(Options("/d189/r11.mpd"), null, default);
+            Check("DASH SegmentTimeline r=-1 expands to period end",
+                r.Ok && r.Sha256 == Sha(expected) && server.HitsOf("/d189/r11-6000.m4s") == 1,
+                $"size={r.Size} hits6000={server.HitsOf("/d189/r11-6000.m4s")} err={r.Error}");
+        }
+        // 2) SegmentTimeline r="-1" 遇到下一个显式 S@t 停止
+        {
+            byte[] i0 = Mk(1024, 1101);
+            ulong[] ts = { 0, 2000, 4000, 6000, 9000 };
+            var blobs = new List<byte[]> { i0 };
+            server.Files["/d189/r11b-init.mp4"] = i0;
+            for (int k = 0; k < ts.Length; k++)
+            {
+                byte[] b = Mk(16384, 1110 + k);
+                blobs.Add(b);
+                server.Files[$"/d189/r11b-{ts[k]}.m4s"] = b;
+            }
+            Put("/d189/r11b.mpd", MediaMpd("initialization=\"r11b-init.mp4\" media=\"r11b-$Time$.m4s\" timescale=\"1000\"",
+                "<SegmentTimeline><S t=\"0\" d=\"2000\" r=\"-1\"/><S t=\"6000\" d=\"3000\" r=\"1\"/></SegmentTimeline>", "PT30S"));
+            byte[] expected = Cat(blobs.ToArray());
+            var r = await engine.DownloadAsync(Options("/d189/r11b.mpd"), null, default);
+            int totalSegHits = ts.Sum(t => server.HitsOf($"/d189/r11b-{t}.m4s"));
+            Check("DASH SegmentTimeline r=-1 stops at next explicit S@t",
+                r.Ok && r.Sha256 == Sha(expected) && totalSegHits == 5,
+                $"size={r.Size} segHits={totalSegHits} err={r.Error}");
+        }
+        // 3) duration 模式 $Time$ + presentationTimeOffset
+        {
+            byte[] i0 = Mk(1024, 1201);
+            byte[] s1 = Mk(32768, 1202), s2 = Mk(32768, 1203), s3 = Mk(32768, 1204);
+            server.Files["/d189/dto-init.mp4"] = i0;
+            server.Files["/d189/dto-2000.m4s"] = s1;
+            server.Files["/d189/dto-4000.m4s"] = s2;
+            server.Files["/d189/dto-6000.m4s"] = s3;
+            string xml = "<MPD type=\"static\" mediaPresentationDuration=\"PT6S\"><Period>" +
+                "<AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<SegmentTemplate initialization=\"dto-init.mp4\" media=\"dto-$Time$.m4s\" timescale=\"1000\" duration=\"2000\" startNumber=\"4\" presentationTimeOffset=\"2000\"/>" +
+                "<Representation id=\"v\" bandwidth=\"1000000\"/></AdaptationSet></Period></MPD>";
+            Put("/d189/dto.mpd", xml);
+            byte[] expected = Cat(i0, s1, s2, s3);
+            var r = await engine.DownloadAsync(Options("/d189/dto.mpd"), null, default);
+            bool literalDollar = server.PathHits.Keys.Any(k => k.Contains('$'));
+            Check("DASH duration mode fills $Time$ with presentationTimeOffset",
+                r.Ok && r.Sha256 == Sha(expected) && !literalDollar &&
+                server.HitsOf("/d189/dto-2000.m4s") == 1 && server.HitsOf("/d189/dto-6000.m4s") == 1,
+                $"size={r.Size} literalTpl={literalDollar} err={r.Error}");
+        }
+        // 4) SegmentList Initialization@range + 单字节 mediaRange N-N
+        {
+            byte[] pack = Mk(32768, 2001);
+            server.Files["/d189/slr_pack.bin"] = pack;
+            Put("/d189/slr.mpd", "<MPD type=\"static\"><Period><AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<Representation id=\"v\" bandwidth=\"800000\"><SegmentList>" +
+                "<Initialization sourceURL=\"slr_pack.bin\" range=\"0-4095\"/>" +
+                "<SegmentURL media=\"slr_pack.bin\" mediaRange=\"4097-32767\"/>" +
+                "<SegmentURL media=\"slr_pack.bin\" mediaRange=\"4096-4096\"/>" +
+                "</SegmentList></Representation></AdaptationSet></Period></MPD>");
+            byte[] expected = Cat(Cut(pack, 0, 4096), Cut(pack, 4097, 32768), Cut(pack, 4096, 4097));
+            var r = await engine.DownloadAsync(Options("/d189/slr.mpd"), null, default);
+            bool singleRangeSent = server.RecordedRanges.Any(x => x == "/d189/slr_pack.bin bytes=4096-4096");
+            bool noFullGet = !server.FullGetPaths.Contains("/d189/slr_pack.bin");
+            Check("DASH SegmentList init range and single-byte mediaRange N-N",
+                r.Ok && r.Sha256 == Sha(expected) && singleRangeSent && noFullGet,
+                $"size={r.Size} singleRange={singleRangeSent} noFullGet={noFullGet} err={r.Error}");
+        }
+        // 5) 非法 mediaRange 直接报错，不静默拉全文件
+        {
+            byte[] pack = Mk(16384, 2101);
+            server.Files["/d189/badsl_pack.bin"] = pack;
+            Put("/d189/badsl.mpd", "<MPD type=\"static\"><Period><AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<Representation id=\"v\" bandwidth=\"800000\"><SegmentList>" +
+                "<SegmentURL media=\"badsl_pack.bin\" mediaRange=\"500-100\"/>" +
+                "</SegmentList></Representation></AdaptationSet></Period></MPD>");
+            var r = await engine.DownloadAsync(Options("/d189/badsl.mpd"), null, default);
+            Check("DASH malformed mediaRange fails without full-file GET",
+                !r.Ok && server.HitsOf("/d189/badsl_pack.bin") == 0 && !server.FullGetPaths.Contains("/d189/badsl_pack.bin"),
+                $"ok={r.Ok} hits={server.HitsOf("/d189/badsl_pack.bin")}");
+        }
+        // 6) SegmentBase on-demand：indexRange 拉取 sidx 解析字节区间 + Initialization@range
+        {
+            byte[] init = Mk(4096, 2201), sA = Mk(50000, 2202), sB = Mk(60000, 2203), sC = Mk(40000, 2204);
+            int[] lens = { sA.Length, sB.Length, sC.Length };
+            byte[] sidx;
+            {
+                int boxSize = 32 + 12 * lens.Length;
+                using var ms = new MemoryStream();
+                void U16(int v) { ms.WriteByte((byte)((v >> 8) & 0xFF)); ms.WriteByte((byte)(v & 0xFF)); }
+                void U32(uint v) { for (int sh = 24; sh >= 0; sh -= 8) ms.WriteByte((byte)((v >> sh) & 0xFF)); }
+                U32((uint)boxSize); ms.Write(Encoding.ASCII.GetBytes("sidx"));
+                ms.WriteByte(0); ms.WriteByte(0); ms.WriteByte(0); ms.WriteByte(0);
+                U32(1); U32(1000); U32(0); U32(0);
+                U16(0); U16(lens.Length);
+                foreach (int len in lens) { U32((uint)len); U32(2000); U32(0x10000000); }
+                sidx = ms.ToArray();
+            }
+            int sidxStart = init.Length, sidxEnd = sidxStart + sidx.Length - 1;
+            byte[] wholeFile = Cat(init, sidx, sA, sB, sC);
+            server.Files["/d189/od.mp4"] = wholeFile;
+            Put("/d189/od.mpd", "<MPD type=\"static\" mediaPresentationDuration=\"PT6S\"><Period><AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<Representation id=\"v\" bandwidth=\"1500000\"><BaseURL>od.mp4</BaseURL>" +
+                $"<SegmentBase indexRange=\"{sidxStart}-{sidxEnd}\"><Initialization range=\"0-{sidxStart - 1}\"/></SegmentBase>" +
+                "</Representation></AdaptationSet></Period></MPD>");
+            byte[] expected = Cat(init, sA, sB, sC);
+            var r = await engine.DownloadAsync(Options("/d189/od.mpd"), null, default);
+            bool sidxRangeAsked = server.RecordedRanges.Any(x => x == $"/d189/od.mp4 bytes={sidxStart}-{sidxEnd}");
+            Check("DASH SegmentBase parses sidx ranges without downloading whole file",
+                r.Ok && r.Sha256 == Sha(expected) && r.Size == expected.Length && sidxRangeAsked &&
+                !server.FullGetPaths.Contains("/d189/od.mp4"),
+                $"size={r.Size} expSize={expected.Length} sidxRange={sidxRangeAsked} err={r.Error}");
+        }
+        // 7) DASH 进度：下载中 Fraction / Speed / OutputPath 都有实时值
+        {
+            byte[] i0 = Mk(2048, 2301);
+            server.Files["/d189/prog-init.mp4"] = i0;
+            var segBlobs = new List<byte[]> { i0 };
+            for (int k = 1; k <= 4; k++)
+            {
+                string p = $"/d189/prog-{k}.m4s";
+                byte[] b = Mk(128 * 1024, 2310 + k);
+                server.Files[p] = b;
+                server.Rules[p] = new TestServer.FaultRule { DelayMsPerChunk = 100, ChunkBytes = 16384 };
+                segBlobs.Add(b);
+            }
+            Put("/d189/prog.mpd", MediaMpd("initialization=\"prog-init.mp4\" media=\"prog-$Number$.m4s\" timescale=\"1000\"",
+                "<SegmentTimeline><S t=\"0\" d=\"1000\" r=\"3\"/></SegmentTimeline>", "PT4S"));
+            byte[] expected = Cat(segBlobs.ToArray());
+            var ticks = new List<DownloadProgress>();
+            var gate = new object();
+            var prog = new SyncProgress(p => { lock (gate) ticks.Add(p); });
+            var o = Options("/d189/prog.mpd");
+            o.Threads = 1;
+            var r = await engine.DownloadAsync(o, prog, default);
+            List<DownloadProgress> snap;
+            lock (gate) snap = ticks.ToList();
+            int fracTicks = snap.Count(t => t.Fraction.HasValue && t.Fraction.Value > 0 && t.Fraction.Value < 1.0);
+            int speedTicks = snap.Count(t => t.Speed > 0 && t.Done > 0 && t.Done < r.Size);
+            bool outInProgress = snap.Any(t => t.OutputPath.Length > 0 && t.Fraction.HasValue && t.Fraction.Value > 0);
+            Check("DASH reports live Fraction, Speed and OutputPath before completion",
+                r.Ok && r.Sha256 == Sha(expected) && fracTicks >= 2 && speedTicks >= 2 && outInProgress,
+                $"fracTicks={fracTicks} speedTicks={speedTicks} outPath={outInProgress} totalTicks={snap.Count} err={r.Error}");
+        }
+        // 8) DASH 404 快失败不重试
+        {
+            byte[] i0 = Mk(1024, 2401), s2 = Mk(32768, 2402);
+            server.Files["/d189/d404-init.mp4"] = i0;
+            server.Files["/d189/d404-2.m4s"] = s2;
+            server.Rules["/d189/d404-1.m4s"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 404 };
+            Put("/d189/d404.mpd", "<MPD type=\"static\" mediaPresentationDuration=\"PT2S\"><Period duration=\"PT2S\">" +
+                "<AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<SegmentTemplate initialization=\"d404-init.mp4\" media=\"d404-$Number$.m4s\" duration=\"1000\" timescale=\"1000\"/>" +
+                "<Representation id=\"v\" bandwidth=\"1000000\"/></AdaptationSet></Period></MPD>");
+            var o = Options("/d189/d404.mpd");
+            o.Retries = 3; o.Threads = 2;
+            var sw = Stopwatch.StartNew();
+            var r = await engine.DownloadAsync(o, null, default);
+            sw.Stop();
+            Check("DASH 404 segment fails fast without retries",
+                !r.Ok && !r.Cancelled && server.HitsOf("/d189/d404-1.m4s") == 1,
+                $"hits={server.HitsOf("/d189/d404-1.m4s")} sec={sw.Elapsed.TotalSeconds:0.0} exit={r.ExitCode} err={r.Error}");
+        }
+        // 9) DASH 429 遵守 Retry-After
+        {
+            byte[] s1 = Mk(32768, 2501);
+            server.Files["/d189/d429-1.m4s"] = s1;
+            server.Rules["/d189/d429-1.m4s"] = new TestServer.FaultRule { FailFirst = 1, Status = 429, RetryAfterSec = 1 };
+            Put("/d189/d429.mpd", MediaMpd("media=\"d429-$Number$.m4s\" duration=\"1000\" timescale=\"1000\"", "", "PT1S"));
+            var o = Options("/d189/d429.mpd");
+            o.Retries = 2; o.Threads = 1;
+            var sw = Stopwatch.StartNew();
+            var r = await engine.DownloadAsync(o, null, default);
+            sw.Stop();
+            Check("DASH 429 honours Retry-After before retrying",
+                r.Ok && r.Sha256 == Sha(s1) && server.HitsOf("/d189/d429-1.m4s") == 2 && sw.Elapsed.TotalSeconds >= 0.9,
+                $"hits={server.HitsOf("/d189/d429-1.m4s")} sec={sw.Elapsed.TotalSeconds:0.00} err={r.Error}");
+        }
+        // 10) DASH 某分片重试耗尽先留到最后集中补拉，不立刻取消其它健康分片
+        {
+            var blobs = new List<byte[]>();
+            for (int k = 1; k <= 4; k++)
+            {
+                byte[] b = Mk(32768, 2600 + k);
+                blobs.Add(b);
+                server.Files[$"/d189/df-{k}.m4s"] = b;
+            }
+            server.Rules["/d189/df-2.m4s"] = new TestServer.FaultRule { FailFirst = 2, Status = 500 };
+            Put("/d189/df.mpd", MediaMpd("media=\"df-$Number$.m4s\" duration=\"1000\" timescale=\"1000\"", "", "PT4S"));
+            server.RequestLog.Clear();
+            var o = Options("/d189/df.mpd");
+            o.Retries = 2; o.Threads = 1;
+            var r = await engine.DownloadAsync(o, null, default);
+            var m4sOrder = server.RequestLog.Where(p => p.EndsWith(".m4s", StringComparison.Ordinal)).ToList();
+            bool interleaved = m4sOrder.Count == 6 && m4sOrder[0] == "/d189/df-1.m4s" &&
+                               m4sOrder[1] == "/d189/df-2.m4s" && m4sOrder[2] == "/d189/df-3.m4s" &&
+                               m4sOrder[3] == "/d189/df-4.m4s" && m4sOrder[4] == "/d189/df-2.m4s" && m4sOrder[5] == "/d189/df-2.m4s";
+            Check("DASH transient segment failure deferred to queue tail within retry budget",
+                r.Ok && r.Sha256 == Sha(Cat(blobs.ToArray())) && server.HitsOf("/d189/df-2.m4s") == 3 && interleaved &&
+                o.Notes.Any(n => n.Contains("retry pass", StringComparison.OrdinalIgnoreCase)),
+                $"hits={server.HitsOf("/d189/df-2.m4s")} err={r.Error} notes={string.Join("|", o.Notes)}");
+        }
+        // 11) DASH sidecar 指纹忽略签名 query（链接刷新仍可续传）
+        {
+            byte[] i0 = Mk(1024, 2701), s1 = Mk(16384, 2702), s2 = Mk(16384, 2703);
+            server.Files["/d189/fp-init.mp4"] = i0;
+            server.Files["/d189/fp/fp-1.m4s"] = s1;
+            server.Files["/d189/fp/fp-2.m4s"] = s2;
+            Put("/d189/fp/test.mpd", MediaMpd("initialization=\"../fp-init.mp4\" media=\"fp-$Number$.m4s\" duration=\"1000\" timescale=\"1000\"", "", "PT2S"));
+            string outPath = Path.Combine(root, "fp_" + Guid.NewGuid().ToString("N"), "test.mp4");
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+            server.Rules["/d189/fp/fp-2.m4s"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 500 };
+            var o1 = Options("/d189/fp/test.mpd?tok=AAA");
+            o1.OutputPath = outPath; o1.Threads = 1; o1.Retries = 0; o1.ResumeOutput = true;
+            var r1 = await engine.DownloadAsync(o1, null, default);
+            bool cacheFileKept = File.Exists(Path.Combine(outPath + ".lensing-dash", "seg_00000.bin"));
+            server.Rules.TryRemove("/d189/fp/fp-2.m4s", out _);
+            int seg0Before = server.HitsOf("/d189/fp/fp-1.m4s");
+            var o2 = Options("/d189/fp/test.mpd?tok=BBB");
+            o2.OutputPath = outPath; o2.Threads = 1; o2.Retries = 0; o2.ResumeOutput = true;
+            var r2 = await engine.DownloadAsync(o2, null, default);
+            Check("DASH sidecar fingerprint ignores URL token query changes",
+                !r1.Ok && cacheFileKept && r2.Ok && r2.Sha256 == Sha(Cat(i0, s1, s2)) && server.HitsOf("/d189/fp/fp-1.m4s") == seg0Before,
+                $"r1ok={r1.Ok} kept={cacheFileKept} r2ok={r2.Ok} seg0hits={server.HitsOf("/d189/fp/fp-1.m4s")}(before {seg0Before})");
+        }
+        // 12) DASH 续传时校验已存在 seg 文件预期长度（截断缓存不信）
+        {
+            byte[] s1 = Mk(32768, 2801), s2 = Mk(32768, 2802);
+            server.Files["/d189/tc-1.m4s"] = s1;
+            server.Files["/d189/tc-2.m4s"] = s2;
+            Put("/d189/tc.mpd", MediaMpd("media=\"tc-$Number$.m4s\" duration=\"1000\" timescale=\"1000\"", "", "PT2S"));
+            string outPath = Path.Combine(root, "tc_" + Guid.NewGuid().ToString("N"), "tc.mp4");
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+            server.Rules["/d189/tc-2.m4s"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 500 };
+            var o1 = Options("/d189/tc.mpd");
+            o1.OutputPath = outPath; o1.Threads = 1; o1.Retries = 0; o1.ResumeOutput = true;
+            var r1 = await engine.DownloadAsync(o1, null, default);
+            string seg0File = Path.Combine(outPath + ".lensing-dash", "seg_00000.bin");
+            bool truncated = File.Exists(seg0File);
+            if (truncated) File.WriteAllBytes(seg0File, new byte[10]);
+            server.Rules.TryRemove("/d189/tc-2.m4s", out _);
+            var o2 = Options("/d189/tc.mpd");
+            o2.OutputPath = outPath; o2.Threads = 1; o2.Retries = 0; o2.ResumeOutput = true;
+            var r2 = await engine.DownloadAsync(o2, null, default);
+            Check("DASH resume re-downloads cached segment with wrong length",
+                !r1.Ok && truncated && r2.Ok && r2.Sha256 == Sha(Cat(s1, s2)),
+                $"r1ok={r1.Ok} trunc={truncated} r2ok={r2.Ok} hashMatch={r2.Sha256 == Sha(Cat(s1, s2))}");
+        }
+        // 13) DASH sidecar 指纹包含分段 Range（mediaRange 变了不复用旧 seg）
+        {
+            byte[] pA = Mk(8192, 2901), pB = Mk(2048, 2902), pC = Mk(2048, 2903);
+            server.Files["/d189/rfA.bin"] = pA;
+            server.Files["/d189/rfB.bin"] = pB;
+            server.Files["/d189/rfC.bin"] = pC;
+            string MpdRf(string r0) => "<MPD type=\"static\"><Period><AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<Representation id=\"v\" bandwidth=\"800000\"><SegmentList>" +
+                $"<SegmentURL media=\"rfA.bin\" mediaRange=\"{r0}\"/>" +
+                "<SegmentURL media=\"rfB.bin\" mediaRange=\"0-1023\"/>" +
+                "<SegmentURL media=\"rfC.bin\" mediaRange=\"0-1023\"/>" +
+                "</SegmentList></Representation></AdaptationSet></Period></MPD>";
+            Put("/d189/rf.mpd", MpdRf("0-2047"));
+            string outPath = Path.Combine(root, "rf_" + Guid.NewGuid().ToString("N"), "rf.mp4");
+            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+            server.Rules["/d189/rfC.bin"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 500 };
+            var o1 = Options("/d189/rf.mpd");
+            o1.OutputPath = outPath; o1.Threads = 1; o1.Retries = 0; o1.ResumeOutput = true;
+            var r1 = await engine.DownloadAsync(o1, null, default);
+            Put("/d189/rf.mpd", MpdRf("1024-3071"));
+            server.Rules.TryRemove("/d189/rfC.bin", out _);
+            var o2 = Options("/d189/rf.mpd");
+            o2.OutputPath = outPath; o2.Threads = 1; o2.Retries = 0; o2.ResumeOutput = true;
+            var r2 = await engine.DownloadAsync(o2, null, default);
+            byte[] expV2 = Cat(Cut(pA, 1024, 3072), Cut(pB, 0, 1024), Cut(pC, 0, 1024));
+            Check("DASH sidecar fingerprint changes when segment range changes",
+                !r1.Ok && r2.Ok && r2.Sha256 == Sha(expV2),
+                $"r1ok={r1.Ok} r2ok={r2.Ok} size={r2.Size} exp={expV2.Length}");
+        }
+        // 14) DASH 两个同输出名并发任务 ReserveOutput 隔离中间文件与 sidecar
+        {
+            byte[] iA = Mk(1024, 3001), iB = Mk(1024, 3002);
+            server.Files["/d189/ccA/init.mp4"] = iA;
+            server.Files["/d189/ccB/init.mp4"] = iB;
+            var bA = new List<byte[]> { iA };
+            var bB = new List<byte[]> { iB };
+            for (int k = 1; k <= 4; k++)
+            {
+                byte[] ba = Mk(65536, 3010 + k), bb = Mk(65536, 3050 + k);
+                string pa = $"/d189/ccA/s-{k}.m4s", pb = $"/d189/ccB/s-{k}.m4s";
+                server.Files[pa] = ba; server.Files[pb] = bb;
+                server.Rules[pa] = new TestServer.FaultRule { DelayMsPerChunk = 40, ChunkBytes = 32768 };
+                server.Rules[pb] = new TestServer.FaultRule { DelayMsPerChunk = 40, ChunkBytes = 32768 };
+                bA.Add(ba); bB.Add(bb);
+            }
+            string mA = "<MPD type=\"static\" mediaPresentationDuration=\"PT4S\"><Period><AdaptationSet contentType=\"video\" mimeType=\"video/mp4\">" +
+                "<SegmentTemplate initialization=\"init.mp4\" media=\"s-$Number$.m4s\" duration=\"1000\" timescale=\"1000\"/>" +
+                "<Representation id=\"v\" bandwidth=\"1000000\"/></AdaptationSet></Period></MPD>";
+            Put("/d189/ccA/test.mpd", mA);
+            Put("/d189/ccB/test.mpd", mA);
+            string dir = Path.Combine(root, "cc_" + Guid.NewGuid().ToString("N"));
+            string shared = Path.Combine(dir, "same.mp4");
+            var o1 = Options("/d189/ccA/test.mpd", dir);
+            var o2 = Options("/d189/ccB/test.mpd", dir);
+            o1.OutputPath = shared; o2.OutputPath = shared;
+            o1.AutoRename = o2.AutoRename = true;
+            o1.EnforceExistsConflict = o2.EnforceExistsConflict = true;
+            o1.Threads = o2.Threads = 4;
+            var r1Task = engine.DownloadAsync(o1, null, default);
+            var r2Task = engine.DownloadAsync(o2, null, default);
+            var rr = await Task.WhenAll(r1Task, r2Task);
+            var r1 = rr[0]; var r2 = rr[1];
+            string hA = Sha(Cat(bA.ToArray())), hB = Sha(Cat(bB.ToArray()));
+            bool pairMatch = (r1.Sha256 == hA && r2.Sha256 == hB) || (r1.Sha256 == hB && r2.Sha256 == hA);
+            Check("DASH concurrent same-output tasks reserve distinct names",
+                r1.Ok && r2.Ok && r1.OutputPath != r2.OutputPath && pairMatch,
+                $"p1={Path.GetFileName(r1.OutputPath)} p2={Path.GetFileName(r2.OutputPath)} ok={r1.Ok}/{r2.Ok} err={r1.Error}|{r2.Error}");
+        }
+
+        // ---- HLS 连带：o.Retries、206 校验、Speed 实时字节、末轮补拉 ----
+        string HlsList(params string[] lines) =>
+            "#EXTM3U\n#EXT-X-TARGETDURATION:2\n" + string.Join("\n", lines) + "\n#EXT-X-ENDLIST\n";
+
+        // 15) HLS o.Retries=0 精确 1 次 GET
+        {
+            byte[] seg = Mk(32768, 3101);
+            server.Files["/d189/hr0-seg.ts"] = seg;
+            server.Rules["/d189/hr0-seg.ts"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 500 };
+            Put("/d189/hr0.m3u8", HlsList("#EXTINF:2,", "hr0-seg.ts"));
+            var o = Options("/d189/hr0.m3u8");
+            o.Retries = 0;
+            var sw = Stopwatch.StartNew();
+            var r = await engine.DownloadAsync(o, null, default);
+            sw.Stop();
+            Check("HLS honours o.Retries=0 (exactly 1 GET on persistent 500)",
+                !r.Ok && !r.Cancelled && server.HitsOf("/d189/hr0-seg.ts") == 1,
+                $"hits={server.HitsOf("/d189/hr0-seg.ts")} sec={sw.Elapsed.TotalSeconds:0.0}");
+        }
+        // 16) HLS o.Retries=2 精确 3 次 GET
+        {
+            byte[] seg = Mk(32768, 3201);
+            server.Files["/d189/hr2-seg.ts"] = seg;
+            server.Rules["/d189/hr2-seg.ts"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 500 };
+            Put("/d189/hr2.m3u8", HlsList("#EXTINF:2,", "hr2-seg.ts"));
+            var o = Options("/d189/hr2.m3u8");
+            o.Retries = 2;
+            var r = await engine.DownloadAsync(o, null, default);
+            Check("HLS honours o.Retries=2 (exactly 3 GETs on persistent 500)",
+                !r.Ok && !r.Cancelled && server.HitsOf("/d189/hr2-seg.ts") == 3,
+                $"hits={server.HitsOf("/d189/hr2-seg.ts")}");
+        }
+        // 17) HLS 404 快失败不重试
+        {
+            server.Rules["/d189/h404-missing.ts"] = new TestServer.FaultRule { FailFirst = int.MaxValue, Status = 404 };
+            Put("/d189/h404.m3u8", HlsList("#EXTINF:2,", "h404-missing.ts"));
+            var o = Options("/d189/h404.m3u8");
+            o.Retries = 3;
+            var r = await engine.DownloadAsync(o, null, default);
+            Check("HLS 404 segment fails fast without retries",
+                !r.Ok && !r.Cancelled && server.HitsOf("/d189/h404-missing.ts") == 1,
+                $"hits={server.HitsOf("/d189/h404-missing.ts")} err={r.Error}");
+        }
+        // 18) HLS BYTERANGE 服务器忽略 Range 回 200：读到响应头立即拒绝，不下载全文件也不重试 4 次
+        {
+            byte[] pack = Mk(256 * 1024, 3301);
+            server.Files["/d189/hbyr_pack.ts"] = pack;
+            server.Rules["/d189/hbyr_pack.ts"] = new TestServer.FaultRule { IgnoreRange = true };
+            Put("/d189/hbyr_bad.m3u8", HlsList(
+                "#EXT-X-BYTERANGE:65536@0", "hbyr_pack.ts",
+                "#EXT-X-BYTERANGE:65536@131072", "hbyr_pack.ts"));
+            var o = Options("/d189/hbyr_bad.m3u8");
+            o.Retries = 3; o.Threads = 1;
+            var r = await engine.DownloadAsync(o, null, default);
+            Check("HLS Range-ignored 200 rejected on headers without body download or retries",
+                !r.Ok && !r.Cancelled && server.HitsOf("/d189/hbyr_pack.ts") == 1,
+                $"hits={server.HitsOf("/d189/hbyr_pack.ts")} err={r.Error}");
+        }
+        // 19) HLS BYTERANGE 正常 206 服务器正常工作（防误伤正例）
+        {
+            byte[] pack = Mk(256 * 1024, 3401);
+            server.Files["/d189/hbyr_ok_pack.ts"] = pack;
+            Put("/d189/hbyr_ok.m3u8", HlsList(
+                "#EXT-X-BYTERANGE:65536@0", "hbyr_ok_pack.ts",
+                "#EXT-X-BYTERANGE:65536@131072", "hbyr_ok_pack.ts"));
+            byte[] expected = Cat(Cut(pack, 0, 65536), Cut(pack, 131072, 196608));
+            var o = Options("/d189/hbyr_ok.m3u8");
+            o.Threads = 1;
+            var r = await engine.DownloadAsync(o, null, default);
+            bool rangesOk = server.RecordedRanges.Any(x => x == "/d189/hbyr_ok_pack.ts bytes=0-65535") &&
+                            server.RecordedRanges.Any(x => x == "/d189/hbyr_ok_pack.ts bytes=131072-196607");
+            Check("HLS BYTERANGE with valid 206 slices downloads exact bytes",
+                r.Ok && r.Sha256 == Sha(expected) && rangesOk,
+                $"size={r.Size} rangesOk={rangesOk} err={r.Error}");
+        }
+        // 20) HLS 慢分片下载中 Speed/Done 实时刷新（不等到整片完成才跳变）
+        {
+            byte[] s1 = Mk(128 * 1024, 3501), s2 = Mk(128 * 1024, 3502);
+            server.Files["/d189/hs-0.ts"] = s1;
+            server.Files["/d189/hs-1.ts"] = s2;
+            server.Rules["/d189/hs-0.ts"] = new TestServer.FaultRule { DelayMsPerChunk = 100, ChunkBytes = 8192 };
+            server.Rules["/d189/hs-1.ts"] = new TestServer.FaultRule { DelayMsPerChunk = 100, ChunkBytes = 8192 };
+            Put("/d189/hs.m3u8", HlsList("#EXTINF:2,", "hs-0.ts", "#EXTINF:2,", "hs-1.ts"));
+            var ticks = new List<DownloadProgress>();
+            var gate = new object();
+            var prog = new SyncProgress(p => { lock (gate) ticks.Add(p); });
+            var o = Options("/d189/hs.m3u8");
+            o.Threads = 1;
+            var r = await engine.DownloadAsync(o, prog, default);
+            List<DownloadProgress> snap;
+            lock (gate) snap = ticks.ToList();
+            int midTicks = snap.Count(t => t.Done > 0 && t.Done < 128 * 1024 && t.Speed > 0);
+            Check("HLS reports live Done and Speed during slow segment",
+                r.Ok && r.Sha256 == Sha(Cat(s1, s2)) && midTicks >= 2,
+                $"midTicks={midTicks} totalTicks={snap.Count} err={r.Error}");
+        }
+        // 21) HLS 坏分片主轮重试耗尽后进入末轮集中补拉
+        {
+            byte[] s0 = Mk(32768, 3601), s1 = Mk(32768, 3602), s2 = Mk(32768, 3603);
+            server.Files["/d189/hdf-0.ts"] = s0;
+            server.Files["/d189/hdf-1.ts"] = s1;
+            server.Files["/d189/hdf-2.ts"] = s2;
+            server.Rules["/d189/hdf-0.ts"] = new TestServer.FaultRule { FailFirst = 2, Status = 500 };
+            Put("/d189/hdf.m3u8", HlsList("#EXTINF:2,", "hdf-0.ts", "#EXTINF:2,", "hdf-1.ts", "#EXTINF:2,", "hdf-2.ts"));
+            var o = Options("/d189/hdf.m3u8");
+            o.Retries = 2; o.Threads = 1;
+            var r = await engine.DownloadAsync(o, null, default);
+            Check("HLS deferred transient segment recovers at queue tail within retry budget",
+                r.Ok && r.Sha256 == Sha(Cat(s0, s1, s2)) && server.HitsOf("/d189/hdf-0.ts") == 3 &&
+                o.Notes.Any(n => n.Contains("retry pass", StringComparison.OrdinalIgnoreCase)),
+                $"hits={server.HitsOf("/d189/hdf-0.ts")} err={r.Error}");
+        }
+        // 22) DownloadManager CleanupTemps：取消时清 DASH sidecar 与中间文件，暂停保留
+        {
+            var mgr = new DownloadManager(persist: false);
+            try
+            {
+                string basePath = Path.Combine(root, "cleanup_dash_" + Guid.NewGuid().ToString("N"), "out.mp4");
+                Directory.CreateDirectory(Path.GetDirectoryName(basePath)!);
+                string[] sidecars =
+                {
+                    basePath + ".lensing-dash",
+                    basePath + ".video.mp4.lensing-dash",
+                    basePath + ".audio.m4a.lensing-dash"
+                };
+                string[] temps =
+                {
+                    basePath + ".video.mp4",
+                    basePath + ".audio.m4a",
+                    basePath + ".assembling",
+                    basePath + ".video.mp4.assembling"
+                };
+                void MakeArtifacts()
+                {
+                    foreach (var d in sidecars) { Directory.CreateDirectory(d); File.WriteAllBytes(Path.Combine(d, "seg_00000.bin"), new byte[10]); }
+                    foreach (var f in temps) File.WriteAllBytes(f, new byte[10]);
+                }
+                bool AllArtifactsPresent() => sidecars.All(Directory.Exists) && temps.All(File.Exists);
+                bool AllArtifactsGone() => sidecars.All(d => !Directory.Exists(d)) && temps.All(f => !File.Exists(f));
+
+                MakeArtifacts();
+                var task = mgr.Add(new TaskRequest { Url = server.Url + "/a/f.bin", Dir = Path.GetDirectoryName(basePath)!, Name = "out.mp4", Start = false });
+                task.OutputPath = basePath;
+                mgr.Pause(task);
+                bool keptOnPause = task.State == TaskState.Paused && AllArtifactsPresent();
+                mgr.Cancel(task);
+                bool goneOnCancel = task.State == TaskState.Cancelled && AllArtifactsGone();
+                mgr.Shutdown();
+                Check("CleanupTemps removes DASH sidecars/temps on Cancel and keeps them on Pause",
+                    keptOnPause && goneOnCancel, $"keptOnPause={keptOnPause} goneOnCancel={goneOnCancel}");
+            }
+            finally { mgr.Shutdown(); }
+        }
+    }
+
     Resolver.ResetHooks();
 
     // ---- 本地 API 的调用方校验 ----

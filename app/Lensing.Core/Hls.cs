@@ -98,20 +98,37 @@ public sealed partial class DownloadEngine
         string tempDir = output + ".lensing-hls";
         string indexFile = Path.Combine(tempDir, "index.txt");
         string fingerprint = HlsFingerprint(segments, mapUri, mapOffset);
-        bool resume = !o.Force && o.ResumeOutput && File.Exists(indexFile) && File.ReadAllText(indexFile) == fingerprint;
+        string? oldIndex = null;
+        if (File.Exists(indexFile))
+        {
+            try { oldIndex = File.ReadAllText(indexFile); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { oldIndex = null; }
+        }
+        bool resume = !o.Force && o.ResumeOutput && oldIndex != null && oldIndex == fingerprint;
         if (!resume)
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
             Directory.CreateDirectory(tempDir);
             File.WriteAllText(indexFile, fingerprint);
         }
+        try { foreach (var tmp in Directory.GetFiles(tempDir, "*.tmp")) TryDeleteQuiet(tmp); } catch { }
 
         long bytes = 0;
+        long segDoneBytes = 0;
         int completed = 0;
         var keyCache = new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal);
+        using var keySem = new SemaphoreSlim(1, 1);
         var limiter = new RateLimiter(o.LimitBytesPerSec);
-        var pump = new ProgressPump(progress, () => Interlocked.Read(ref bytes), () => 0,
-            () => segments.Count > 0 ? Interlocked.CompareExchange(ref completed, 0, 0) / (double)segments.Count : null);
+        var pump = new ProgressPump(progress, () => Interlocked.Read(ref bytes),
+            () =>
+            {
+                int c = Interlocked.CompareExchange(ref completed, 0, 0);
+                return c > 0 && segments.Count > 0
+                    ? (long)(Interlocked.Read(ref segDoneBytes) / (double)c * segments.Count)
+                    : 0;
+            },
+            () => segments.Count > 0 ? Interlocked.CompareExchange(ref completed, 0, 0) / (double)segments.Count : null,
+            output);
         progress?.Report(new DownloadProgress { Done = 0, Total = 0, Fraction = 0, OutputPath = output });
 
         try
@@ -127,9 +144,12 @@ public sealed partial class DownloadEngine
                 Interlocked.Add(ref bytes, init.Length);
             }
 
-            int next = -1;
+            int maxAttempts = Math.Max(0, o.Retries) + 1;
             int workers = Math.Max(1, Math.Min(Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads), segments.Count));
+            var workQ = new ConcurrentQueue<int>(Enumerable.Range(0, segments.Count));
+            var attemptsUsed = new int[segments.Count];
             var tasks = new List<Task>();
+            int requeuedCount = 0;
             Exception? failure = null;
             using var workCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             for (int w = 0; w < workers; w++)
@@ -138,33 +158,61 @@ public sealed partial class DownloadEngine
                 {
                     try
                     {
-                        while (true)
+                        while (!workCts.IsCancellationRequested && workQ.TryDequeue(out int i))
                         {
-                            int i = Interlocked.Increment(ref next);
-                            if (i >= segments.Count) break;
                             string file = Path.Combine(tempDir, "seg-" + i.ToString("00000", CultureInfo.InvariantCulture) + ".bin");
-                            var existing = new FileInfo(file);
-                            long length;
-                            if (existing.Exists)
+                            try
                             {
-                                length = existing.Length;
+                                var seg = segments[i];
+                                var existing = new FileInfo(file);
+                                long expectedPlain = string.IsNullOrEmpty(seg.KeyUri) ? seg.ByteLength : -1;
+                                bool canReuse = existing.Exists && existing.Length > 0 &&
+                                                (expectedPlain <= 0 || existing.Length == expectedPlain);
+                                long length;
+                                if (canReuse)
+                                {
+                                    length = existing.Length;
+                                    Interlocked.Add(ref bytes, length);
+                                }
+                                else
+                                {
+                                    if (existing.Exists) TryDeleteQuiet(file);
+                                    attemptsUsed[i]++;
+                                    length = await FetchHlsSegmentToFileOnceAsync(client, o, seg, keyCache, keySem,
+                                        limiter, file, workCts.Token, n => Interlocked.Add(ref bytes, n));
+                                }
+                                Interlocked.Add(ref segDoneBytes, length);
+                                Interlocked.Increment(ref completed);
                             }
-                            else
+                            catch (OperationCanceledException) when (workCts.IsCancellationRequested)
                             {
-                                byte[] data = await DownloadSegmentAsync(client, o, segments[i], keyCache,
-                                    limiter, workCts.Token);
-                                // 先写临时名再改名：存在 .bin 就代表这个切片是完整的。
-                                await File.WriteAllBytesAsync(file + ".tmp", data, workCts.Token);
-                                File.Move(file + ".tmp", file, true);
-                                length = data.Length;
+                                throw;
                             }
-                            Interlocked.Add(ref bytes, length);
-                            Interlocked.Increment(ref completed);
+                            catch (Exception segEx) when (segEx is FatalHttpException or DiskWriteException or
+                                System.Security.Cryptography.CryptographicException)
+                            {
+                                Interlocked.CompareExchange(ref failure, segEx, null);
+                                workCts.Cancel();
+                                break;
+                            }
+                            catch (Exception segEx) when (!workCts.IsCancellationRequested)
+                            {
+                                if (attemptsUsed[i] >= maxAttempts)
+                                {
+                                    Interlocked.CompareExchange(ref failure, segEx, null);
+                                    workCts.Cancel();
+                                    break;
+                                }
+                                int delayMs = SegmentRetryDelayMs(segEx, attemptsUsed[i]);
+                                await Task.Delay(delayMs, workCts.Token);
+                                Interlocked.Increment(ref requeuedCount);
+                                workQ.Enqueue(i);
+                            }
                         }
                     }
                     catch (OperationCanceledException) when (workCts.IsCancellationRequested)
                     {
-                        // 用户取消，或别的切片已经失败
+                        // 用户取消，或某个分片遇到不可重试错误后主动取消
                     }
                     catch (Exception ex)
                     {
@@ -176,6 +224,8 @@ public sealed partial class DownloadEngine
             await Task.WhenAll(tasks);
             ct.ThrowIfCancellationRequested();
             if (failure != null) throw failure;
+            if (requeuedCount > 0)
+                Note(o, "HLS: deferred retry pass (" + requeuedCount + " requeued attempt(s))");
 
             string tempOut = output + ".lensing-merge";
             string sha;
@@ -206,7 +256,7 @@ public sealed partial class DownloadEngine
             long size = new FileInfo(output).Length;
             try { Directory.Delete(tempDir, true); } catch { }
             pump.Dispose();
-            progress?.Report(new DownloadProgress { Done = size, Total = size });
+            progress?.Report(new DownloadProgress { Done = size, Total = size, Fraction = 1, OutputPath = output });
             if (resume) Note(o, "HLS: " + segments.Count + " segments, resumed from segment cache");
             else Note(o, "HLS: " + segments.Count + " segments");
 
@@ -256,38 +306,161 @@ public sealed partial class DownloadEngine
         return (text, resp.RequestMessage?.RequestUri?.ToString() ?? url);
     }
 
-    private async Task<byte[]> FetchBytesAsync(HttpClient client, DownloadOptions o, string url,
+    private static async Task<byte[]> FetchBytesAsync(HttpClient client, DownloadOptions o, string url,
         CancellationToken ct, long from = -1, long to = -1, RateLimiter? limiter = null)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
+        using var ms = new MemoryStream();
+        await StreamSegmentCoreAsync(client, o, url, from, to, limiter, ms, ct, null);
+        return ms.ToArray();
+    }
+
+    /// <summary>分片 HTTP 响应统一策略：429/503 带 Retry-After 可重试；4xx（除 408）与 Range 协议不符快失败。</summary>
+    private static void ValidateSegmentResponse(HttpResponseMessage resp, long from, long to)
+    {
+        int status = (int)resp.StatusCode;
+        if (status == 429 || status == 503)
+            throw new RetryAfterException("HTTP " + status + " " + resp.ReasonPhrase, ParseRetryAfter(resp));
+        if (status >= 400 && status < 500 && status != 408)
+            throw new FatalHttpException("HTTP " + status + " " + resp.ReasonPhrase);
+        resp.EnsureSuccessStatusCode();
+
+        if (from >= 0 && to >= from)
+        {
+            long expected = to - from + 1;
+            var cr = resp.Content.Headers.ContentRange;
+            if (status == 206)
+            {
+                if (cr != null && cr.From is long f0 && f0 != from)
+                    throw new FatalHttpException("Content-Range start mismatch (expected " + from + ")");
+                if (cr != null && cr.To is long t0 && t0 != to)
+                    throw new FatalHttpException("Content-Range end mismatch (expected " + to + ")");
+            }
+            else if (!(cr != null && cr.From == from && cr.To == to))
+            {
+                throw new FatalHttpException("expected 206 for range " + from + "-" + to + ", got HTTP " + status);
+            }
+            if (resp.Content.Headers.ContentLength is long cl && cl != expected)
+                throw new FatalHttpException("segment Content-Length mismatch for range");
+        }
+    }
+
+    /// <summary>单次请求把 URL（可选 Range）流式写进 dest：每次 ReadAsync 单独过 StallAsync 空闲看门狗，限速逐块生效。</summary>
+    private static async Task<long> StreamSegmentCoreAsync(HttpClient client, DownloadOptions o,
+        string url, long from, long to, RateLimiter? limiter, Stream dest, CancellationToken ct,
+        Action<long>? onChunk)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            throw new FatalHttpException("invalid segment URL");
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, uri);
         ApplyHeaders(req, o);
         if (from >= 0)
             req.Headers.Range = new RangeHeaderValue(from, to >= from ? to : null);
+
         using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var resp = await StallAsync(watchdog, ct,
             t => client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
-        resp.EnsureSuccessStatusCode();
-        if (limiter == null)
-            return await StallAsync(watchdog, ct, t => resp.Content.ReadAsByteArrayAsync(t), "读取超时");
+        ValidateSegmentResponse(resp, from, to);
 
-        using var stream = await StallAsync(watchdog, ct, t => resp.Content.ReadAsStreamAsync(t), "连接超时");
-        using var data = new MemoryStream();
+        long? expected = from >= 0 && to >= from
+            ? to - from + 1
+            : (resp.Content.Headers.ContentLength is long cl && cl >= 0 ? cl : null);
+
+        using var stream = await StallAsync(watchdog, ct,
+            t => resp.Content.ReadAsStreamAsync(t), "连接超时");
+
+        long written = 0;
         var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
         {
-            int n;
-            while ((n = await StallAsync(watchdog, ct,
-                t => stream.ReadAsync(buffer.AsMemory(0, limiter.ReadSize(buffer.Length)), t), "读取超时")) > 0)
+            while (true)
             {
-                await limiter.WaitAsync(n, ct);
-                data.Write(buffer, 0, n);
+                ct.ThrowIfCancellationRequested();
+                int want = limiter != null ? limiter.ReadSize(buffer.Length) : buffer.Length;
+                if (expected.HasValue)
+                {
+                    long rem = expected.Value - written;
+                    if (rem <= 0) break;
+                    want = (int)Math.Min(want, rem);
+                }
+                if (want <= 0) break;
+                int n = await StallAsync(watchdog, ct,
+                    t => stream.ReadAsync(buffer.AsMemory(0, want), t), "读取超时");
+                if (n <= 0) break;
+                if (limiter != null) await limiter.WaitAsync(n, ct);
+                try
+                {
+                    await dest.WriteAsync(buffer.AsMemory(0, n), ct);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception wex) when (dest is FileStream)
+                {
+                    throw new DiskWriteException("分片写盘失败：" + wex.Message, wex);
+                }
+                written += n;
+                onChunk?.Invoke(n);
             }
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
-        return data.ToArray();
+
+        if (dest is FileStream fsOut)
+        {
+            try { await fsOut.FlushAsync(ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception fex) { throw new DiskWriteException("分片落盘失败：" + fex.Message, fex); }
+        }
+
+        if (expected.HasValue && written != expected.Value)
+            throw new IOException("分片长度不符（收到 " + written + " / 预期 " + expected.Value + " 字节）");
+        if (written == 0)
+            throw new IOException("分片为空（0 字节）");
+        return written;
+    }
+
+    /// <summary>单次尝试把分片写入 targetFile.tmp 再改名；任何失败回滚已计入的进度字节并清理 .tmp。重试次数由调用方的队列预算控制。</summary>
+    private static async Task<long> FetchSegmentFileOnceAsync(HttpClient client, DownloadOptions o,
+        string url, long from, long to, RateLimiter? limiter, string targetFile,
+        CancellationToken ct, Action<long>? onProgressDelta)
+    {
+        string tmp = targetFile + ".tmp";
+        long attemptBytes = 0;
+        try
+        {
+            await using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None,
+                             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await StreamSegmentCoreAsync(client, o, url, from, to, limiter, fs, ct, n =>
+                {
+                    attemptBytes += n;
+                    onProgressDelta?.Invoke(n);
+                });
+            }
+            try { File.Move(tmp, targetFile, true); }
+            catch (Exception mex) { throw new DiskWriteException("分片改名失败：" + mex.Message, mex); }
+            return new FileInfo(targetFile).Length;
+        }
+        catch (Exception)
+        {
+            onProgressDelta?.Invoke(-attemptBytes);
+            TryDeleteQuiet(tmp);
+            throw;
+        }
+    }
+
+    private static int SegmentRetryDelayMs(Exception ex, int attemptNumber)
+    {
+        if (ex is RetryAfterException ra && ra.RetryAfter.HasValue)
+            return (int)Math.Clamp(ra.RetryAfter.Value.TotalMilliseconds, 50, 120_000);
+        return Math.Min(8000, 400 * Math.Max(1, attemptNumber)) + Random.Shared.Next(0, 150);
+    }
+
+    private static void TryDeleteQuiet(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
     private sealed record Variant(string Url, long Bandwidth);
@@ -462,51 +635,90 @@ public sealed partial class DownloadEngine
         return map;
     }
 
-    private async Task<byte[]> DownloadSegmentAsync(HttpClient client, DownloadOptions o,
-        HlsSegment seg, ConcurrentDictionary<string, byte[]> keys, RateLimiter limiter, CancellationToken ct)
+    /// <summary>单次尝试下载一个 HLS 分片到 targetBin（未加密直接流落盘；AES-128 先下密文再本地流式解密），返回落盘分片字节数。</summary>
+    private static async Task<long> FetchHlsSegmentToFileOnceAsync(HttpClient client, DownloadOptions o,
+        HlsSegment seg, ConcurrentDictionary<string, byte[]> keys, SemaphoreSlim keySem, RateLimiter limiter,
+        string targetBin, CancellationToken ct, Action<long>? onDelta)
     {
-        Exception? last = null;
-        for (int attempt = 0; attempt <= 3; attempt++)
+        long from = seg.ByteOffset;
+        long to = seg.ByteLength > 0 && from >= 0 ? from + seg.ByteLength - 1 : -1;
+        if (string.IsNullOrEmpty(seg.KeyUri))
+            return await FetchSegmentFileOnceAsync(client, o, seg.Url, from, to, limiter, targetBin, ct, onDelta);
+
+        string cipherFile = targetBin + ".cipher";
+        string plainTmp = targetBin + ".tmp";
+        try
         {
-            try
-            {
-                long from = seg.ByteOffset;
-                long to = seg.ByteLength > 0 && from >= 0 ? from + seg.ByteLength - 1 : -1;
-                byte[] data = await FetchBytesAsync(client, o, seg.Url, ct, from, to, limiter);
-                if (data.Length == 0) throw new IOException("空切片");
-                if (seg.ByteLength > 0 && data.Length != seg.ByteLength)
-                    throw new IOException("切片 Range 长度不符");
-                if (!string.IsNullOrEmpty(seg.KeyUri))
-                {
-                    byte[] key = keys.GetOrAdd(seg.KeyUri, _ => new byte[0]);
-                    if (key.Length == 0)
-                    {
-                        key = await FetchBytesAsync(client, o, seg.KeyUri, ct);
-                        if (key.Length != 16) throw new IOException("AES-128 密钥长度不是 16 字节");
-                        keys[seg.KeyUri] = key;
-                    }
-                    byte[] iv = ParseIv(seg.IvHex, seg.Sequence);
-                    using var aes = Aes.Create();
-                    aes.Key = key;
-                    aes.IV = iv;
-                    aes.Mode = CipherMode.CBC;
-                    aes.Padding = PaddingMode.PKCS7;
-                    using var dec = aes.CreateDecryptor();
-                    data = dec.TransformFinalBlock(data, 0, data.Length);
-                }
-                return data;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                last = ex;
-                await Task.Delay(350 * (attempt + 1), ct);
-            }
+            long encLen = await FetchSegmentFileOnceAsync(client, o, seg.Url, from, to, limiter, cipherFile, ct, onDelta);
+            byte[] key = await GetHlsKeyAsync(client, o, seg.KeyUri, keys, keySem, ct);
+            byte[] iv = ParseIv(seg.IvHex, seg.Sequence);
+            await DecryptAesFileAsync(cipherFile, plainTmp, key, iv, ct);
+            File.Move(plainTmp, targetBin, true);
+            return encLen;
         }
-        throw new IOException("切片下载失败：" + last?.Message, last);
+        finally
+        {
+            TryDeleteQuiet(cipherFile);
+            TryDeleteQuiet(plainTmp);
+        }
+    }
+
+    private static async Task<byte[]> GetHlsKeyAsync(HttpClient client, DownloadOptions o,
+        string keyUri, ConcurrentDictionary<string, byte[]> keys, SemaphoreSlim keySem, CancellationToken ct)
+    {
+        await keySem.WaitAsync(ct);
+        try
+        {
+            if (keys.TryGetValue(keyUri, out var cached) && cached.Length == 16) return cached;
+            byte[] key = await FetchBytesAsync(client, o, keyUri, ct);
+            if (key.Length != 16) throw new FatalHttpException("AES-128 密钥长度不是 16 字节");
+            keys[keyUri] = key;
+            return key;
+        }
+        finally
+        {
+            keySem.Release();
+        }
+    }
+
+    private static async Task DecryptAesFileAsync(string cipherPath, string plainTmpPath,
+        byte[] key, byte[] iv, CancellationToken ct)
+    {
+        using var aes = Aes.Create();
+        aes.Key = key;
+        aes.IV = iv;
+        aes.Mode = CipherMode.CBC;
+        aes.Padding = PaddingMode.PKCS7;
+        using var dec = aes.CreateDecryptor();
+
+        await using var inFs = new FileStream(cipherPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await using (var outFs = new FileStream(plainTmpPath, FileMode.Create, FileAccess.Write, FileShare.None,
+                         64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+        {
+            using (var crypto = new CryptoStream(outFs, dec, CryptoStreamMode.Write, leaveOpen: true))
+            {
+                var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+                try
+                {
+                    while (true)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        int n = await inFs.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                        if (n <= 0) break;
+                        await crypto.WriteAsync(buffer.AsMemory(0, n), ct);
+                    }
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+                crypto.FlushFinalBlock();
+            }
+            try { await outFs.FlushAsync(ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { throw new DiskWriteException("解密写盘失败：" + ex.Message, ex); }
+        }
     }
 
     private static byte[] ParseIv(string hex, long sequence)

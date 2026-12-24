@@ -948,7 +948,7 @@ public sealed partial class DownloadEngine
     private static bool OutputTaken(string path) =>
         ActiveOutputs.Contains(path) || File.Exists(path) || Directory.Exists(path) ||
         Directory.Exists(path + ".lensing") || Directory.Exists(path + ".lensing-hls") ||
-        File.Exists(path + ".lensing");
+        Directory.Exists(path + ".lensing-dash") || File.Exists(path + ".lensing");
 
     /// <summary>调用方必须持有 OutputLock；成功返回的路径已占位（ReleaseOutput 释放）。</summary>
     private static string UniquePath(string path)
@@ -2495,17 +2495,19 @@ public sealed partial class DownloadEngine
         private readonly Func<long> _done;
         private readonly Func<long> _total;
         private readonly Func<double?>? _fraction;
+        private readonly string _outputPath;
         private readonly CancellationTokenSource _cts = new();
         private readonly Task _loop;
         private int _disposed;
 
         public ProgressPump(IProgress<DownloadProgress>? sink, Func<long> done, Func<long> total,
-            Func<double?>? fraction)
+            Func<double?>? fraction, string outputPath = "")
         {
             _sink = sink;
             _done = done;
             _total = total;
             _fraction = fraction;
+            _outputPath = outputPath ?? "";
             _loop = Task.Run(LoopAsync);
         }
 
@@ -2532,7 +2534,8 @@ public sealed partial class DownloadEngine
                     _sink?.Report(new DownloadProgress
                     {
                         Done = cur, Total = total, Speed = speed,
-                        Eta = TimeSpan.FromSeconds(eta), Fraction = _fraction?.Invoke()
+                        Eta = TimeSpan.FromSeconds(eta), Fraction = _fraction?.Invoke(),
+                        OutputPath = _outputPath
                     });
                 }
                 catch { }

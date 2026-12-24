@@ -2,6 +2,40 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.9] - 2026-12-24
+
+**DASH 修复包：彻底修好 `r="-1"` 静默截断、duration 模式 `$Time$`/`presentationTimeOffset`、`SegmentList` Range 解析与 `SegmentBase` on-demand（sidx），分片改逐次 `ReadAsync` 看门狗流式落盘、实时进度与 ETA，DASH/HLS 统一 `o.Retries` 预算重排重试与 4xx/`Retry-After` 策略。**
+
+### Fixed
+
+- **`SegmentTimeline` `r="-1"` 只下 1 段还报成功（静默截断，`Dash.cs`）**：此前把 `r < 0` 一律当 `0`，MPD 规范里「重复到下一个显式 `<S t>` 或 Period/MPD 结束」的 `r="-1"` 只下载首段。现在严格按边界展开：有后续显式 `t` 的 `<S>` 时展开到下一个 `t` 起点之前（整数向上取整 `(boundary - t + d - 1) / d` 的无溢出写法），最后一个 `<S>` 展开到 `Period@duration`（缺省回退 `MPD@mediaPresentationDuration`）换算的 `timescale` 终点；缺时长且无后续 `t` 时明确报错而非漏下。实测 10 秒双 `<S r="-1">` 用例旧代码只下 2 段报成功，现在精确 5 段哈希一致。
+- **`duration` 模式 + `$Time$` 与 `presentationTimeOffset`（`Dash.cs`）**：非 Timeline 分支此前 `hasTime: false` 导致 `$Time$` 原样拼进 URL（实测请求字面 `/t-$Time$.m4s` 全 404），也没处理 `presentationTimeOffset`。现在按时长模式第 `i` 段的媒体时间 `presentationTimeOffset + i * duration`（`timescale` 单位）替换 `$Time$`，`hasTime: true`；段数改用整数向上取整（避免浮点误差多算一段），`startNumber` 同时传给初始化分片模板。
+- **`SegmentList` / `SegmentBase` Range 解析（`Dash.cs`）**：
+  - `Initialization` 支持 `range="a-b"`（此前只读 `sourceURL`，会把整个 init/媒体文件拉下来拼在所有分片前面）；`sourceURL` 为空时回退该轨 `BaseURL`。
+  - `SegmentURL@mediaRange` 接受合法单字节区间 `N-N`（此前 `b > a` 把它拒成不带 Range 拉全文件），非空但格式非法（如 `500-100`）直接报错、**绝不静默去掉 Range 拉整文件**。
+  - **新增 `SegmentBase` on-demand（单文件 DASH）支持**：按 `indexRange` 用 Range 请求拉取 `sidx` box（上限 4 MiB，支持 version 0/1 与 64 位 box 大小），解析 `first_offset` 与各 `reference` 的 `referenced_size` 展开精确分片字节区间（嵌套子 `sidx` 明确报不支持），`Initialization` 按其 `range`/`sourceURL` 拉取；只带 `Range` 下载索引与各段，绝不整文件下载。请求带 Range 时严格校验 `206`（或带匹配 `Content-Range` 的 200）、起止偏移与 `Content-Length`，读流字节数不超过预期长度并核对总量，服务器忽略 Range 回 200 整文件时**读响应头即拒绝、零正文下载**。
+- **分片「空闲超时」误当「整片总时长限制」掐断活跃流（`Dash.cs`）**：此前一次 `StallAsync` 包住整个 `ReadAsByteArrayAsync`，30 秒传不完的大分片即使每 50ms 都有数据到也会被掐断丢弃重拉，直到重试耗尽失败（`LENSING_STALL_TIMEOUT=1.5` 下 3 秒持续慢流旧代码 3 次尝试全被误杀）。现在与普通 HTTP 分片一致，**每次 `ReadAsync` 单独过 `StallAsync` 空闲看门狗**，直接流式写入 `<目标>.tmp` 再原子 `File.Move` 成正式分片文件，内存不再缓冲整片 `byte[]`，`--limit` 限速也在分片流式循环逐块生效。实测 192 KiB 分片每 0.25s 发 16 KiB（约 3s 传完）在 1.5s 空闲超时下一次请求成功（`hits=1`、耗时 3.2s、哈希一致）。
+- **DASH 进度全程百分比空白、进度条不动、`OutputPath` 缺失**：此前 `ProgressPump` 传 `Total=0`、`Fraction=null`，且 `ProgressPump` 自身从不填 `OutputPath`。现在 DASH 在下载前解析两轨分片计划确定总单元数，`Fraction` 实时报告「已完成分片/总单元数」，`Done` 按落盘字节实时累加（失败尝试回滚已计字节）并据已完成单元估算 `Total` 以提供真实剩余时间 `Eta` 与 `Speed`；`ProgressPump` 新增可选 `outputPath` 参数，DASH/HLS 每次进度上报都带 `OutputPath`。实测慢分片下载中多次采样到 `0 < Fraction < 1`、`Speed > 0`、`OutputPath` 非空。
+- **DASH/HLS 分片状态码、`--retries` 预算与重排补拉（`Hls.cs` 共享实现）**：
+  - 状态码统一：429/503 抛带 `ParseRetryAfter` 的 `RetryAfterException`（退避优先用 `Retry-After`，50ms–120s）；4xx（除 408）抛 `FatalHttpException` **立即失败不重试**（404 不再重试 4 次）；408/5xx/断流/超时按瞬时故障重试，退避 `min(8000, 400*attempt) + 0–149ms` 抖动避免多 worker 惊群；本地磁盘写入/改名失败抛 `DiskWriteException` 立即失败不耗网络重试。
+  - **HLS 真正遵守 `o.Retries`**：此前写死 `attempt <= 3`（恒 4 次尝试且最后一次失败后还多睡 1.4s，完全无视 `o.Retries`）。现在 DASH/HLS 每个分片共享严格 `o.Retries + 1` 次总尝试预算。
+  - **失败分片排回队尾而非立刻取消整轨**：瞬时失败且预算未用完的分片带退避后重新入队到**队尾**，让健康分片先下载（实测 1 连接下请求顺序为 `seg0, seg1(失败), seg2, seg3, seg1(重试)...`），避免一个坏分片阻塞或拖死正常分片；预算真正耗尽才标记失败并取消剩余队列，404/磁盘错误/Range 被拒立即中止。每次重排计数结束后统一打印 `deferred retry pass` 提示。
+  - **HLS Range 不校验 206**：此前 `#EXT-X-BYTERANGE` 或 `EXT-X-MAP BYTERANGE` 带 `Range` 却不看状态码，服务器忽略 Range 回 200 会先整个读进内存再报长度不符并重试 4 次。现在响应头阶段即校验 `206` + `Content-Range` 匹配（兼容带精确 `Content-Range` 的 200），不符合立即 `FatalHttpException` 中止（实测 256 KiB 文件 `Range: bytes=0-65535` 被回 200 时服务器只收到 1 次请求、客户端立即报错）。
+  - **HLS 分片不再整片进内存**：未加密分片直接流式写 `.tmp` 再改名；AES-128 分片先把密文流式落临时文件、再在本地经 `CryptoStream` 文件到文件流式解密成明文 `.bin`（内存只保留 64 KiB 缓冲），AES 密钥用 `SemaphoreSlim` 串行首拉并缓存 16 字节结果（同一密钥并发分片不重复下载）。
+- **DASH sidecar 续传与缓存可靠性（`Dash.cs`、`Engine.cs`、`DownloadManager.cs`）**：
+  - `index.txt` 读取加异常容错（读取失败/损坏视为不匹配安全重建，HLS `index.txt` 同样加固）；开启缓存时清理残留 `*.tmp`。
+  - **指纹规则修正**：旧指纹含完整 `o.Url`（带签名 query，链接一刷新缓存全废）却不含分段 Range 列表（分段范围变了仍复用旧分片）。新指纹（SHA-256）只含 `RepId`、init 与每个分片的 `AbsolutePath`（不含 query）、`Offset`、`Length`——链接刷新只换 token 参数时可继续复用已完成分片（实测 `?tok=AAA` 部分失败后换 `?tok=BBB` 续传，已完成分片 0 次重下），而分段 `mediaRange` 变化立即失效重建。
+  - **续传分片长度校验**：有 Range 的分片与 init 核对预期 `Length`；`SegmentTemplate` 等无预知长度分片在 sidecar 追加写 `sizes.txt`（分片改名完成后记录实际字节数），续传发现文件大小与记录不符（如异常截断成 10 字节）自动重下，不再把残片拼进成品。
+  - **init 先拉先校验**：在媒体分片 worker 启动前完成 init 下载并核对长度，init 地址错误立即失败不白下整轨分片。
+  - **输出名预留与收尾清理**：DASH 改用与 HTTP/HLS 一致的 `ReserveOutput`/`ReleaseOutput`（`OutputTaken` 纳入 `.lensing-dash` 目录），修复两个同输出路径 DASH 并发任务共用 `.lensing-dash` / `.tmp` 互相删除覆盖报错的问题；`.assembling` 失败/取消即删；拼接用 `CopyHashedAsync` 边写边算 SHA-256，单轨与未走 ffmpeg 重封装的回退直接复用拼接哈希，去掉完成后 `HashFile` 二次整盘读取（仅 ffmpeg 重新封装出的成品需对成品算一次哈希）。
+  - `DownloadManager.CleanupTemps` 补齐 DASH 的 `.lensing-dash`、`.video.mp4.lensing-dash`、`.audio.m4a.lensing-dash` 目录及 `.video.mp4`/`.audio.m4a`/`.assembling`/`.source.ts` 临时文件清理（仅取消/移除时调用，暂停保留续传缓存）。
+- **HLS `Speed` 与进度实时性**：`bytes` 改为分片落盘块实时累加（失败尝试回滚），慢分片下载中途 `Done`/`Speed` 持续刷新而非整片完成才跳变，`Total` 按已完成分片均值估算提供 `Eta`；`!o.Force` 真重下与完成拼接内联 SHA-256 此前版本已具备，保持不变。
+
+### Tests
+
+- `tests/engine` **55 → 77**（+22 项；`TestServer` 新增通用 `Files`/`Rules` 故障与慢流注入、`PathHits`/`FullGetPaths`/`RecordedRanges`/`RequestLog` 记录）：覆盖 `r="-1"` 到 Period 末与到下一个 `S@t`、`$Time$`+PTO、`Initialization@range` 与单字节 `N-N`、非法 `mediaRange` 零请求拒绝、`SegmentBase` sidx 只拉区间、下载中 `Fraction`/`Speed`/`OutputPath`、404 1 次快失败、429 按 `Retry-After` 等待、队尾重排交错顺序与精确 3 次预算、query token 刷新续传零重下已完成分片、截断缓存按 `sizes.txt` 重下、Range 变更指纹失效、并发同名 `ReserveOutput` 隔离；HLS `o.Retries` 0/2 精确 1/3 GET、404 快失败、Range 忽略回 200 拒绝且 1 次请求、正常 206 `BYTERANGE` 正例、慢分片实时 `Speed`、队尾重排恢复、`CleanupTemps` 取消清/暂停留。
+- CLI `tests/run_tests.py` **76 → 82**（+6 例，独立 `QuietServer` 夹具）：`r="-1"` 双 `<S>` 边界展开、duration `$Time$`+PTO、SegmentList init/单字节 range、`SegmentBase` sidx 端到端、持续 0.25s 间隔慢流不被 1.5s 空闲超时误杀（实测 `hits=1`、约 3.2s 成功、哈希一致）、DASH/HLS 状态码与 `--retries`/`Retry-After` 端到端预算核验。本地开发构建三套全绿：CLI 82/82、engine 77/77、state 141/141。
+
 ## [1.8.8] - 2026-12-24
 
 **302 与非 Range 底线：手动跟随跳转严格防止跨域泄露 Cookie/Authorization，分片直连最终直链减少重复跳转，不支持 Range 的单流下载支持 `--retries` 自动重试与流内哈希。**

@@ -30,6 +30,88 @@ internal sealed class TestServer
     public readonly System.Collections.Concurrent.ConcurrentBag<string?> DestAuths = new();
     public string Url { get; }
 
+    // 1.8.9 DASH/HLS 自定义夹具与故障注入：Files 提供按路径的字节内容（支持 Range 206），Rules 提供故障/慢流规则。
+    public sealed class FaultRule
+    {
+        public int FailFirst;          // 前 N 次请求返回 Status 失败（int.MaxValue = 一直失败）
+        public int Status = 500;
+        public int RetryAfterSec;      // >0 时响应带 Retry-After 头
+        public bool IgnoreRange;       // 忽略 Range 头一律回 200 整文件
+        public int DelayMsPerChunk;    // >0 时按固定小块与间隔发送（模拟持续有数据的慢流）
+        public int ChunkBytes = 16384;
+    }
+
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Files = new(StringComparer.Ordinal);
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, FaultRule> Rules = new(StringComparer.Ordinal);
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> PathHits = new(StringComparer.Ordinal);
+    public readonly System.Collections.Concurrent.ConcurrentBag<string> FullGetPaths = new();
+    public readonly System.Collections.Concurrent.ConcurrentBag<string> RecordedRanges = new();
+    public readonly System.Collections.Concurrent.ConcurrentQueue<string> RequestLog = new();
+
+    public int HitsOf(string path) => PathHits.TryGetValue(path, out int h) ? h : 0;
+
+    private async Task<bool> TryCustomAsync(HttpListenerContext context, string path, string? range)
+    {
+        bool inFiles = Files.TryGetValue(path, out byte[]? data);
+        bool hasRule = Rules.TryGetValue(path, out var rule);
+        if (!inFiles && !hasRule) return false;
+
+        var response = context.Response;
+        int hit = PathHits.AddOrUpdate(path, 1, (_, c) => c + 1);
+        RequestLog.Enqueue(path);
+        if (range == null) FullGetPaths.Add(path);
+        else RecordedRanges.Add(path + " " + range);
+
+        if (hasRule && rule != null)
+        {
+            if (rule.FailFirst > 0 && hit <= rule.FailFirst)
+            {
+                response.StatusCode = rule.Status;
+                if (rule.RetryAfterSec > 0)
+                    response.Headers["Retry-After"] = rule.RetryAfterSec.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                response.ContentLength64 = 0;
+                response.Close();
+                return true;
+            }
+            if (rule.IgnoreRange) range = null;
+        }
+
+        if (data == null)
+        {
+            response.StatusCode = 404;
+            response.ContentLength64 = 0;
+            response.Close();
+            return true;
+        }
+
+        int start = 0, end = data.Length - 1;
+        bool isRange = false;
+        if (range != null && range.StartsWith("bytes=", StringComparison.Ordinal))
+        {
+            var bits = range[6..].Split('-');
+            start = int.Parse(bits[0]);
+            if (bits[1].Length > 0) end = Math.Min(end, int.Parse(bits[1]));
+            isRange = start <= end;
+        }
+        if (!isRange) { start = 0; end = data.Length - 1; }
+
+        response.StatusCode = isRange ? 206 : 200;
+        if (isRange) response.Headers["Content-Range"] = $"bytes {start}-{end}/{data.Length}";
+        response.ContentLength64 = end - start + 1;
+
+        int chunkSize = hasRule && rule != null && rule.ChunkBytes > 0 ? rule.ChunkBytes : 16384;
+        int delayMs = hasRule && rule != null ? rule.DelayMsPerChunk : 0;
+        while (start <= end)
+        {
+            int n = Math.Min(chunkSize, end + 1 - start);
+            response.OutputStream.Write(data, start, n);
+            start += n;
+            if (delayMs > 0) await Task.Delay(delayMs);
+        }
+        response.Close();
+        return true;
+    }
+
     private int _busyInflight;
     private readonly HttpListener _listener = new();
 
@@ -411,6 +493,7 @@ internal sealed class TestServer
             bool probe = range == "bytes=0-0";
 
             if (await TrySpecialAsync(context, path, range, probe)) return;
+            if (await TryCustomAsync(context, path, range)) return;
 
             if (path == "/empty.bin" && !probe)
             {

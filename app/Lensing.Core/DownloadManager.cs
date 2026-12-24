@@ -356,7 +356,9 @@ public sealed class DownloadManager
     private void CleanupTemps(TaskItem task)
     {
         if (string.IsNullOrWhiteSpace(task.OutputPath)) return;
-        foreach (var suffix in new[] { ".lensing", ".lensing-hls" })
+        // 仅在取消/移除任务时调用（暂停不调此方法），DASH/HLS 的续传缓存也会一并清掉。
+        foreach (var suffix in new[] { ".lensing", ".lensing-hls", ".lensing-dash",
+                                      ".video.mp4.lensing-dash", ".audio.m4a.lensing-dash" })
         {
             try
             {
@@ -365,12 +367,16 @@ public sealed class DownloadManager
             }
             catch { }
         }
-        try
+        foreach (var suffix in new[] { ".lensing-merge", ".video.mp4", ".audio.m4a",
+                                      ".assembling", ".video.mp4.assembling", ".audio.m4a.assembling", ".source.ts" })
         {
-            string merge = task.OutputPath + ".lensing-merge";
-            if (File.Exists(merge)) File.Delete(merge);
+            try
+            {
+                string file = task.OutputPath + suffix;
+                if (File.Exists(file)) File.Delete(file);
+            }
+            catch { }
         }
-        catch { }
     }
 
     private void Pump()

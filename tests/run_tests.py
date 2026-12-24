@@ -1840,6 +1840,275 @@ def test_no_range_retries_cli():
         srv.server_close()
 
 
+class _D189FixtureServer:
+    """Self-contained DASH/HLS fixture server with per-path Range 206 and fault rules."""
+
+    def __init__(self, files, rules=None):
+        self.files = files
+        self.rules = rules or {}
+        self.hits = {}
+        self.ranges = []
+        self.full_gets = []
+        self.lock = threading.Lock()
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *a): pass
+            def do_GET(self):
+                path = self.path.split("?", 1)[0]
+                rh = self.headers.get("Range")
+                with outer.lock:
+                    h = outer.hits.get(path, 0) + 1
+                    outer.hits[path] = h
+                    if rh:
+                        outer.ranges.append("%s %s" % (path, rh))
+                    else:
+                        outer.full_gets.append(path)
+                r = outer.rules.get(path)
+                if r and h <= r.get("fail_times", 0):
+                    self.send_response(r.get("status", 500))
+                    if r.get("retry_after"):
+                        self.send_header("Retry-After", str(r["retry_after"]))
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                data = outer.files.get(path)
+                if data is None:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                ignore_range = bool(r and r.get("ignore_range"))
+                start, end = 0, len(data) - 1
+                is_range = False
+                if not ignore_range and rh and rh.startswith("bytes="):
+                    a, b = rh[6:].split("-", 1)
+                    start = int(a) if a else 0
+                    end = min(int(b) if b else end, len(data) - 1)
+                    is_range = start <= end
+                if not is_range:
+                    start, end = 0, len(data) - 1
+                code = 206 if is_range else 200
+                self.send_response(code)
+                if is_range:
+                    self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, len(data)))
+                self.send_header("Content-Length", str(end - start + 1))
+                self.end_headers()
+                cs = (r or {}).get("chunk_size", 32768)
+                cd = (r or {}).get("chunk_delay", 0)
+                try:
+                    pos = start
+                    while pos <= end:
+                        chunk = data[pos:min(end + 1, pos + cs)]
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                        pos += len(chunk)
+                        if cd:
+                            time.sleep(cd)
+                except OSError:
+                    pass
+
+        self.srv = QuietServer(("127.0.0.1", 0), H)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def url(self, path):
+        return "http://127.0.0.1:%d%s" % (self.port, path)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+def _d189_mpd(tpl_attrs, inner="", dur="PT4S"):
+    return ('<MPD type="static" mediaPresentationDuration="%s"><Period duration="%s">'
+            '<AdaptationSet contentType="video" mimeType="video/mp4">'
+            '<Representation id="v" bandwidth="1000000">'
+            '<SegmentTemplate %s>%s</SegmentTemplate>'
+            '</Representation></AdaptationSet></Period></MPD>') % (dur, dur, tpl_attrs, inner)
+
+
+def test_dash_r_minus_one_cli():
+    """SegmentTimeline r=-1 expands to next S@t (first S) and Period duration (last S)."""
+    init = random.Random(7201).randbytes(2048)
+    t_first = [0, 2000, 4000]       # S1 t=0 d=2000 r=-1 stops at S2 t=6000
+    t_second = [6000, 8000]         # S2 t=6000 d=2000 r=-1 stops at PT10S (8000 < 10000, 10000 excluded)
+    blobs = {t: random.Random(7210 + t).randbytes(32768) for t in t_first + t_second}
+    files = {"/r11/init.mp4": init}
+    for t, b in blobs.items():
+        files["/r11/seg-%d.m4s" % t] = b
+    inner = '<SegmentTimeline><S t="0" d="2000" r="-1"/><S t="6000" d="2000" r="-1"/></SegmentTimeline>'
+    files["/r11/test.mpd"] = _d189_mpd('initialization="init.mp4" media="seg-$Time$.m4s" timescale="1000"',
+                                       inner, "PT10S").encode("utf-8")
+    expected = hashlib.sha256(init + b"".join(blobs[t] for t in t_first + t_second)).hexdigest()
+    out = os.path.join(OUT, "d189_r11.mp4")
+    with _D189FixtureServer(files) as srv:
+        r = run([srv.url("/r11/test.mpd"), "-o", out, "-t", "4", "-q", "-f"], timeout=60)
+        hits = dict(srv.hits)
+    check(r.returncode == 0 and sha256_file(out) == expected,
+          "DASH r=-1 download mismatch: rc=%d %s" % (r.returncode, (r.stdout + r.stderr)[-300:]))
+    check(all(hits.get("/r11/seg-%d.m4s" % t) == 1 for t in t_first + t_second)
+          and hits.get("/r11/seg-10000.m4s", 0) == 0,
+          "DASH r=-1 segment request set wrong: %s" % sorted(k for k in hits if k.endswith(".m4s")))
+
+
+def test_dash_time_duration_pto_cli():
+    """duration-based SegmentTemplate with $Time$ and presentationTimeOffset fills real timestamps."""
+    init = random.Random(7301).randbytes(1024)
+    t_vals = [2000, 4000, 6000]  # pto=2000 + i*duration(2000)
+    blobs = {t: random.Random(7310 + t).randbytes(24576) for t in t_vals}
+    files = {"/dto/init.mp4": init}
+    for t, b in blobs.items():
+        files["/dto/t-%d.m4s" % t] = b
+    files["/dto/test.mpd"] = (
+        '<MPD type="static" mediaPresentationDuration="PT6S"><Period>'
+        '<AdaptationSet contentType="video" mimeType="video/mp4">'
+        '<SegmentTemplate initialization="init.mp4" media="t-$Time$.m4s" timescale="1000" '
+        'duration="2000" startNumber="5" presentationTimeOffset="2000"/>'
+        '<Representation id="v" bandwidth="1000000"/></AdaptationSet></Period></MPD>'
+    ).encode("utf-8")
+    expected = hashlib.sha256(init + b"".join(blobs[t] for t in t_vals)).hexdigest()
+    out = os.path.join(OUT, "d189_dto.mp4")
+    with _D189FixtureServer(files) as srv:
+        r = run([srv.url("/dto/test.mpd"), "-o", out, "-t", "2", "-q", "-f"], timeout=60)
+        hits = dict(srv.hits)
+    check(r.returncode == 0 and sha256_file(out) == expected and not any("$" in k for k in hits),
+          "DASH duration $Time$ wrong URLs: rc=%d hits=%s" % (r.returncode, sorted(hits)))
+
+
+def test_dash_segmentlist_ranges_cli():
+    """SegmentList Initialization@range and single-byte mediaRange N-N use exact Range requests."""
+    pack = random.Random(7401).randbytes(32768)
+    files = {"/slr/pack.bin": pack}
+    files["/slr/test.mpd"] = (
+        '<MPD type="static"><Period><AdaptationSet contentType="video" mimeType="video/mp4">'
+        '<Representation id="v" bandwidth="800000"><SegmentList>'
+        '<Initialization sourceURL="pack.bin" range="0-1023"/>'
+        '<SegmentURL media="pack.bin" mediaRange="4096-4096"/>'
+        '<SegmentURL media="pack.bin" mediaRange="1024-4095"/>'
+        '</SegmentList></Representation></AdaptationSet></Period></MPD>'
+    ).encode("utf-8")
+    expected = hashlib.sha256(pack[0:1024] + pack[4096:4097] + pack[1024:4096]).hexdigest()
+    out = os.path.join(OUT, "d189_slr.mp4")
+    with _D189FixtureServer(files) as srv:
+        r = run([srv.url("/slr/test.mpd"), "-o", out, "-t", "2", "-q", "-f"], timeout=60)
+        ranges = list(srv.ranges)
+        full_gets = list(srv.full_gets)
+    check(r.returncode == 0 and sha256_file(out) == expected, "DASH SegmentList ranges hash mismatch: %s" % r.stderr[-200:])
+    check("/slr/pack.bin bytes=0-1023" in ranges and "/slr/pack.bin bytes=4096-4096" in ranges
+          and "/slr/pack.bin bytes=1024-4095" in ranges and "/slr/pack.bin" not in full_gets,
+          "DASH SegmentList wrong Range headers: ranges=%s full=%s" % (ranges, full_gets))
+
+
+def test_dash_segment_base_cli():
+    """SegmentBase on-demand parses sidx from indexRange and uses Initialization range."""
+    init = random.Random(7501).randbytes(4096)
+    segs = [random.Random(7510 + i).randbytes(n) for i, n in enumerate((50000, 60000, 40000))]
+    # sidx version 0: header(8) + version/flags(4) + refID(4) + timescale(4) + ept(4) + first_offset(4) + reserved(2) + count(2)
+    box_size = 32 + 12 * len(segs)
+
+    def u16(v): return v.to_bytes(2, "big")
+    def u32(v): return v.to_bytes(4, "big")
+
+    sidx = bytearray()
+    sidx += u32(box_size) + b"sidx" + b"\x00\x00\x00\x00"
+    sidx += u32(1) + u32(1000) + u32(0) + u32(0)
+    sidx += u16(0) + u16(len(segs))
+    for b in segs:
+        sidx += u32(len(b)) + u32(2000) + u32(0x10000000)
+    assert len(sidx) == box_size
+    sidx_start = len(init)
+    sidx_end = sidx_start + len(sidx) - 1
+    whole = init + bytes(sidx) + b"".join(segs)
+    files = {"/od/od.mp4": whole}
+    files["/od/test.mpd"] = (
+        '<MPD type="static" mediaPresentationDuration="PT6S"><Period>'
+        '<AdaptationSet contentType="video" mimeType="video/mp4">'
+        '<Representation id="v" bandwidth="1500000"><BaseURL>od.mp4</BaseURL>'
+        '<SegmentBase indexRange="%d-%d"><Initialization range="0-%d"/></SegmentBase>'
+        '</Representation></AdaptationSet></Period></MPD>' % (sidx_start, sidx_end, sidx_start - 1)
+    ).encode("utf-8")
+    expected = hashlib.sha256(init + b"".join(segs)).hexdigest()
+    out = os.path.join(OUT, "d189_od.mp4")
+    with _D189FixtureServer(files) as srv:
+        r = run([srv.url("/od/test.mpd"), "-o", out, "-t", "3", "-q", "-f"], timeout=60)
+        ranges = list(srv.ranges)
+        full_gets = list(srv.full_gets)
+    check(r.returncode == 0 and sha256_file(out) == expected and os.path.getsize(out) == len(init) + sum(len(s) for s in segs),
+          "DASH SegmentBase output mismatch: rc=%d size=%s %s" % (r.returncode, os.path.getsize(out) if os.path.exists(out) else -1, r.stderr[-200:]))
+    check("/od/od.mp4 bytes=%d-%d" % (sidx_start, sidx_end) in ranges and "/od/od.mp4" not in full_gets,
+          "DASH SegmentBase fetched whole file or missed sidx range: ranges=%s full=%s" % (ranges, full_gets))
+
+
+def test_dash_slow_stream_idle_timeout_cli():
+    """A DASH segment streaming steadily (250 ms per chunk) for ~3 s must not be killed by 1.5 s idle timeout."""
+    seg = random.Random(7601).randbytes(192 * 1024)
+    files = {"/slow/s-1.m4s": seg}
+    files["/slow/test.mpd"] = _d189_mpd('media="s-$Number$.m4s" duration="1000" timescale="1000"', "", "PT1S").encode("utf-8")
+    expected = hashlib.sha256(seg).hexdigest()
+    out = os.path.join(OUT, "d189_slow.mp4")
+    env = os.environ.copy()
+    env["LENSING_STALL_TIMEOUT"] = "1.5"
+    with _D189FixtureServer(files, {"/slow/s-1.m4s": {"chunk_size": 16384, "chunk_delay": 0.25}}) as srv:
+        t0 = time.time()
+        r = run([srv.url("/slow/test.mpd"), "-o", out, "-t", "1", "--retries", "2", "-q", "-f"], timeout=90, env=env)
+        elapsed = time.time() - t0
+        seg_hits = srv.hits.get("/slow/s-1.m4s", 0)
+    check(r.returncode == 0 and sha256_file(out) == expected and seg_hits == 1 and elapsed >= 2.8,
+          "active DASH stream wrongly killed by idle timeout: rc=%d hits=%d elapsed=%.2fs %s"
+          % (r.returncode, seg_hits, elapsed, (r.stdout + r.stderr)[-250:]))
+
+
+def test_dash_hls_status_retries_cli():
+    """CLI-level status/retry policy: DASH 404 fast-fail, HLS --retries N+1 exact, HLS 429 Retry-After."""
+    s_data = random.Random(7701).randbytes(32768)
+    files = {
+        "/pol/d404-good.m4s": s_data,
+        "/pol/h500-seg.ts": s_data,
+        "/pol/h429-seg.ts": s_data,
+    }
+    files["/pol/d404.mpd"] = _d189_mpd('media="d404-$Number$.m4s" duration="1000" timescale="1000"', "", "PT2S").encode("utf-8")
+    # d404-2 is missing from files -> real 404; d404-1 exists -> tests seg 2 failing with 404
+    files["/pol/d404-1.m4s"] = s_data
+    files["/pol/h500.m3u8"] = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nh500-seg.ts\n#EXT-X-ENDLIST\n"
+    files["/pol/h429.m3u8"] = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nh429-seg.ts\n#EXT-X-ENDLIST\n"
+    rules = {
+        "/pol/d404-2.m4s": {"status": 404, "fail_times": 999999},  # explicit 404 rule (not just missing file)
+        "/pol/h500-seg.ts": {"status": 500, "fail_times": 999999},
+        "/pol/h429-seg.ts": {"status": 429, "fail_times": 1, "retry_after": 1},
+    }
+    with _D189FixtureServer(files, rules) as srv:
+        rd = run([srv.url("/pol/d404.mpd"), "-o", os.path.join(OUT, "pol_d404.mp4"), "-t", "1",
+                  "--retries", "3", "-q", "-f"], timeout=60)
+        d404_hits = srv.hits.get("/pol/d404-2.m4s", 0)
+
+        r0 = run([srv.url("/pol/h500.m3u8"), "-o", os.path.join(OUT, "pol_h0.ts"), "-t", "1",
+                  "--retries", "0", "-q", "-f"], timeout=60)
+        h0_hits = srv.hits.get("/pol/h500-seg.ts", 0)
+
+        srv.hits["/pol/h500-seg.ts"] = 0
+        r2 = run([srv.url("/pol/h500.m3u8"), "-o", os.path.join(OUT, "pol_h2.ts"), "-t", "1",
+                  "--retries", "2", "-q", "-f"], timeout=60)
+        h2_hits = srv.hits.get("/pol/h500-seg.ts", 0)
+
+        t0 = time.time()
+        r429 = run([srv.url("/pol/h429.m3u8"), "-o", os.path.join(OUT, "pol_h429.ts"), "-t", "1",
+                    "--retries", "2", "-q", "-f"], timeout=60)
+        el429 = time.time() - t0
+        h429_hits = srv.hits.get("/pol/h429-seg.ts", 0)
+
+    check(rd.returncode != 0 and d404_hits == 1,
+          "DASH 404 should fail fast on 1 request: rc=%d hits=%d" % (rd.returncode, d404_hits))
+    check(r0.returncode != 0 and h0_hits == 1 and r2.returncode != 0 and h2_hits == 3,
+          "HLS --retries 0/2 counts wrong: hits0=%d (exp 1), hits2=%d (exp 3)" % (h0_hits, h2_hits))
+    check(r429.returncode == 0 and h429_hits == 2 and el429 >= 0.9 and sha256_file(os.path.join(OUT, "pol_h429.ts")) == hashlib.sha256(s_data).hexdigest(),
+          "HLS 429 Retry-After not honoured: rc=%d hits=%d elapsed=%.2f" % (r429.returncode, h429_hits, el429))
+
+
 def test_zip_fallback_only_input():
     """When tar is unavailable (LENSING_NO_TAR=1), archive must zip only the input file, not the whole folder."""
     name = "zip_single_in.bin"
@@ -3194,6 +3463,12 @@ TESTS = [
     ("extension chunk auto default + migration", test_ext_chunk_auto_and_migration),
     ("302 cookie scope + FinalUrl direct parts", test_redirect_cookie_scope_and_final_url),
     ("no-Range single-stream retries (--retries)", test_no_range_retries_cli),
+    ("DASH SegmentTimeline r=-1 expansion", test_dash_r_minus_one_cli),
+    ("DASH duration $Time$ + presentationTimeOffset", test_dash_time_duration_pto_cli),
+    ("DASH SegmentList init/single-byte ranges", test_dash_segmentlist_ranges_cli),
+    ("DASH SegmentBase sidx on-demand", test_dash_segment_base_cli),
+    ("DASH active slow stream vs idle timeout", test_dash_slow_stream_idle_timeout_cli),
+    ("DASH/HLS status & --retries policy CLI", test_dash_hls_status_retries_cli),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),
