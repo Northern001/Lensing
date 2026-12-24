@@ -2,6 +2,30 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.8] - 2026-12-24
+
+**302 与非 Range 底线：手动跟随跳转严格防止跨域泄露 Cookie/Authorization，分片直连最终直链减少重复跳转，不支持 Range 的单流下载支持 `--retries` 自动重试与流内哈希。**
+
+### Fixed
+
+- **302 跨域跳转泄露手动 Cookie / 凭据（`Engine.cs` 新增 `SendWithRedirectsAsync`）**：此前 `SocketsHttpHandler` 开 `AllowAutoRedirect=true` 自动跳转，`UseCookies=false` 时手动塞进请求头的 `Cookie` 在跨主机 302 后不会剥离（体检实测 302 跨域后 18/18 请求把会话 Cookie 带给目标主机）。现在探测、分片与单流请求统一走手动安全跳转器（跟随 301/302/303/307/308，上限 10 跳，拒绝 `file:`/`ftp:` 等非 http/https 跳转）：
+  - 手动 `Cookie`、`Authorization`（含自定义 `Headers` 中的 `Authorization`/`Proxy-Authorization`）以及 URL 内嵌 `user:pass` **只发往与原始 URL 同主机（Host 忽略大小写相等）的地址**，跨主机跳自动剥离；
+  - 各跳 `Set-Cookie` 由共享 `CookieContainer` 按 RFC 域/路径/有效期规则收集与匹配发送（`CookieContainer` 内部校验 Domain 归属，原域 Cookie 不会被带到其它域），与手动 Cookie 合并为一个干净的 `Cookie` 头；
+  - `--user` 的 Basic/Digest/NTLM 凭据在手动跳转模式下通过 `CredentialCache` 只绑定到原始源站 URI（`PreAuthenticate=false`，保留源站 401 质询登录能力，跨域跳绝不携带）；`CreateClient` 新增可选 `manualRedirect` 参数（默认 `false`，HLS/DASH/FTP/镜像预检等其它调用行为不变）；
+  - 跳转链整体纳入各调用点的 `StallAsync` 超时看门狗，`Range` 与 `If-Range` 在每一跳保留；镜像请求仍一律匿名（镜像自身的跳转也不带主站 Cookie/凭据）。
+
+### Changed
+
+- **分片直连探测到的最终 URL（`probe.FinalUrl`）**：此前分片请求一律使用入口地址 `o.Url`，遇到「短链 → 302 → CDN 签名直链」时每个分片都会重走一遍源站 302 跳转（实测 9 个请求 9 次打源站跳转地址）。现在分片的基础主源地址使用探测得到的最终 URL（未跳转时即 `o.Url` 本身），分片请求直达最终落地地址；**若 `FinalUrl` 与 `o.Url` 不同且主源重试过仍未下成，主源重试自动回退 `o.Url` 再试**，避免签名最终直链中途失效卡死。主源判定改为按主源序号（`src == 0`）而非字符串比较 URL。无强校验器续传的字节抽样请求同样走安全跳转器并共享 CookieContainer，也直连最终地址。`If-Range` 与 206 响应强 ETag 一致性校验（1.8.6 防线）在所有主源请求上保持不变。
+- **不支持 Range（含 chunked 未知长度）的单流回退支持 `--retries` 自动重试与流内哈希**：旧版 `DownloadWholeAsync` 无重试循环——`--retries 5` 下断流一次也直接失败（`rc=5`），408/429 也直接按致命 4xx 报错，完成后还要 `HashFile` 把成品临时文件整盘再读一遍。现在：
+  - 加入任务内有界重试循环：`--retries N` 严格对应首发 1 次 + 重试 N 次（共 N+1 次完整请求；不支持 Range 时协议上无法字节级续传，每次重试从第 0 字节重写 `whole.bin`，提示文案明确 `no byte-level resume`）。断流、空闲读取超时、5xx、408、429/503 均触发重试且尊重 `Retry-After`；404 等 4xx 与本地磁盘写入错误立即失败不重试；用户取消立即退出。完成后校验实际写入文件字节数与 `Content-Length`（已知长度时）一致再交付，半成品绝不会当成功交付。
+  - 写盘同时通过 `SHA256.TransformBlock` 流内计算哈希，去掉完成后的 `HashFile` 二次整盘读取。
+
+### Tests
+
+- `tests/engine` **48 → 55**（新增 7 项检查；`TestServer` 支持自定义监听 host 以 `127.0.0.1` 第二实例与原 `localhost` 构成真跨主机）：跨主机 302 下载哈希精确、目标主机 0 条手动 Cookie/Authorization 泄露、分片直连 FinalUrl 使源站 302 命中 ≤3（实测仅 1 次）而目标分片请求充足；非 Range 断流在 `--retries 2` 下重试成功且内联哈希与文件大小精确（精确 2 次 GET）、持续断流在 `--retries 2` 下精确 3 次 GET 后失败、非 Range 429 遵守 `Retry-After` 后重试成功。
+- CLI `tests/run_tests.py` **74 → 76**（新增 2 例）：`302 cookie scope + FinalUrl direct parts`（双 Python 服务器不同 Host：跨主机手动 Cookie 与自定义 `Authorization` 头零泄露、FinalUrl 直连减少源站 302；同主机保留手动 Cookie 且合并继承各跳 `Set-Cookie`、分片不重复打跳转地址）与 `no-Range single-stream retries (--retries)`（忽略 Range 恒回 200 的服务器首请求断流：`--retries 2` 恢复成功且打印的内联 SHA-256 与源一致、精确 2 次请求；持续断流下 `--retries 0`/`2` 分别精确 1/3 次请求后失败）。
+
 ## [1.8.7] - 2026-12-24
 
 **提速专项：浏览器扩展默认改为自动分片（含老用户默认 1 MiB 设置一次性迁移），引擎支持空闲连接真·工作窃取与自研慢连接看门狗，`-t 1` 不再自拆碎片。**

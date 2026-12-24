@@ -21,15 +21,22 @@ internal sealed class TestServer
     public int TrickleHits;
     public int WdRequests;
     public long WdFirstStreamBytes;
+    public string? RedirectTarget;
+    public int OriginRedirectHits;
+    public int DestFileHits;
+    public int WholeGetHits;
+    public bool WholeCutEvery;
+    public readonly System.Collections.Concurrent.ConcurrentBag<string?> DestCookies = new();
+    public readonly System.Collections.Concurrent.ConcurrentBag<string?> DestAuths = new();
     public string Url { get; }
 
     private int _busyInflight;
     private readonly HttpListener _listener = new();
 
-    public TestServer(int port)
+    public TestServer(int port, string host = "localhost")
     {
-        // Windows 上非管理员只能直接监听 localhost 前缀。
-        Url = "http://localhost:" + port;
+        // Windows 上非管理员只能直接监听 localhost / 127.0.0.1 前缀。
+        Url = "http://" + host + ":" + port;
         _listener.Prefixes.Add(Url + "/");
         _listener.Start();
         _ = Task.Run(async () =>
@@ -71,6 +78,80 @@ internal sealed class TestServer
     private async Task<bool> TrySpecialAsync(HttpListenerContext context, string path, string? range, bool probe)
     {
         var response = context.Response;
+
+        if (path == "/redir_cross")
+        {
+            Interlocked.Increment(ref OriginRedirectHits);
+            response.StatusCode = 302;
+            if (RedirectTarget != null) response.RedirectLocation = RedirectTarget;
+            response.ContentLength64 = 0;
+            response.Close();
+            return true;
+        }
+
+        if (path == "/dest_redir.bin")
+        {
+            DestCookies.Add(context.Request.Headers["Cookie"]);
+            DestAuths.Add(context.Request.Headers["Authorization"]);
+            Interlocked.Increment(ref DestFileHits);
+            int s = 0, e = probe ? 0 : FileA.Length - 1;
+            if (range != null)
+            {
+                var bits = range["bytes=".Length..].Split('-');
+                s = int.Parse(bits[0]);
+                e = bits[1].Length > 0 ? Math.Min(int.Parse(bits[1]), FileA.Length - 1) : FileA.Length - 1;
+            }
+            if (range == null) WriteFull(response, FileA, "\"redir-dest\"");
+            else WriteRange(response, FileA, s, e, "\"redir-dest\"");
+            return true;
+        }
+
+        if (path == "/flaky_whole.bin")
+        {
+            if (probe)
+            {
+                // Non-Range probe: plain 200 with Content-Length, no Content-Range.
+                WriteFull(response, FileA);
+                return true;
+            }
+            int h = Interlocked.Increment(ref WholeGetHits);
+            if (WholeCutEvery || h == 1)
+            {
+                response.StatusCode = 200;
+                response.ContentLength64 = FileA.Length;
+                response.KeepAlive = false;
+                response.OutputStream.Write(FileA, 0, 120 * 1024);
+                response.OutputStream.Flush();
+                response.Abort();
+            }
+            else
+            {
+                WriteFull(response, FileA);
+            }
+            return true;
+        }
+
+        if (path == "/whole_429.bin")
+        {
+            if (probe)
+            {
+                WriteFull(response, FileA);
+                return true;
+            }
+            int h = Interlocked.Increment(ref WholeGetHits);
+            if (h == 1)
+            {
+                response.StatusCode = 429;
+                response.Headers["Retry-After"] = "1";
+                response.ContentLength64 = 0;
+                response.Close();
+            }
+            else
+            {
+                WriteFull(response, FileA);
+            }
+            return true;
+        }
 
         // 首字节区间连接慢（~64 KiB/s 连续发送），其余起点偏移的请求快：空闲连接若能窃取慢片后半段就能大幅提速。
         if (path == "/steal/f.bin")

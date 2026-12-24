@@ -1670,6 +1670,176 @@ def test_ext_chunk_auto_and_migration():
     check("0 failed" in r.stdout, "unexpected node test summary: " + r.stdout[-200:])
 
 
+def test_redirect_cookie_scope_and_final_url():
+    """Cross-host 302 strips manual Cookie/Authorization; same-host keeps Cookie + Set-Cookie; parts use FinalUrl."""
+    data_a = random.Random(701).randbytes(3 * 1024 * 1024)
+    data_b = random.Random(702).randbytes(3 * 1024 * 1024)
+    st = {"cross_hits": 0, "same_hits": 0, "b_hits": 0, "b_cookies": [], "b_auths": [], "same_cookies": []}
+    port_b = [0]
+
+    def serve_bytes(h, data, etag):
+        size = len(data)
+        rh = h.headers.get("Range") or ""
+        probe = rh.strip() == "bytes=0-0"
+        start, end = 0, size - 1
+        is_range = False
+        if rh.startswith("bytes=") and not probe:
+            a, b = rh[6:].split("-", 1)
+            start = int(a) if a else 0
+            end = int(b) if b else size - 1
+            is_range = True
+        elif probe:
+            start, end, is_range = 0, 0, True
+        end = min(end, size - 1)
+        body = data[start:end + 1]
+        h.send_response(206 if is_range else 200)
+        if is_range:
+            h.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        h.send_header("Content-Length", str(len(body)))
+        h.send_header("Accept-Ranges", "bytes")
+        h.send_header("ETag", etag)
+        h.end_headers()
+        try:
+            h.wfile.write(body)
+            h.wfile.flush()
+        except OSError:
+            pass
+
+    class HA(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/cross":
+                st["cross_hits"] += 1
+                self.send_response(302)
+                self.send_header("Location", "http://localhost:%d/dest.bin" % port_b[0])
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if path == "/same_go":
+                st["same_hits"] += 1
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:%d/same_final.bin" % self.server.server_address[1])
+                self.send_header("Set-Cookie", "hop=abc; Path=/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if path == "/same_final.bin":
+                c = self.headers.get("Cookie")
+                if self.headers.get("Range") and (self.headers.get("Range") or "").strip() != "bytes=0-0":
+                    st["same_cookies"].append(c or "")
+                serve_bytes(self, data_a, '"same-final"')
+                return
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    class HB(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            if self.path.startswith("/dest.bin"):
+                st["b_hits"] += 1
+                st["b_cookies"].append(self.headers.get("Cookie") or "")
+                st["b_auths"].append(self.headers.get("Authorization") or "")
+                serve_bytes(self, data_b, '"dest-b"')
+                return
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    srv_a = QuietServer(("127.0.0.1", 0), HA)
+    srv_b = QuietServer(("127.0.0.1", 0), HB)
+    threading.Thread(target=srv_a.serve_forever, daemon=True).start()
+    threading.Thread(target=srv_b.serve_forever, daemon=True).start()
+    port_a = srv_a.server_address[1]
+    port_b[0] = srv_b.server_address[1]
+    try:
+        out_cross = os.path.join(OUT, "redir_cross_cli.bin")
+        r = run(["http://127.0.0.1:%d/cross" % port_a, "-o", out_cross, "-t", "4", "-c", "512", "-f",
+                 "--cookie", "session=CROSS_SECRET", "--header", "Authorization: Bearer SECRET_TOKEN_188"], timeout=60)
+        leaked_c = any("CROSS_SECRET" in c for c in st["b_cookies"])
+        leaked_a = any("SECRET_TOKEN_188" in a for a in st["b_auths"])
+        check(r.returncode == 0 and sha256_file(out_cross) == hashlib.sha256(data_b).hexdigest(),
+              "cross-host 302 download failed: %s" % (r.stdout + r.stderr)[-300:])
+        check(not leaked_c and not leaked_a and st["b_hits"] > 0,
+              "cross-host 302 leaked credentials to target: cookie=%s auth=%s" % (st["b_cookies"][:2], st["b_auths"][:2]))
+        check(st["cross_hits"] <= 3 and st["b_hits"] > st["cross_hits"],
+              "parts re-hit origin redirect instead of using FinalUrl: cross_hits=%d b_hits=%d" % (st["cross_hits"], st["b_hits"]))
+
+        out_same = os.path.join(OUT, "redir_same_cli.bin")
+        r2 = run(["http://127.0.0.1:%d/same_go" % port_a, "-o", out_same, "-t", "4", "-c", "512", "-f",
+                  "--cookie", "user=KEEP_ME"], timeout=60)
+        check(r2.returncode == 0 and sha256_file(out_same) == hashlib.sha256(data_a).hexdigest(),
+              "same-host 302 download failed: %s" % (r2.stdout + r2.stderr)[-300:])
+        check(any("hop=abc" in c and "user=KEEP_ME" in c for c in st["same_cookies"]),
+              "same-host final requests missing Set-Cookie cookie or manual cookie: %s" % st["same_cookies"][:3])
+        check(st["same_hits"] <= 3 and len(st["same_cookies"]) >= 3,
+              "same-host parts re-hit redirect URL: same_hits=%d final_reqs=%d" % (st["same_hits"], len(st["same_cookies"])))
+    finally:
+        srv_a.shutdown(); srv_b.shutdown()
+        srv_a.server_close(); srv_b.server_close()
+
+
+def test_no_range_retries_cli():
+    """Servers without Range support must honour --retries on single-stream downloads."""
+    size = 2 * 1024 * 1024
+    src = random.Random(703).randbytes(size)
+    src_sha = hashlib.sha256(src).hexdigest()
+    st = {"gets": 0, "always_cut": False}
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            # Ignore Range entirely: always respond 200 full body (non-probe requests have no Range header? ProbeAsync sends Range: bytes=0-0).
+            rh = (self.headers.get("Range") or "").strip()
+            is_probe = rh == "bytes=0-0"
+            if not is_probe:
+                st["gets"] += 1
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            cut = (not is_probe) and (st["always_cut"] or st["gets"] == 1 and not is_probe and st.get("cut_once_done") is None)
+            try:
+                if cut:
+                    st["cut_once_done"] = True
+                    self.wfile.write(src[:128 * 1024])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_WR)
+                else:
+                    self.wfile.write(src)
+                    self.wfile.flush()
+            except OSError:
+                pass
+
+    srv = QuietServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/norange_flaky.bin" % srv.server_address[1]
+    try:
+        out1 = os.path.join(OUT, "nr_retry_ok.bin")
+        r = run([url, "-o", out1, "-t", "1", "--retries", "2", "-f"], timeout=60)
+        check(r.returncode == 0 and os.path.isfile(out1) and sha256_file(out1) == src_sha,
+              "non-Range download did not recover from cut stream with --retries 2: rc=%d gets=%d %s" % (r.returncode, st["gets"], (r.stdout + r.stderr)[-300:]))
+        check(("SHA-256: " + src_sha) in r.stdout and st["gets"] == 2,
+              "non-Range retry count or printed SHA-256 wrong: gets=%d stdout_tail=%s" % (st["gets"], r.stdout[-200:]))
+
+        st["always_cut"] = True
+        st["gets"] = 0
+        r0 = run([url, "-o", os.path.join(OUT, "nr_retry_0.bin"), "-t", "1", "--retries", "0", "-f"], timeout=60)
+        hits0 = st["gets"]
+        st["gets"] = 0
+        r2 = run([url, "-o", os.path.join(OUT, "nr_retry_2.bin"), "-t", "1", "--retries", "2", "-f"], timeout=60)
+        hits2 = st["gets"]
+        check(r0.returncode != 0 and hits0 == 1 and r2.returncode != 0 and hits2 == 3,
+              "non-Range --retries 0/2 attempt counts wrong: hits0=%d (exp 1), hits2=%d (exp 3)" % (hits0, hits2))
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
 def test_zip_fallback_only_input():
     """When tar is unavailable (LENSING_NO_TAR=1), archive must zip only the input file, not the whole folder."""
     name = "zip_single_in.bin"
@@ -3022,6 +3192,8 @@ TESTS = [
     ("retry budget exact (--retries 0/2)", test_retry_budget_exact),
     ("zip archive fallback packs only input", test_zip_fallback_only_input),
     ("extension chunk auto default + migration", test_ext_chunk_auto_and_migration),
+    ("302 cookie scope + FinalUrl direct parts", test_redirect_cookie_scope_and_final_url),
+    ("no-Range single-stream retries (--retries)", test_no_range_retries_cli),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),

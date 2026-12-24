@@ -268,11 +268,11 @@ public sealed partial class DownloadEngine
         return null;
     }
 
-    private static HttpClient CreateClient(DownloadOptions o, int maxConn, bool includeAuth = true)
+    private static HttpClient CreateClient(DownloadOptions o, int maxConn, bool includeAuth = true, bool manualRedirect = false)
     {
         var handler = new SocketsHttpHandler
         {
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = !manualRedirect,
             MaxAutomaticRedirections = 12,
             AutomaticDecompression = DecompressionMethods.None,
             ConnectTimeout = TimeSpan.FromSeconds(20),
@@ -282,8 +282,22 @@ public sealed partial class DownloadEngine
         };
         if (includeAuth && !string.IsNullOrEmpty(o.AuthUser))
         {
-            handler.Credentials = new NetworkCredential(o.AuthUser, o.AuthPass ?? "");
-            handler.PreAuthenticate = true;
+            var cred = new NetworkCredential(o.AuthUser, o.AuthPass ?? "");
+            if (manualRedirect && Uri.TryCreate(o.Url, UriKind.Absolute, out var originUri))
+            {
+                // 手动跳转模式下用 CredentialCache 把凭据绑定到原始源站 URI：
+                // 保留 401 Basic/Digest/NTLM 质询能力，同时绝不把凭据发给跨域跳转目标。
+                var cc = new CredentialCache();
+                foreach (string scheme in new[] { "Basic", "Digest", "NTLM", "Negotiate" })
+                    cc.Add(originUri, scheme, cred);
+                handler.Credentials = cc;
+                handler.PreAuthenticate = false;
+            }
+            else
+            {
+                handler.Credentials = cred;
+                handler.PreAuthenticate = true;
+            }
         }
 
         string proxy = (o.Proxy ?? "").Trim();
@@ -327,6 +341,81 @@ public sealed partial class DownloadEngine
         client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "*/*");
         client.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Encoding", "identity");
         return client;
+    }
+
+    private static bool SameHostAsOrigin(Uri target, string originUrl) =>
+        target != null && Uri.TryCreate(originUrl, UriKind.Absolute, out var origin) &&
+        string.Equals(target.Host, origin.Host, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 手动安全跟随 301/302/303/307/308（最多 10 跳、只许 http/https 协议）：
+    /// - 手动 Cookie / Authorization（含自定义头与 URL userinfo）只发往与原始 URL 同主机的地址，跨域自动剥离；
+    /// - 各跳 Set-Cookie 由共享 CookieContainer 按 RFC 域/路径规则收集与携带（跨域也不会带出原域 Cookie）；
+    /// - 保留初始请求里的 Range 与 If-Range 头（分片直连最终 URL 与分段续传都需要）。
+    /// </summary>
+    private static async Task<HttpResponseMessage> SendWithRedirectsAsync(HttpClient client,
+        HttpRequestMessage initialReq, DownloadOptions o, CookieContainer? jar, bool credentials, CancellationToken ct)
+    {
+        jar ??= new CookieContainer();
+        Uri currentUri = initialReq.RequestUri ?? new Uri(o.Url);
+        for (int hop = 0; hop < 10; hop++)
+        {
+            var hopReq = new HttpRequestMessage(HttpMethod.Get, currentUri);
+            bool sendCreds = credentials && SameHostAsOrigin(currentUri, o.Url);
+            ApplyHeaders(hopReq, o, sendCreds);
+            if (initialReq.Headers.Range != null)
+                hopReq.Headers.TryAddWithoutValidation("Range", initialReq.Headers.Range.ToString());
+            if (initialReq.Headers.TryGetValues("If-Range", out var irValues))
+                hopReq.Headers.TryAddWithoutValidation("If-Range", irValues);
+
+            string jarCookie = jar.GetCookieHeader(currentUri) ?? "";
+            if (jarCookie.Length > 0)
+            {
+                string existingCookie = "";
+                if (hopReq.Headers.TryGetValues("Cookie", out var exValues))
+                    existingCookie = string.Join("; ", exValues).Trim();
+                string merged = existingCookie.Length > 0 ? existingCookie + "; " + jarCookie : jarCookie;
+                hopReq.Headers.Remove("Cookie");
+                hopReq.Headers.TryAddWithoutValidation("Cookie", merged);
+            }
+
+            HttpResponseMessage resp;
+            try
+            {
+                resp = await client.SendAsync(hopReq, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            catch
+            {
+                hopReq.Dispose();
+                throw;
+            }
+
+            if (resp.Headers.TryGetValues("Set-Cookie", out var setCookies))
+            {
+                foreach (string sc in setCookies)
+                {
+                    try { jar.SetCookies(currentUri, sc); }
+                    catch (CookieException) { }
+                }
+            }
+
+            int code = (int)resp.StatusCode;
+            bool isRedirect = code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
+            if (!isRedirect)
+                return resp; // 交给调用方处理状态码/范围/ETag；调用方负责 Dispose
+
+            var loc = resp.Headers.Location;
+            if (loc == null)
+                return resp;
+            Uri nextUri = loc.IsAbsoluteUri ? loc : new Uri(currentUri, loc);
+            resp.Dispose();
+            hopReq.Dispose();
+            if (!string.Equals(nextUri.Scheme, "http", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(nextUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+                throw new HttpRequestException("已拒绝跳转到非 HTTP/HTTPS 协议地址");
+            currentUri = nextUri;
+        }
+        throw new HttpRequestException("重定向次数超过上限（10 次）");
     }
 
     /// <param name="credentials">false 用于镜像站等第三方地址：不带 Cookie / Authorization / 主链接 URL 里的账号密码。</param>
@@ -399,7 +488,7 @@ public sealed partial class DownloadEngine
 
     public async Task<ProbeInfo> ProbeAsync(string url, string proxy, IEnumerable<string> headers,
         string cookie, string referer, CancellationToken ct, string defaultUserAgent = "",
-        string authUser = "", string authPass = "", bool credentials = true)
+        string authUser = "", string authPass = "", bool credentials = true, CookieContainer? jar = null)
     {
         if (!IsHttp(url))
             return new ProbeInfo(false, 0, 0, false, url, "", "", "", "只支持 http/https 链接");
@@ -413,7 +502,7 @@ public sealed partial class DownloadEngine
                 ? DownloadOptions.DefaultUserAgent : defaultUserAgent
         };
 
-        using var client = CreateClient(o, 4);
+        using var client = CreateClient(o, 4, manualRedirect: true);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
 
@@ -422,7 +511,7 @@ public sealed partial class DownloadEngine
             using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
             ApplyHeaders(req, o, credentials);
             req.Headers.Range = new RangeHeaderValue(0, 0);
-            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            using var resp = await SendWithRedirectsAsync(client, req, o, jar, credentials, timeout.Token);
 
             int code = (int)resp.StatusCode;
             if (!resp.IsSuccessStatusCode && resp.StatusCode != HttpStatusCode.RequestedRangeNotSatisfiable)
@@ -507,18 +596,19 @@ public sealed partial class DownloadEngine
             if (IsDashUrl(o.Url))
                 return await FinalizeMediaAsync(o, await DownloadDashAsync(o, dir, progress, ct, sw), ct);
 
+            var cookieJar = new CookieContainer();
             ProbeInfo probe;
             using (var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 probeCts.CancelAfter(TimeSpan.FromSeconds(25));
                 probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer,
-                    probeCts.Token, o.UserAgent, o.AuthUser, o.AuthPass);
+                    probeCts.Token, o.UserAgent, o.AuthUser, o.AuthPass, jar: cookieJar);
                 // 服务器短暂 503/429（例如刚断开上一轮并发连接）时稍等再探测，避免直接失败。
                 for (int i = 0; i < 4 && !probe.Ok && (probe.Status == 0 || probe.Status == 429 || probe.Status >= 500); i++)
                 {
                     await Task.Delay(500 * (i + 1), ct);
                     probe = await ProbeAsync(o.Url, o.Proxy, o.Headers, o.Cookie, o.Referer,
-                        probeCts.Token, o.UserAgent, o.AuthUser, o.AuthPass);
+                        probeCts.Token, o.UserAgent, o.AuthUser, o.AuthPass, jar: cookieJar);
                 }
             }
             if (!probe.Ok)
@@ -533,11 +623,11 @@ public sealed partial class DownloadEngine
             string output = ChooseOutput(o, dir, probe.FileName, probe.ContentType, probe.FinalUrl);
             try
             {
-                using var client = CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 4);
+                using var client = CreateClient(o, Math.Clamp(o.Threads, DownloadLimits.MinThreads, DownloadLimits.MaxThreads) + 4, manualRedirect: true);
                 if (probe.Range && probe.Size > 0)
-                    return await FinalizeMediaAsync(o, await DownloadRangeAsync(o, client, probe, output, progress, ct, sw), ct);
-                Note(o, "ranges not supported or size unknown; Fallback: using one connection (no resume)");
-                return await FinalizeMediaAsync(o, await DownloadWholeAsync(o, client, probe, output, progress, ct, sw), ct);
+                    return await FinalizeMediaAsync(o, await DownloadRangeAsync(o, client, probe, output, progress, ct, sw, cookieJar), ct);
+                Note(o, "ranges not supported or size unknown; Fallback: using one connection (retries " + Math.Max(0, o.Retries) + "x, no byte-level resume)");
+                return await FinalizeMediaAsync(o, await DownloadWholeAsync(o, client, probe, output, progress, ct, sw, cookieJar), ct);
             }
             finally
             {
@@ -1020,7 +1110,7 @@ public sealed partial class DownloadEngine
     }
 
     private static async Task<string?> FetchRangeHashAsync(HttpClient client, DownloadOptions o,
-        string url, long from, long to, CancellationToken ct, bool credentials = true)
+        string url, long from, long to, CancellationToken ct, bool credentials = true, CookieContainer? jar = null)
     {
         try
         {
@@ -1029,7 +1119,7 @@ public sealed partial class DownloadEngine
             using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
             ApplyHeaders(req, o, credentials);
             req.Headers.Range = new RangeHeaderValue(from, to);
-            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            using var resp = await SendWithRedirectsAsync(client, req, o, jar, credentials, timeout.Token);
             if (resp.StatusCode != HttpStatusCode.PartialContent) return null;
             long expect = to - from + 1;
             using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token);
@@ -1066,7 +1156,7 @@ public sealed partial class DownloadEngine
     /// 与主站当前字节逐一做 SHA-256 比对。全部一致且本地确有已下字节才复用；任何取样失败都视为不可复用。
     /// </summary>
     private static async Task<bool> VerifyPartialBySamplingAsync(HttpClient client, DownloadOptions o,
-        DlState state, string stateDir, CancellationToken ct)
+        DlState state, string stateDir, CancellationToken ct, string? sampleUrl = null, CookieContainer? jar = null)
     {
         var candidates = new List<(PartState Part, long Length)>();
         long totalLocal = 0;
@@ -1096,8 +1186,8 @@ public sealed partial class DownloadEngine
             long remoteFrom = part.Start + localOffset;
             long remoteTo = remoteFrom + sampleLen - 1;
 
-            string? remoteHash = await FetchRangeHashAsync(client, o, o.Url, remoteFrom, remoteTo,
-                budget.Token, credentials: true);
+            string? remoteHash = await FetchRangeHashAsync(client, o, sampleUrl ?? o.Url, remoteFrom, remoteTo,
+                budget.Token, credentials: true, jar: jar);
             if (remoteHash == null) return false;
 
             string localHash;
@@ -1215,7 +1305,7 @@ public sealed partial class DownloadEngine
 
     private async Task<DownloadResult> DownloadRangeAsync(DownloadOptions o, HttpClient client,
         ProbeInfo probe, string output, IProgress<DownloadProgress>? progress,
-        CancellationToken ct, Stopwatch sw)
+        CancellationToken ct, Stopwatch sw, CookieContainer? cookieJar = null)
     {
         string stateDir = output + ".lensing";
         DlState? state = LoadState(stateDir);
@@ -1255,12 +1345,14 @@ public sealed partial class DownloadEngine
             };
         }
 
+        string partBaseUrl = (!string.IsNullOrWhiteSpace(probe.FinalUrl) && IsHttp(probe.FinalUrl)) ? probe.FinalUrl : o.Url;
+
         // 无匹配的强 ETag / Last-Modified（例如只有弱 ETag、或完全无校验头）时不直接清空已下分片：
         // 先抽样与服务器当前字节比对，一致才续用，不一致再清空重下。-f 强制重下不走抽样复用。
         if (!compatible && !o.Force && state != null && state.Mode == "range" &&
             state.Total == probe.Size && state.Parts.Count > 0)
         {
-            if (await VerifyPartialBySamplingAsync(client, o, state, stateDir, ct))
+            if (await VerifyPartialBySamplingAsync(client, o, state, stateDir, ct, partBaseUrl, cookieJar))
             {
                 compatible = true;
                 state.Url = o.Url;
@@ -1397,7 +1489,7 @@ public sealed partial class DownloadEngine
         var activeParts = new HashSet<PartState>(); // 仅由 workLock 保护：当前正被某个 worker 下载的分片
         var workers = new List<Task>();
         var listLock = new object();
-        var stats = new SourceStats(o.Url, o.Mirrors);
+        var stats = new SourceStats(partBaseUrl, o.Mirrors);
         int started = 0;
         int splits = 0;
         int steals = 0;
@@ -1580,7 +1672,7 @@ public sealed partial class DownloadEngine
                         try
                         {
                             await DownloadPartAsync(client, mirrorClient, o, probe, stateDir, part,
-                                workCts.Token, counter, limiter, pump, p, stats, slowWatchdog);
+                                workCts.Token, counter, limiter, pump, p, stats, slowWatchdog, cookieJar);
                         }
                         finally
                         {
@@ -1774,7 +1866,7 @@ public sealed partial class DownloadEngine
     private static async Task DownloadPartAsync(HttpClient client, HttpClient? mirrorClient,
         DownloadOptions o, ProbeInfo probe, string stateDir, PartState part, CancellationToken ct,
         Counter counter, RateLimiter limiter, ProgressPump pump, int partIndex, SourceStats stats,
-        SlowConnWatchdog? slowWatchdog = null)
+        SlowConnWatchdog? slowWatchdog = null, CookieContainer? cookieJar = null)
     {
         string path = Path.Combine(stateDir, part.File);
         int failedAttempts = 0;
@@ -1802,7 +1894,11 @@ public sealed partial class DownloadEngine
 
             int src = (partIndex + rotation) % stats.Count;
             string currentUrl = stats.Url(src);
-            bool primarySource = currentUrl == o.Url;
+            bool primarySource = src == 0;
+            // 分片默认直连探测到的最终 URL（probe.FinalUrl，省掉每片重走 302）；
+            // 若与 o.Url 不同且本轮重试过仍未下成，主源重试回退 o.Url 再试一次。
+            if (primarySource && failedAttempts > 0 && !string.Equals(currentUrl, o.Url, StringComparison.OrdinalIgnoreCase))
+                currentUrl = o.Url;
             stats.Request(src);
 
             using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1836,7 +1932,7 @@ public sealed partial class DownloadEngine
                 using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(attemptCts.Token);
                 HttpClient http = primarySource ? client : (mirrorClient ?? client);
                 using var resp = await StallAsync(watchdog, attemptCts.Token,
-                    t => http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
+                    t => SendWithRedirectsAsync(http, req, o, primarySource ? cookieJar : null, primarySource, t), "连接超时");
                 if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
                 {
                     if (have >= part.Length) return;
@@ -2021,73 +2117,120 @@ public sealed partial class DownloadEngine
 
     private async Task<DownloadResult> DownloadWholeAsync(DownloadOptions o, HttpClient client,
         ProbeInfo probe, string output, IProgress<DownloadProgress>? progress,
-        CancellationToken ct, Stopwatch sw)
+        CancellationToken ct, Stopwatch sw, CookieContainer? cookieJar = null)
     {
         string stateDir = output + ".lensing";
-        if (Directory.Exists(stateDir))
-            Directory.Delete(stateDir, true);
-        Directory.CreateDirectory(stateDir);
         string part = Path.Combine(stateDir, "whole.bin");
-        var counter = new Counter(0);
+        Counter counter = new Counter(0);
+        long total = probe.Size;
         var limiter = new RateLimiter(o.LimitBytesPerSec);
+        using var pump = new ProgressPump(progress, () => counter.Value, () => total, null);
 
-        try
+        // 不支持 Range 的服务器在协议上无法按字节断点续传；但单次任务内必须按 --retries 做有界断流/超时/5xx/429 重试。
+        int failedAttempts = 0;
+        int maxRetries = Math.Max(0, o.Retries);
+
+        while (true)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(o.Url));
-            ApplyHeaders(req, o);
-            using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            using var resp = await StallAsync(watchdog, ct,
-                t => client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, t), "连接超时");
-            int status = (int)resp.StatusCode;
-            if (status >= 400 && status < 500)
-                throw new FatalHttpException("HTTP " + status + " " + resp.ReasonPhrase);
-            resp.EnsureSuccessStatusCode();
-
-            long total = resp.Content.Headers.ContentLength ?? probe.Size;
-            using var pump = new ProgressPump(progress, () => counter.Value, () => total, null);
-            progress?.Report(new DownloadProgress { Done = 0, Total = total, OutputPath = output });
-            using (var fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.Read,
-                       128 * 1024, FileOptions.Asynchronous))
-            using (var stream = await StallAsync(watchdog, ct,
-                       t => resp.Content.ReadAsStreamAsync(t), "连接超时"))
+            ct.ThrowIfCancellationRequested();
+            if (Directory.Exists(stateDir)) Directory.Delete(stateDir, true);
+            Directory.CreateDirectory(stateDir);
+            counter = new Counter(0);
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            try
             {
-                var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
-                try
+                using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(o.Url));
+                ApplyHeaders(req, o);
+                using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(attemptCts.Token);
+                using var resp = await StallAsync(watchdog, attemptCts.Token,
+                    t => SendWithRedirectsAsync(client, req, o, cookieJar, true, t), "连接超时");
+                int status = (int)resp.StatusCode;
+                if (status == 429 || status == 503)
+                    throw new RetryAfterException("HTTP " + status + " " + resp.ReasonPhrase, ParseRetryAfter(resp));
+                if (status >= 400 && status < 500 && status != 408)
+                    throw new FatalHttpException("HTTP " + status + " " + resp.ReasonPhrase);
+                resp.EnsureSuccessStatusCode();
+
+                total = resp.Content.Headers.ContentLength ?? probe.Size;
+                progress?.Report(new DownloadProgress { Done = 0, Total = total, OutputPath = output });
+                string sha;
+                using (var fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.Read,
+                           128 * 1024, FileOptions.Asynchronous))
+                using (var stream = await StallAsync(watchdog, attemptCts.Token,
+                           t => resp.Content.ReadAsStreamAsync(t), "连接超时"))
+                using (var sha256 = SHA256.Create())
                 {
-                    while (true)
+                    var buffer = ArrayPool<byte>.Shared.Rent(128 * 1024);
+                    try
                     {
-                        int n = await StallAsync(watchdog, ct, t => stream.ReadAsync(
-                            buffer.AsMemory(0, limiter.ReadSize(buffer.Length)), t), "读取超时");
-                        if (n <= 0) break;
-                        await limiter.WaitAsync(n, ct);
-                        await fs.WriteAsync(buffer.AsMemory(0, n), ct);
-                        counter.Add(n);
+                        while (true)
+                        {
+                            int n = await StallAsync(watchdog, attemptCts.Token, t => stream.ReadAsync(
+                                buffer.AsMemory(0, limiter.ReadSize(buffer.Length)), t), "读取超时");
+                            if (n <= 0) break;
+                            await limiter.WaitAsync(n, attemptCts.Token);
+                            try { await fs.WriteAsync(buffer.AsMemory(0, n), ct); }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception wex)
+                            {
+                                throw new DiskWriteException("写入文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
+                            }
+                            // 边下边算哈希，省掉下完后把整文件再读一遍的 HashFile。
+                            sha256.TransformBlock(buffer, 0, n, null, 0);
+                            counter.Add(n);
+                        }
                     }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(buffer);
+                    }
+                    try { await fs.FlushAsync(ct); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception wex)
+                    {
+                        throw new DiskWriteException("写入文件失败（请检查磁盘空间与权限）：" + wex.Message, wex);
+                    }
+                    sha256.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                    sha = sha256.Hash != null ? Convert.ToHexString(sha256.Hash).ToLowerInvariant() : "";
                 }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(buffer);
-                }
-                await fs.FlushAsync(ct);
-            }
 
-            string sha = HashFile(part, ct);
-            File.Move(part, output, true);
-            long size = new FileInfo(output).Length;
-            try { Directory.Delete(stateDir, true); } catch { }
-            return new DownloadResult
+                long writtenLen = new FileInfo(part).Length;
+                if (total > 0 && writtenLen != total)
+                    throw new IOException("连接提前结束（收到 " + writtenLen + "/" + total + " 字节）");
+
+                File.Move(part, output, true);
+                long size = new FileInfo(output).Length;
+                try { Directory.Delete(stateDir, true); } catch { }
+                return new DownloadResult
+                {
+                    Ok = true, ExitCode = 0, OutputPath = output, Size = size, Sha256 = sha,
+                    Seconds = sw.Elapsed.TotalSeconds
+                };
+            }
+            catch (OperationCanceledException)
             {
-                Ok = true, ExitCode = 0, OutputPath = output, Size = size, Sha256 = sha,
-                Seconds = sw.Elapsed.TotalSeconds
-            };
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            throw new IOException(ex.Message, ex);
+                throw;
+            }
+            catch (DiskWriteException ex)
+            {
+                throw new IOException(ex.Message, ex);
+            }
+            catch (FatalHttpException ex)
+            {
+                throw new IOException(ex.Message, ex);
+            }
+            catch (Exception ex)
+            {
+                // 非 Range 重试每次从 0 重下 whole.bin，半截文件字节不算有效进展，每次都消耗一次重试额度。
+                failedAttempts++;
+                if (failedAttempts > maxRetries)
+                    throw new IOException(DescribeRequestError(ex), ex);
+                TimeSpan? retryAfter = (ex as RetryAfterException)?.RetryAfter;
+                int delayMs;
+                if (retryAfter.HasValue) delayMs = (int)Math.Clamp(retryAfter.Value.TotalMilliseconds, 50, 120_000);
+                else delayMs = Math.Min(8000, 400 * Math.Max(1, failedAttempts));
+                await Task.Delay(delayMs, ct);
+            }
         }
     }
 

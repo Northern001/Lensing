@@ -439,6 +439,89 @@ try
         }
     }
 
+    // ---- 302 手动跳转凭据边界 / FinalUrl 直连与非 Range 单流重试 ----
+    {
+        const int destPort = 18997;
+        var destServer = new TestServer(destPort, "127.0.0.1");
+        string? oldTarget = server.RedirectTarget;
+        try
+        {
+            server.RedirectTarget = destServer.Url + "/dest_redir.bin";
+            server.OriginRedirectHits = 0;
+            destServer.DestCookies.Clear();
+            destServer.DestAuths.Clear();
+            destServer.DestFileHits = 0;
+
+            var o = Options("/redir_cross");
+            o.Threads = 4; o.ChunkKiB = 512; o.Retries = 2;
+            o.Cookie = "session=SECRET_COOKIE_188";
+            o.AuthUser = "bob"; o.AuthPass = "pw188";
+            o.Headers.Add("Authorization: Bearer SECRET_TOKEN_188");
+            using var cts = new CancellationTokenSource(30000);
+            var r = await engine.DownloadAsync(o, null, cts.Token);
+            string bobBasic = Convert.ToBase64String(Encoding.UTF8.GetBytes("bob:pw188"));
+
+            Check("302 cross-host download succeeds with exact hash",
+                r.Ok && r.Sha256 == Sha(server.FileA), $"ok={r.Ok} err={r.Error} destHits={destServer.DestFileHits}");
+            bool leakedCookie = destServer.DestCookies.Any(c => c != null && c.Contains("SECRET_COOKIE_188"));
+            bool leakedAuth = destServer.DestAuths.Any(a => a != null &&
+                (a.Contains(bobBasic) || a.Contains("SECRET_TOKEN_188")));
+            Check("302 cross-host never leaks manual Cookie or Authorization to target host",
+                destServer.DestFileHits > 0 && !leakedCookie && !leakedAuth,
+                $"destHits={destServer.DestFileHits} leakedCookie={leakedCookie} leakedAuth={leakedAuth}");
+            Check("parts download directly from final URL without re-hitting origin 302 per part",
+                r.Ok && server.OriginRedirectHits <= 3 && destServer.DestFileHits >= 5 &&
+                destServer.DestFileHits > server.OriginRedirectHits,
+                $"origin302Hits={server.OriginRedirectHits} destHits={destServer.DestFileHits}");
+        }
+        finally
+        {
+            server.RedirectTarget = oldTarget;
+        }
+    }
+    {
+        server.WholeCutEvery = false;
+        server.WholeGetHits = 0;
+        var o = Options("/flaky_whole.bin");
+        o.Threads = 1; o.Retries = 2;
+        using var cts = new CancellationTokenSource(30000);
+        var r = await engine.DownloadAsync(o, null, cts.Token);
+        bool hashOk = r.Ok && r.Sha256 == Sha(server.FileA) &&
+                      File.Exists(r.OutputPath) && new FileInfo(r.OutputPath).Length == server.FileA.Length;
+        Check("non-Range whole stream retries after cut and succeeds with exact hash",
+            hashOk, $"ok={r.Ok} err={r.Error} hits={server.WholeGetHits} sha={r.Sha256}");
+        Check("non-Range retry count matches actual attempts (1 cut + 1 retry = 2 GETs)",
+            server.WholeGetHits == 2, $"hits={server.WholeGetHits}");
+    }
+    {
+        server.WholeCutEvery = true;
+        server.WholeGetHits = 0;
+        try
+        {
+            var o = Options("/flaky_whole.bin");
+            o.Threads = 1; o.Retries = 2;
+            using var cts = new CancellationTokenSource(30000);
+            var r = await engine.DownloadAsync(o, null, cts.Token);
+            Check("non-Range persistent failure stops after retries+1 attempts (3 GETs for --retries 2)",
+                !r.Ok && !r.Cancelled && server.WholeGetHits == 3, $"ok={r.Ok} hits={server.WholeGetHits} err={r.Error}");
+        }
+        finally
+        {
+            server.WholeCutEvery = false;
+        }
+    }
+    {
+        server.WholeGetHits = 0;
+        var o = Options("/whole_429.bin");
+        o.Threads = 1; o.Retries = 2;
+        var clock = Stopwatch.StartNew();
+        var r = await engine.DownloadAsync(o, null, default);
+        clock.Stop();
+        Check("non-Range 429 honours Retry-After and retries to success",
+            r.Ok && r.Sha256 == Sha(server.FileA) && clock.Elapsed.TotalSeconds >= 0.85 && server.WholeGetHits == 2,
+            $"ok={r.Ok} elapsed={clock.Elapsed.TotalSeconds:0.00}s hits={server.WholeGetHits} err={r.Error}");
+    }
+
     Resolver.ResetHooks();
     {
         int cloudCalls = 0;
