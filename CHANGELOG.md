@@ -2,6 +2,32 @@
 
 本项目的所有重要变更都记录在这里。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循“0.x = demo/预览，1.0 = 稳定”的策略。
 
+## [1.8.12] - 2026-12-25
+
+**PDF 嗅探与下载包：扩展把网页里「看得到的 PDF」都能找出来并交给 Lensing 多连接下载——直接打开的标签页 PDF（含浏览器内置 PDF 阅读器）、iframe / `<embed>` / `<object>` 嵌入 PDF、XHR/fetch 加载的无后缀 PDF、以及页面里还没点击的 PDF 链接（`.pdf` 路径、`type="application/pdf"`、`download="…pdf"`、链接文字以 `.pdf` 结尾），全部自动带上浏览器 Cookie / Referer 与正确 `.pdf` 文件名。**
+
+### Added
+
+- **扩展 PDF 实时嗅探（`browser-extension/pdf_sniff.js`、`background.js`）**：
+  - 新增共享纯函数模块 `pdf_sniff.js`（UMD：扩展内挂 `globalThis.LensingPdfSniff`，Node 测试可 `require`），统一 PDF 判定、文件命名与链接候选规则；CRX 与商店 zip 的显式文件清单、`popup.html`、`background.js`（`importScripts` 带 `LensingPdfSniff` 存在性 guard）与 CI `node --check` 均已纳入。
+  - `webRequest` 嗅探类型 `SNIFF_TYPES` 由 `media / xmlhttprequest / other / object` 补上 **`main_frame` 与 `sub_frame`**：此前直接在标签页打开 PDF（包括 Edge/Chrome 内置 PDF 阅读器）或 iframe PDF 时根本收不到响应头。现在 `main_frame`（标签页 PDF）、`sub_frame`（iframe PDF）、`object`（`<embed>/<object>`）、`xmlhttprequest`（阅读器 XHR/fetch 分段）全覆盖。
+  - PDF 响应判定 `isPdfCapture(url, contentType, statusCode)`：只收 `http(s)` 且状态码在 `200–399` 的响应；`application/pdf` / `application/x-pdf`（兼容 `; charset=...` 参数）直接认；路径以 `.pdf` 结尾时仅在 Content-Type 为空或 `application/octet-stream`（或 `binary/octet-stream`）时认，**`.pdf` 路径返回 `text/html` 的登录页绝不误当 PDF**。反向地，query 里出现 `a.pdf` 的统计/埋点地址若无 PDF Content-Type 一律不收；即使伪造 `application/pdf` 头，响应总大小 `< 512 B`（`Content-Length` 或 `Content-Range` 总大小）的微型桩响应也过滤。PDF 在列表中的 `kind` 为独立的 `"pdf"`（不再落入默认 `"video"`），显示 `PDF` 徽标、大小与按 URL 真实文件名（如 `072298-01.pdf`）命名的下载项；无后缀 PDF（如 `/api/book/download?id=991`）用链接文字/标题生成合法单个 `.pdf` 文件名（去 Windows 非法字符、避免 `.pdf.pdf`、截断 120 字）。
+  - **PDF 阅读器翻页不再清空嗅探列表**：`tabs.onUpdated` 改为只在「去掉 `#` 后的基础文档 URL 真正变化」（或全新无 `#` 文档 URL 且基址未知）时清空该标签页列表并记录 `tabBaseUrls`；`#page=2`、`#t=120` 等页内 fragment 变化以及不带 `info.url` 的 `status` 更新保留已抓资源；真正导航到不同文档仍立即清空。`tabBaseUrls` 在标签关闭/替换时清理。
+
+- **页面可见 PDF 扫描与弹窗交互（`popup.js`、`popup.html`）**：
+  - 弹窗「页面媒体」更名「**页面媒体与 PDF**」，自动列出 + 「检测当前页」主世界扫描 `scanFn`（自包含，不引用外部闭包）新增抓取：性能资源里路径 `.pdf` 的已加载 PDF、`a[href]` 中符合 `isPdfLinkCandidate`（路径 `.pdf`、`type` 为 PDF、`download` 属性 `.pdf` 或链接文字以 `.pdf` 结尾）的 PDF 链接（连同链接文字作为命名 `title`，排除 query 诱饵）、`<embed src>` / `<iframe src>` / `<object data>` 中路径 `.pdf`（或 embed/object 的 `type` 为 PDF）的嵌入 PDF，相对地址以 `document.baseURI` 正确解析。扫描结果与 `webRequest` 抓包按 URL 合并（保留 `title`、`size`），排序中 PDF 独立归类不抢占视频配对。
+  - **内置 PDF 阅读器标签页兜底**：浏览器内置 PDF 查看器禁止扩展注入 `executeScript`。`mergedEntries()` 现在额外检查当前 `tabInfo.url` 本身是否 PDF（路径 `.pdf`），若是则自动作为 PDF 条目放入列表；`scanPage` 注入失败回退 ISOLATED 再失败时也不再只显示「无法检测此页面」，而是渲染已抓与当前标签 PDF 列表。
+  - **PDF 下载交接**：弹窗单条「交给 Lensing」与批量「下载勾选」对 PDF 条目显式设置 `output = pdfNameFor(entry)`（保留 `.pdf` 路径真实文件名，无后缀用标题/链接文字），沿用 `addHeaders`（Referer/User-Agent/Origin/Cookie）+ `submitDownload` 的 `chrome.cookies.getAll` 兜底 Cookie。「页面链接」区扫描额外读取链接 `type` 与 `download` 属性识别 PDF 并默认勾选，批量提交走后台 `sendDownload` 时通过 `options.output` 传中文 `.pdf` 文件名。后台 `sendDownload` 补上转发 `options.output`（清理非法字符与换行、截断 200 字）到 `/api/download` 的 `output` 参数；右键菜单对 PDF 候选链接也传对应 `output`。
+  - 悬浮「Lensing」按钮 `pickBestMedia`：**混合页面优先视频/音频而不再被大体积 PDF（如 20 MB PDF 压过 1 MB 视频）抢占**；在纯 PDF 页面（没有其它媒体时）仍能回退选中 PDF，并通过 `tg-panel` 带上 `output`（PDF 文件名）与 Cookie/Referer 提交。
+
+### Tests
+
+- 新增 Node 扩展沙箱测试 `tests/ext_pdf_sniff_test.cjs`（**35 项检查**），由 CLI 用例 `test_pdf_sniff_extension_and_crx` 调用并连带校验 CRX 包内 `pdf_sniff.js` 与仓库逐字节一致、`popup.html` 在 `popup.js` 前加载 `pdf_sniff.js`、商店 zip 清单含 `pdf_sniff.js`：
+  - 纯函数边界：`.pdf` 直链 / 无后缀 `application/pdf` / 大写 `.PDF`+octet-stream 判定，HTML 登录页、404、query 嵌 `.pdf`、非 http(s) 排除；文件名保留真实名 / 标题回退单后缀 / 非法字符清理；链接候选（路径/type/download/文字）与 query 排除；`sameBaseUrl` 忽略 `#`。
+  - 真实 `background.js` 在带 `webRequest` filter 分发、`storage.session`/`cookies`/`fetch` mock 的 `vm` 沙箱运行：`main_frame`/`sub_frame` 订阅、3 类真实 PDF 抓为 `kind='pdf'`（含 Content-Range 总大小解析与 Cookie）、三类诱饵排除、`#page=2` 翻页保留与换文档清空、`#t=120` 普通媒体保留、混合页 `pickBestMedia` 选视频 / 纯 PDF 页选 PDF、`sendDownload` 转发 `output` 与 Cookie/Referer。
+  - 真实 `popup.js` 在 vm 沙箱运行：按清华出版社图书页真实结构（`<a class="item" href="/upload/books/yz/072298-01.pdf">…样章下载…</a>`）与无后缀 `type=application/pdf` 链接、相对 `<embed>`、`performance` PDF 资源扫描全部命中且 query 埋点不误报；内置 PDF 阅读器禁注入时仍由标签 URL 兜底渲染 `072298-01.pdf`；弹窗批量下载 PDF 向 `/api/download` 提交 `output=.pdf` 与 Cookie；页面链接 PDF 批量下载向 worker 传中文 `output`。
+- 新增 CLI 端到端用例 `test_pdf_download_via_api_like_extension`（`tests/run_tests.py` **88 → 90**，全本地 `127.0.0.1` HTTP 服务器，CI 不依赖外部网站）：模拟扩展两条提交链路——① 弹窗 `header=Cookie:` / `header=Referer:` 直链 `.pdf` 多线程分片下载（校验每个非探测 Range 分片请求都收到 Cookie、文件名精确、SHA-256 一致、`.lensing` 清理）；② worker `cookie=` 参数 + 无后缀 `/dl?id=7` + 中文 `第七章-样章.pdf` 文件名；③ 服务器忽略 Range 恒回 200 时自动单流回退且哈希精确。1.8.11 基线实测：扩展用例 RED（Node 9 项失败），API PDF 下载 3 场景 PASS（作为回归护栏）。
+
 ## [1.8.11] - 2026-12-24
 
 **边界正确性与收尾加固包：Pair 暂停保留已下视频轨与真实容器后缀回退、代理 `NO_PROXY`/`ProxyOverride` 绕过列表、401/403 有界自动刷新与解析器代理常驻 worker、`--expect-sha256` 先验后处理与删坏文件、删除运行中任务清理竞态消除、合并空间预检与实时合并进度、自适应边际增益判定、FTP 凭据走 stdin 与实时速度。**

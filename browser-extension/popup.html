@@ -55,14 +55,14 @@
 
   <section>
     <div class="sec-head">
-      <h2>页面媒体</h2>
+      <h2>页面媒体与 PDF</h2>
       <span class="sec-actions">
         <button id="scan" class="ghost">检测当前页</button>
         <button id="clear" class="ghost">清空</button>
         <button id="mediasend" class="ghost" disabled>下载勾选 (0)</button>
       </span>
     </div>
-    <div id="media" class="tasks"><p class="muted">播放视频后会自动列出抓到的 m3u8 / mp4 / m4s</p></div>
+    <div id="media" class="tasks"><p class="muted">自动列出当前页抓到的 PDF / m3u8 / mpd / mp4 / m4s（含页面里的 PDF 链接）</p></div>
   </section>
 
   <section>
@@ -92,6 +92,7 @@
   </footer>
 
   <script src="chunk_setting.js"></script>
+  <script src="pdf_sniff.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

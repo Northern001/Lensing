@@ -29,7 +29,7 @@ DEFAULT_KEY = r"D:\Downloads\Qoderfile\Lensing-extension-key.pem"
 
 # Runtime files only (same list as build_extension_zip.py, plus the manifest key
 # is kept because the CRX is self-hosted and its ID comes from this key).
-FILES = ["manifest.json", "background.js", "chunk_setting.js", "floating.js", "popup.html", "popup.css", "popup.js"]
+FILES = ["manifest.json", "background.js", "chunk_setting.js", "pdf_sniff.js", "floating.js", "popup.html", "popup.css", "popup.js"]
 
 
 def der_len(n: int) -> bytes:

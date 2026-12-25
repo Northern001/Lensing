@@ -4,6 +4,10 @@
 if (typeof importScripts === "function" && !globalThis.LensingChunkSetting) {
   importScripts("chunk_setting.js");
 }
+if (typeof importScripts === "function" && !globalThis.LensingPdfSniff) {
+  importScripts("pdf_sniff.js");
+}
+const PdfSniff = globalThis.LensingPdfSniff || null;
 const { parseChunkKiB, resolveChunkSettings } = globalThis.LensingChunkSetting;
 
 const DEFAULTS = { port: 8765, threads: 8, chunkKiB: 0, takeover: false, token: "" };
@@ -184,6 +188,10 @@ async function sendDownload(url, options = {}) {
   params.push(["url", url]);
   params.push(["threads", String(options.threads ?? s.threads)]);
   params.push(["chunk", String(parseChunkKiB(options.chunkKiB ?? s.chunkKiB))]);
+  if (options.output) {
+    const out = String(options.output).replace(/[\\/:*?"<>|\r\n]+/g, "_").trim().slice(0, 200);
+    if (out) params.push(["output", out]);
+  }
   if (options.referer) params.push(["header", "Referer: " + options.referer]);
   if (options.audio) params.push(["audio", options.audio]);
   if (Array.isArray(options.headers)) {
@@ -325,7 +333,11 @@ chrome.contextMenus.onClicked.addListener(async (info) => {
   const url = info.linkUrl || info.srcUrl || info.pageUrl;
   if (!url || !/^https?:/i.test(url)) return;
   try {
-    await sendDownload(url, { referer: info.pageUrl });
+    const opts = { referer: info.pageUrl };
+    if (PdfSniff && PdfSniff.isPdfLinkCandidate(url, "", "", info.linkText || "")) {
+      opts.output = PdfSniff.pdfOutputName(url, info.linkText || "", "");
+    }
+    await sendDownload(url, opts);
   } catch (e) {
     notify("Lensing 未连接", `请先运行 lensing serve（${e.message}）`);
   }
@@ -418,8 +430,9 @@ const tabMedia = new Map();    // tabId -> Map(url -> entry)
 const pendingReq = new Map();  // requestId -> { tabId, headers... }
 const MAX_PER_TAB = 80;
 const MAX_PENDING = 400;
-const SNIFF_TYPES = ["media", "xmlhttprequest", "other", "object"];
+const SNIFF_TYPES = ["main_frame", "sub_frame", "media", "xmlhttprequest", "other", "object"];
 const MEDIA_STORE_KEY = "tabMedia";
+const tabBaseUrls = new Map(); // tabId -> main document URL without #fragment
 
 // MV3 service workers are suspended after ~30 s idle; keep the capture list in
 // storage.session (memory-backed, cleared when the browser exits) so opening
@@ -476,6 +489,7 @@ function urlPath(url) {
 function mediaKind(url, contentType) {
   const path = urlPath(url);
   const ct = String(contentType || "").toLowerCase();
+  if (PdfSniff ? PdfSniff.isPdfContentType(ct) || PdfSniff.isPdfUrl(url) : /\.pdf$/.test(path)) return "pdf";
   if (/\.m3u8$/.test(path) || ct.includes("mpegurl")) return "hls";
   if (/\.mpd$/.test(path) || ct.includes("dash+xml")) return "dash";
   if (ct.startsWith("audio/") || /\.(m4a|mp3|aac)$/.test(path)) return "audio";
@@ -484,9 +498,13 @@ function mediaKind(url, contentType) {
   return "video";
 }
 
-function isMediaResponse(url, contentType) {
+function isMediaResponse(url, contentType, statusCode = 200) {
   if (!/^https?:/i.test(url)) return false;
+  if (statusCode && (statusCode < 200 || statusCode >= 400)) return false;
+  if (PdfSniff && PdfSniff.isPdfCapture(url, contentType, statusCode)) return true;
   const path = urlPath(url);
+  // A .pdf path answering HTML (e.g. a login page) is a web page, never media.
+  if (/\.pdf$/.test(path)) return false;
   if (/\.ts$/.test(path)) return false;  // HLS segments: the playlist is enough
   // Match the URL *path*, never the query: Bilibili analytics requests embed media
   // URLs in their query string and answer with a 2-byte "ok".
@@ -536,14 +554,18 @@ chrome.webRequest.onHeadersReceived.addListener(
     pendingReq.delete(d.requestId);
     if (!(d.tabId >= 0)) return;
     const ct = headerValue(d.responseHeaders, "content-type").split(";")[0].trim();
-    if (!isMediaResponse(d.url, ct)) return;
+    if (!isMediaResponse(d.url, ct, d.statusCode)) return;
     const len = parseInt(headerValue(d.responseHeaders, "content-length"), 10);
     const cr = headerValue(d.responseHeaders, "content-range");
     const total = /\/(\d+)\s*$/.exec(cr);
     const size = total ? parseInt(total[1], 10) : Number.isFinite(len) ? len : 0;
+    const kind = mediaKind(d.url, ct);
+    // Analytics endpoints may embed "a.pdf" in their query and answer a tiny stub
+    // with a forged Content-Type; real PDF documents are larger than 512 bytes.
+    if (kind === "pdf" && size > 0 && size < 512) return;
     addCapture(d.tabId, {
       url: d.url,
-      kind: mediaKind(d.url, ct),
+      kind,
       contentType: ct,
       size,
       referer: meta?.referer || "",
@@ -566,15 +588,27 @@ chrome.webRequest.onErrorOccurred.addListener((d) => pendingReq.delete(d.request
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabMedia.delete(tabId);
+  tabBaseUrls.delete(tabId);
   saveMediaStore();
 });
 chrome.tabs.onReplaced.addListener((added, removed) => {
   tabMedia.delete(removed);
   tabMedia.delete(added);
+  tabBaseUrls.delete(removed);
+  tabBaseUrls.delete(added);
   saveMediaStore();
 });
+// Same-document fragment updates (PDF viewer #page=2, deep links #t=120) keep
+// sniffed resources; only a real base-document URL change clears the tab list.
 chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.url || info.status === "loading") {
+  if (!info || !info.url) return;
+  const nextBase = PdfSniff ? PdfSniff.stripHash(info.url) : String(info.url).split("#")[0];
+  const prevBase = tabBaseUrls.get(tabId) || "";
+  const sameDoc = prevBase
+    ? (PdfSniff ? PdfSniff.sameBaseUrl(prevBase, nextBase) : prevBase === nextBase)
+    : info.url.includes("#");
+  tabBaseUrls.set(tabId, nextBase);
+  if (!sameDoc) {
     tabMedia.delete(tabId);
     saveMediaStore();
   }
@@ -588,12 +622,16 @@ function pickBestMedia(entries) {
     (b.height || 0) - (a.height || 0) ||
     (b.bandwidth || 0) - (a.bandwidth || 0) ||
     (b.size || 0) - (a.size || 0);
-  const vids = entries
+  // On mixed pages prefer actual video/audio over large PDFs; fall back to PDF
+  // when the page (e.g. an open PDF document) only has PDF resources.
+  const nonPdf = entries.filter((e) => e.kind !== "pdf");
+  const pool = nonPdf.length ? nonPdf : entries;
+  const vids = pool
     .filter((e) => e.kind === "video" && m4s(e) && ((e.size || 0) > 4 || e.height))
     .sort(score);
-  const auds = entries.filter((e) => e.kind === "audio" && m4s(e)).sort(score);
+  const auds = pool.filter((e) => e.kind === "audio" && m4s(e)).sort(score);
   if (vids.length && auds.length) return { video: vids[0], audio: auds[0] };
-  const single = entries
+  const single = pool
     .filter((e) => e.kind !== "audio" && (!m4s(e) || (e.size || 0) > 4))
     .sort(score);
   if (single.length) return { single: single[0] };
@@ -702,7 +740,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             sendResponse({ ok: false, error: extractError });
             return;
           }
-          sendResponse({ ok: false, error: "还没抓到可下载的媒体，先播放一下视频再点" });
+          sendResponse({ ok: false, error: "还没抓到可下载的资源，先播放视频或打开 PDF 再点" });
           return;
         }
         const src = best.video || best.single;
@@ -716,10 +754,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         add("Origin", src.origin);
         add("Cookie", src.cookie);
         try {
-          const data = await sendDownload(src.url, {
-            audio: best.audio ? best.audio.url : "",
-            headers,
-          });
+          const opts = { headers };
+          if (best.audio) opts.audio = best.audio.url;
+          if (src.kind === "pdf" || (PdfSniff && PdfSniff.isPdfUrl(src.url))) {
+            opts.output = PdfSniff ? PdfSniff.pdfOutputName(src.url, "", "") : "download.pdf";
+          }
+          const data = await sendDownload(src.url, opts);
           sendResponse({ ok: true, id: data.id });
         } catch (e) {
           sendResponse({ ok: false, error: `提交失败：${e.message}（Lensing 桌面程序是否在运行？）` });

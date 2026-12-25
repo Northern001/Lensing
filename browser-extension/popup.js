@@ -243,6 +243,7 @@ function mediaName(u) {
 function guessKind(u, explicit) {
   if (explicit) return explicit;
   const path = urlPath(u);
+  if (/\.pdf$/.test(path)) return "pdf";
   if (/\.m3u8$/.test(path)) return "hls";
   if (/\.mpd$/.test(path)) return "dash";
   if (/\.(m4a|mp3|aac)$/.test(path)) return "audio";
@@ -254,6 +255,7 @@ function qualityText(e) {
   if (e.kind === "hls") return "HLS";
   if (e.kind === "dash") return "DASH";
   if (e.kind === "audio") return "音频";
+  if (e.kind === "pdf") return "PDF";
   const h = e.height || 0;
   if (h >= 2160) return "4K";
   if (h >= 1440) return "2K";
@@ -270,6 +272,27 @@ function cleanTitle(s) {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 80);
+}
+
+function pdfHelper() {
+  return typeof LensingPdfSniff !== "undefined" ? LensingPdfSniff : null;
+}
+
+function isPdfEntry(e) {
+  if (!e) return false;
+  const P = pdfHelper();
+  return e.kind === "pdf" || (P ? P.isPdfUrl(e.url) : /\.pdf$/i.test(urlPath(e.url)));
+}
+
+function pdfNameFor(e) {
+  const P = pdfHelper();
+  if (P) return P.pdfOutputName(e.url, e.title || e.text || "", e.download || "");
+  const n = mediaName(e.url);
+  return /\.pdf$/i.test(n) ? n : "document.pdf";
+}
+
+function entryLabel(e) {
+  return isPdfEntry(e) ? pdfNameFor(e) : mediaName(e.url);
 }
 
 function addHeaders(p, src, pageUrl) {
@@ -293,18 +316,30 @@ function mergedEntries() {
       continue;
     }
     map.set(e.url, {
+      ...e,
       ...old,
       kind: old.kind || e.kind,
+      title: old.title || e.title,
+      size: old.size || e.size,
       width: old.width || e.width,
       height: old.height || e.height,
       bandwidth: old.bandwidth || e.bandwidth,
       quality: old.quality || e.quality,
     });
   }
-  const order = { video: 0, audio: 1, hls: 2 };
+  // A PDF opened directly in the browser's built-in viewer blocks script
+  // injection; always seed the tab's own PDF URL so it can still be downloaded.
+  if (tabInfo?.url && /^https?:\/\//i.test(tabInfo.url)) {
+    const P = pdfHelper();
+    const tabIsPdf = P ? P.isPdfUrl(tabInfo.url) : /\.pdf$/i.test(urlPath(tabInfo.url));
+    if (tabIsPdf && !map.has(tabInfo.url)) {
+      map.set(tabInfo.url, { url: tabInfo.url, kind: "pdf", title: tabInfo.title || "" });
+    }
+  }
+  const order = { video: 0, audio: 1, hls: 2, dash: 2, pdf: 3 };
   return [...map.values()].sort(
     (a, b) =>
-      (order[a.kind] ?? 3) - (order[b.kind] ?? 3) ||
+      (order[a.kind] ?? 4) - (order[b.kind] ?? 4) ||
       (b.height || 0) - (a.height || 0) ||
       (b.size || 0) - (a.size || 0)
   );
@@ -421,7 +456,8 @@ async function sendCheckedMedia() {
         p.set("url", entry.url);
         p.set("threads", $("threads").value);
         p.set("chunk", String(selectedChunkKiB()));
-        if (/\.m4s$/.test(urlPath(entry.url)))
+        if (isPdfEntry(entry)) p.set("output", pdfNameFor(entry));
+        else if (/\.m4s$/.test(urlPath(entry.url)))
           p.set("output", `${baseTitle()}.${entry.kind === "audio" ? "audio" : "video"}.m4s`);
         addHeaders(p, entry, tabInfo?.url);
         await submitDownload(p, "已加入队列");
@@ -446,7 +482,7 @@ function renderMedia(list) {
     mediaPicked.clear();
     pairPicked = true;
     box.innerHTML =
-      '<p class="muted">播放视频后会自动列出抓到的 m3u8 / mpd / mp4 / m4s（也可以点「检测当前页」）</p>';
+      '<p class="muted">会自动列出抓到的 PDF / m3u8 / mpd / mp4 / m4s 和页内 PDF 链接（也可以点「检测当前页」）</p>';
     updateMediaButton();
     return;
   }
@@ -475,7 +511,7 @@ function renderMedia(list) {
       (e) => `<div class="task">
       <div class="task-head">
         <input type="checkbox" class="pick media-check" data-url="${escapeHtml(e.url)}" ${isMediaPicked(e.url) ? "checked" : ""} title="批量下载时勾选本项">
-        <span class="task-name" title="${escapeHtml(e.url)}">${escapeHtml(mediaName(e.url))}</span>
+        <span class="task-name" title="${escapeHtml(e.url)}">${escapeHtml(entryLabel(e))}</span>
         <span class="state">${qualityText(e)}</span>
       </div>
       <div class="task-meta">${e.size ? fmtBytes(e.size) + " · " : ""}<a href="#" class="send-media" data-url="${escapeHtml(e.url)}">交给 Lensing</a></div>
@@ -529,7 +565,8 @@ function renderMedia(list) {
         p.set("url", entry.url);
         p.set("threads", $("threads").value);
         p.set("chunk", String(selectedChunkKiB()));
-        if (/\.m4s$/.test(urlPath(entry.url)))
+        if (isPdfEntry(entry)) p.set("output", pdfNameFor(entry));
+        else if (/\.m4s$/.test(urlPath(entry.url)))
           p.set("output", `${baseTitle()}.${entry.kind === "audio" ? "audio" : "video"}.m4s`);
         addHeaders(p, entry, tabInfo?.url);
         await submitDownload(p, "已加入队列");
@@ -581,7 +618,8 @@ async function scanPage(auto = false) {
     // Only the URL path counts: analytics URLs embed media URLs in their query.
     try {
       for (const e of performance.getEntriesByType("resource")) {
-        if (/\.(m3u8|mpd|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
+        if (/\.pdf$/.test(pathOf(e.name))) add(e.name, { kind: "pdf" });
+        else if (/\.(m3u8|mpd|mp4|m4s|m4a|webm|flv)$/.test(pathOf(e.name))) add(e.name, {});
       }
     } catch (e) {
       // ignore
@@ -614,7 +652,43 @@ async function scanPage(auto = false) {
     } catch (e) {
       // no playinfo on this page
     }
-    return [...out.values()].slice(0, 60);
+    // PDF links (<a href/download/type>) and embedded PDFs (<embed>/<object>/<iframe>).
+    // Self-contained on purpose: scanFn is serialized into the page's MAIN world.
+    const isPdfCt = (ct) => /^application\/(pdf|x-pdf)$/i.test(String(ct || "").split(";")[0].trim());
+    const isPdfHref = (u, ct, dl, txt) => {
+      if (!/^https?:/i.test(u || "")) return false;
+      if (/\.pdf$/.test(pathOf(u))) return true;
+      if (isPdfCt(ct)) return true;
+      if (/\.pdf$/i.test(String(dl || "").trim())) return true;
+      const t = String(txt || "").trim();
+      return t.length > 0 && t.length <= 120 && /\.pdf$/i.test(t);
+    };
+    try {
+      document.querySelectorAll("a[href]").forEach((a) => {
+        const u = a.href || "";
+        const ct = a.getAttribute("type") || "";
+        const dl = a.getAttribute("download") || "";
+        const txt = String(a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+        if (isPdfHref(u, ct, dl, txt)) add(u, { kind: "pdf", title: txt, download: dl });
+      });
+    } catch (e) {
+      // ignore
+    }
+    try {
+      document.querySelectorAll("embed[src], iframe[src], object[data]").forEach((el) => {
+        const raw = el.getAttribute("src") || el.getAttribute("data") || "";
+        let u = "";
+        try { u = new URL(raw, document.baseURI).href; } catch (e) { return; }
+        const tag = (el.tagName || "").toLowerCase();
+        const ct = el.getAttribute("type") || "";
+        if (/\.pdf$/.test(pathOf(u)) || (tag !== "iframe" && isPdfCt(ct))) {
+          add(u, { kind: "pdf" });
+        }
+      });
+    } catch (e) {
+      // ignore
+    }
+    return [...out.values()].slice(0, 120);
   };
   try {
     const target = { tabId: tabInfo.id, allFrames: true };
@@ -631,7 +705,12 @@ async function scanPage(auto = false) {
     renderMediaFromState();
     if (tabInfo?.url && tabInfo.url.includes("bilibili.com")) probeBili4k();
   } catch (e) {
-    if (!auto) box.innerHTML = '<p class="muted">无法检测此页面（受限页面或没有权限）</p>';
+    // Built-in PDF viewer pages disallow script injection; render what we have
+    // (mergedEntries seeds the tab's own PDF URL when it ends in .pdf).
+    renderMediaFromState();
+    if (!auto && !mergedEntries().length) {
+      box.innerHTML = '<p class="muted">无法检测此页面（受限页面或没有权限）</p>';
+    }
   }
 }
 
@@ -809,11 +888,15 @@ async function scanLinks() {
           const href = a.href || "";
           if (!/^https?:/i.test(href)) continue;
           if (!out.has(href)) {
-            out.set(href, String(a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80));
+            out.set(href, {
+              text: String(a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+              type: a.getAttribute("type") || "",
+              download: a.getAttribute("download") || "",
+            });
           }
           if (out.size >= 300) break;
         }
-        return [...out.entries()].map(([url, text]) => ({ url, text }));
+        return [...out.entries()].map(([url, m]) => ({ url, ...m }));
       },
     });
     const seen = new Set();
@@ -822,7 +905,17 @@ async function scanLinks() {
       for (const l of r?.result || []) {
         if (seen.has(l.url)) continue;
         seen.add(l.url);
-        pageLinks.push({ url: l.url, text: l.text, file: downloadish(l.url) });
+        const P = pdfHelper();
+        const isPdf = P
+          ? P.isPdfLinkCandidate(l.url, l.type, l.download, l.text)
+          : /\.pdf$/i.test(urlPath(l.url));
+        pageLinks.push({
+          url: l.url,
+          text: l.text,
+          download: l.download || "",
+          pdf: isPdf,
+          file: downloadish(l.url) || isPdf,
+        });
         if (pageLinks.length >= 200) break;
       }
     }
@@ -895,6 +988,7 @@ async function sendCheckedLinks() {
           referer: tabInfo?.url || "",
           threads: Number($("threads").value) || undefined,
           chunkKiB: selectedChunkKiB(),
+          ...(l.pdf ? { output: pdfNameFor({ url: l.url, title: l.text, download: l.download }) } : {}),
         },
       });
       if (r && r.ok) ok += 1;

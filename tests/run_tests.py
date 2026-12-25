@@ -18,6 +18,8 @@ Scenarios covered:
 Run:  py tests/run_tests.py
 """
 import hashlib
+import io
+import struct
 import json
 import os
 import random
@@ -2285,6 +2287,162 @@ def test_ftp_special_password_stdin():
         srv.close()
 
 
+def _find_node_binary():
+    node = shutil.which("node")
+    if not node:
+        for cand in (r"D:\Programs\node20\node.exe",
+                     os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "nodejs", "node.exe")):
+            if os.path.isfile(cand):
+                node = cand
+                break
+    return node
+
+
+def test_pdf_sniff_extension_and_crx():
+    """PDF sniff helpers + real background.js in Node vm, and signed CRX/packages include pdf_sniff.js."""
+    node = _find_node_binary()
+    check(node is not None, "node.exe not found to run extension PDF sniff test")
+    script = os.path.join(BASE, "tests", "ext_pdf_sniff_test.cjs")
+    r = subprocess.run([node, script], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=60)
+    check(r.returncode == 0 and "0 failed" in r.stdout,
+          "extension PDF sniff node test failed:\n" + r.stdout[-2500:] + "\n" + r.stderr[-1000:])
+
+    ext_dir = os.path.join(BASE, "browser-extension")
+    pdf_js = os.path.join(ext_dir, "pdf_sniff.js")
+    check(os.path.isfile(pdf_js), "browser-extension/pdf_sniff.js missing")
+    with open(os.path.join(ext_dir, "popup.html"), encoding="utf-8") as f:
+        popup_html = f.read()
+    check('src="pdf_sniff.js"' in popup_html, "popup.html does not load pdf_sniff.js before popup.js")
+
+    # Signed CRX must carry pdf_sniff.js (explicit FILES lists include it and CRX was rebuilt).
+    with open(os.path.join(BASE, "installer", "ext", "Lensing.crx"), "rb") as f:
+        crx = f.read()
+    header_len = struct.unpack("<I", crx[8:12])[0]
+    with zipfile.ZipFile(io.BytesIO(crx[12 + header_len:])) as z:
+        check("pdf_sniff.js" in z.namelist(), "Lensing.crx missing pdf_sniff.js: %r" % z.namelist())
+        with open(pdf_js, "rb") as f:
+            local_pdf_js = f.read()
+        check(z.read("pdf_sniff.js") == local_pdf_js, "CRX pdf_sniff.js differs from browser-extension/pdf_sniff.js")
+
+    with open(os.path.join(BASE, "scripts", "build_extension_zip.py"), encoding="utf-8") as f:
+        zsrc = f.read()
+    check('"pdf_sniff.js"' in zsrc, "build_extension_zip.py files list missing pdf_sniff.js")
+
+
+def test_pdf_download_via_api_like_extension():
+    """API /api/download with extension-style params downloads real PDFs (direct, extensionless, non-Range)."""
+    pdf_main = b"%PDF-1.6\r\n" + random.Random(1212).randbytes(384 * 1024) + b"\n%%EOF\r\n"
+    pdf_alt = b"%PDF-1.7\r\n" + random.Random(1213).randbytes(192 * 1024) + b"\n%%EOF\r\n"
+    st = {"part_cookies": [], "part_total_cookies_ok": 0, "part_hits": 0}
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        def log_message(self, *a): pass
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path not in ("/books/072298-01.pdf", "/dl", "/norange"):
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            data = pdf_main if path == "/books/072298-01.pdf" else pdf_alt
+            if path in ("/books/072298-01.pdf", "/dl"):
+                cookie = self.headers.get("Cookie") or ""
+                if "pdf_sess=ok" not in cookie:
+                    self.send_response(403)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            rh = (self.headers.get("Range") or "").strip()
+            is_part_range = rh.startswith("bytes=") and rh != "bytes=0-0"
+            if is_part_range:
+                st["part_hits"] += 1
+                st["part_cookies"].append(self.headers.get("Cookie") or "")
+            # /norange ignores Range and always answers 200 full body.
+            is_range = (rh.startswith("bytes=") and path != "/norange")
+            start, end = 0, len(data) - 1
+            if is_range:
+                a, b = rh[6:].split("-", 1)
+                start = int(a) if a else 0
+                end = min(int(b) if b else end, len(data) - 1)
+            body = data[start:end + 1]
+            self.send_response(206 if is_range else 200)
+            if is_range:
+                self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, len(data)))
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+                self.wfile.flush()
+            except OSError:
+                pass
+
+    srv = QuietServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base_url = "http://127.0.0.1:%d" % srv.server_address[1]
+    apidir = os.path.join(WORK, "pdf_api_dl")
+    shutil.rmtree(apidir, ignore_errors=True)
+    os.makedirs(apidir, exist_ok=True)
+    proc, base = _start_api(apidir)
+    try:
+        # Case 1: popup addHeaders style (Cookie sent via header=Cookie:...), .pdf direct URL
+        qs1 = urllib.parse.urlencode([
+            ("url", base_url + "/books/072298-01.pdf"),
+            ("threads", "4"), ("chunk", "0"),
+            ("output", "072298-01.pdf"),
+            ("header", "Referer: " + base_url + "/books/preview.html"),
+            ("header", "Cookie: pdf_sess=ok"),
+            ("header", "User-Agent: ExtensionTestUA/1.0"),
+        ], quote_via=quote)
+        with urllib.request.urlopen(base + "/api/download?" + qs1, timeout=5) as r:
+            tid1 = json.load(r)["id"]
+        t1 = _poll_task(base, tid1, timeout=30)
+        check(t1["state"] == "done" and os.path.basename(t1["output"]) == "072298-01.pdf",
+              "case1 PDF task failed or wrong filename: %s" % t1)
+        out1 = t1["output"]
+        check(sha256_file(out1) == hashlib.sha256(pdf_main).hexdigest()
+              and open(out1, "rb").read(5) == b"%PDF-",
+              "case1 PDF bytes/hash mismatch")
+        check(st["part_hits"] >= 1 and all("pdf_sess=ok" in c for c in st["part_cookies"]),
+              "case1 cookies did not reach all Range part requests: hits=%d cookies=%r" % (st["part_hits"], st["part_cookies"][:4]))
+        check(not os.path.exists(out1 + ".lensing"), "case1 .lensing sidecar not cleaned")
+
+        # Case 2: worker sendDownload style (cookie= param) on extensionless /dl?id=7 with non-ASCII .pdf output
+        qs2 = urllib.parse.urlencode([
+            ("url", base_url + "/dl?id=7"),
+            ("threads", "4"), ("chunk", "0"),
+            ("cookie", "pdf_sess=ok"),
+            ("output", "第七章-样章.pdf"),
+        ], quote_via=quote)
+        with urllib.request.urlopen(base + "/api/download?" + qs2, timeout=5) as r:
+            tid2 = json.load(r)["id"]
+        t2 = _poll_task(base, tid2, timeout=30)
+        out2 = t2["output"]
+        check(t2["state"] == "done" and os.path.basename(out2) == "第七章-样章.pdf"
+              and sha256_file(out2) == hashlib.sha256(pdf_alt).hexdigest(),
+              "case2 extensionless PDF failed: %s" % t2)
+
+        # Case 3: non-Range PDF server falls back to single-stream and still saves exact PDF
+        qs3 = urllib.parse.urlencode([
+            ("url", base_url + "/norange"),
+            ("threads", "4"), ("chunk", "0"),
+            ("output", "fallback.pdf"),
+        ], quote_via=quote)
+        with urllib.request.urlopen(base + "/api/download?" + qs3, timeout=5) as r:
+            tid3 = json.load(r)["id"]
+        t3 = _poll_task(base, tid3, timeout=30)
+        check(t3["state"] == "done" and os.path.basename(t3["output"]) == "fallback.pdf"
+              and sha256_file(t3["output"]) == hashlib.sha256(pdf_alt).hexdigest(),
+              "case3 non-Range PDF fallback failed: %s" % t3)
+    finally:
+        _stop_api(proc)
+        srv.shutdown()
+        srv.server_close()
+
+
 def test_zip_fallback_only_input():
     """When tar is unavailable (LENSING_NO_TAR=1), archive must zip only the input file, not the whole folder."""
     name = "zip_single_in.bin"
@@ -3651,6 +3809,8 @@ TESTS = [
     ("--expect-sha256 multi-file rejected", test_expect_sha256_multi_file_rejected),
     ("Resolver proxy worker persist + proxy env", test_resolver_proxy_worker_persist_cli),
     ("FTP special password via stdin config", test_ftp_special_password_stdin),
+    ("PDF sniff extension + CRX packaging (Node vm)", test_pdf_sniff_extension_and_crx),
+    ("PDF API download (direct/extensionless/non-Range)", test_pdf_download_via_api_like_extension),
     ("mirror same-size content mismatch rejected", test_mirror_content_mismatch),
     ("HTTP 404 fails fast + 429 honours Retry-After", test_http_status_policy),
     ("stalled connection hits idle read timeout", test_read_stall_timeout),
