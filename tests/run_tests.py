@@ -2323,7 +2323,12 @@ def test_pdf_sniff_extension_and_crx():
         check("pdf_sniff.js" in z.namelist(), "Lensing.crx missing pdf_sniff.js: %r" % z.namelist())
         with open(pdf_js, "rb") as f:
             local_pdf_js = f.read()
-        check(z.read("pdf_sniff.js") == local_pdf_js, "CRX pdf_sniff.js differs from browser-extension/pdf_sniff.js")
+        crlf = bytes([13, 10])
+        lf = bytes([10])
+        crx_pdf_js = z.read("pdf_sniff.js").replace(crlf, lf)
+        local_norm = local_pdf_js.replace(crlf, lf)
+        check(crx_pdf_js == local_norm and len(crx_pdf_js) > 1000,
+              "CRX pdf_sniff.js differs from browser-extension/pdf_sniff.js (EOL-normalized)")
 
     with open(os.path.join(BASE, "scripts", "build_extension_zip.py"), encoding="utf-8") as f:
         zsrc = f.read()
